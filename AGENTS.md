@@ -97,6 +97,7 @@ src/manifest.json       MV3 manifest
 src/background.js       Toolbar click, window reuse, target tab state
 src/window.html         Separate window markup
 src/window.js           UI, WebLLM client, generation
+src/answer.js           Hides WebLLM's empty thinking block
 src/worker.js           WebLLM worker handler and local model config
 src/models.js           Pinned model metadata
 src/shared.js           Shared storage key

@@ -5,8 +5,15 @@ the toolbar icon to open a compact window, ask a question, and read the answer.
 The model runs on your machine with WebGPU; there is no server, API key, or
 analytics.
 
-**Current status: Phase 1.** Only typed questions are supported. Page reading,
-summaries, and MCQs arrive in later phases.
+**Current status: Phase 1.** Only typed questions are supported. The Phase 1
+implementation is complete on `phase-1-model` and is waiting for a check in a
+visible Brave window before merge and tag `v0.1`. Page reading, summaries, and
+MCQs arrive in later phases.
+
+In an isolated headless Brave test on Apple Silicon, the first load including
+the Hugging Face weight download took 323 s, cached loads took about 2–6 s, and
+short answers ran at roughly 15–26 tok/s decode. The real toolbar click, window
+reuse, and visible popup sizing have not been tested yet.
 
 ## Requirements
 
@@ -62,8 +69,9 @@ the local browser cache, without re-downloading the weights.
   of scope.
 - The model can be wrong. It has a 4K-token context window in this build; long
   pages will need chunking in later phases.
-- WebGPU support and performance vary by browser and machine. This build is
-  tested only in Brave on the target Apple Silicon Mac.
+- WebGPU support and performance vary by browser and machine. This build has
+  been tested in an isolated headless Brave profile on the target Apple Silicon
+  Mac; the visible Brave window flow is still awaiting a manual check.
 - No automated browser test harness is committed yet. Browser behavior is
   tested manually and recorded in `docs/PROGRESS.md`.
 

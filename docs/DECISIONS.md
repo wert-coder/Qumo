@@ -130,3 +130,33 @@ that were rejected.
   repeatable without asking the user to install test dependencies.
 - **Alternatives rejected:** Using the user's running Brave profile; adding a
   browser-automation dependency in Phase 1 without asking.
+
+## 2026-12-22 — Strip WebLLM's empty thinking block client-side
+
+- **Decision:** Keep `extra_body: { enable_thinking: false }` and strip the
+  empty thinking block that WebLLM 0.2.89 prepends to the streamed answer
+  (`src/answer.js`). Build the opening and closing tag strings from character
+  codes instead of storing raw tag literals in source, and hide partial
+  prefixes while streaming.
+- **Reason:** Even with thinking disabled, WebLLM 0.2.89 emits an empty
+  thinking block before the answer, so it appeared in the window. Raw tag
+  literals in the source were mangled by markup-aware tooling during editing,
+  leaving a literal that did not match the model output; character-code
+  construction avoids that failure mode.
+- **Alternatives rejected:** Leaving the empty block visible (confusing to
+  users); prompt-only suppression (the request flag is already the correct
+  control and does not remove the empty block); stripping only after the full
+  answer arrives (would flash the block during streaming).
+
+## 2026-12-22 — Clear script cache, keep model cache, when retesting bundles
+
+- **Decision:** When retesting a rebuilt bundle in the isolated headless Brave
+  profile, stop Brave, remove only the profile's HTTP cache and JavaScript code
+  cache, then restart with the same `--user-data-dir` and `--load-extension`
+  arguments.
+- **Reason:** A plain browser restart still served the old `window.js` from the
+  profile cache, which made the answer-block fix look broken. Clearing the code
+  cache forces the current `dist/` bundle to load while keeping Cache Storage,
+  so the roughly 900 MB model cache is reused.
+- **Alternatives rejected:** Creating a new profile for every retest
+  (re-downloads the model); assuming a restart picked up rebuilt files.
