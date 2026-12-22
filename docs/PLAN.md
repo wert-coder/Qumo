@@ -6,8 +6,8 @@ Built in phases. Each phase is developed on its own branch and merged into
 
 ## Phase 1 — Local model (`phase-1-model`)
 
-**Status:** Implemented on `phase-1-model`; awaiting user confirmation before
-merge to `main` and tag `v0.1`.
+**Status:** Implemented and tested on `phase-1-model`; awaiting user
+confirmation before merge to `main` and tag `v0.1`.
 
 Build the extension skeleton, open a separate window from the toolbar icon,
 load `Qwen3-1.7B-q4f16_1-MLC` in a Web Worker, and answer a typed question.
@@ -15,35 +15,41 @@ load `Qwen3-1.7B-q4f16_1-MLC` in a Web Worker, and answer a typed question.
 Acceptance checks:
 
 - [x] `npm run build` succeeds and `dist/` loads as an unpacked MV3 extension
-      in Brave with no manifest/CSP errors. (Tested in isolated headless Brave;
-      visible Brave window check pending.)
-- [ ] Clicking the toolbar icon opens a compact separate window. Clicking it
+      in Brave with no manifest/CSP errors. (Tested in isolated headless and
+      visible Brave profiles.)
+- [x] Clicking the toolbar icon opens a compact separate window. Clicking it
       again focuses the same window, updates the target tab ID, and does not
-      reload the model. (Unit-tested with a mocked `chrome` API; not yet tested
-      with a real toolbar click.)
+      reload the model. (Exercised via CDP `Extensions.triggerAction` on a real
+      tab target in visible Brave, plus mocked unit tests; no new window,
+      target tab ID stored, popup focused/restored, no reload. A physical
+      toolbar mouse click is still worth a human check.)
 - [x] First open shows download progress; later opens show loading progress
-      and reuse the browser cache. (Tested by opening the extension window in
-      isolated headless Brave.)
+      and reuse the browser cache. (Tested in isolated headless and visible
+      Brave profiles.)
 - [x] The 1.7B model loads in Brave on the target Apple Silicon Mac. Load time
       is displayed and reported. (323.05 s first load including download;
-      2.28–5.89 s cached, 4.15 s in the final clean run.)
+      2.28–5.89 s cached across headless runs, 2.64 s cached in visible Brave.)
 - [x] A typed question gets a streamed answer. Decode speed and token count
-      are displayed and reported. (Short answers: 15.4–25.8 tok/s decode.)
+      are displayed and reported. (Short answers: 13.6–25.8 tok/s decode across
+      headless and visible runs.)
 - [x] Qwen3 thinking mode is off (no reasoning block in output).
 - [x] Stop interrupts generation; the partial answer remains and the UI
-      recovers. (Stopped in about 105 ms; next question answered.)
+      recovers. (Reached "Stopped" in about 105 ms headless and 182 ms with a
+      mouse click in visible Brave; partial answer retained; next question
+      answered.)
 - [ ] WebGPU/load/generation errors are shown in the window. Ask is disabled
       when the model is not ready. (UI implemented; a real failure was not
       forced in a browser test.)
-- [x] Esc minimizes the window. (Verified in isolated headless Brave via a CDP
-      key event and window-state check.)
+- [x] Esc minimizes the window. (Verified in isolated headless and visible
+      Brave via CDP key events and window-state checks; the visible popup was
+      restored to normal/focused at 340×440.)
 - [x] Runtime JS and wasm come from `dist/`; the only first-use network
       downloads are model files from Hugging Face. (Build output, unit test for
       local wasm override, and observed weight download; no full network trace
       recorded.)
 - [x] No page reading yet. If the model is unusable in Brave, stop and discuss
-      Ollama with the user. (Model answered typed questions in isolated
-      headless Brave.)
+      Ollama with the user. (Model answered typed questions in isolated headless
+      and visible Brave.)
 
 ## Phase 2 — Reading pages (`phase-2-reading`)
 

@@ -4,12 +4,14 @@ Updated: 2026-12-22
 
 ## Status
 
-**Phase 1 — Local model: implemented on `phase-1-model`, awaiting user
-confirmation.** The extension builds, all 17 unit tests pass, and the unpacked
-extension was tested in an isolated headless Brave profile with WebGPU. The
-1.7B model downloaded, loaded, answered typed questions, stopped on request,
-and recovered. The branch has not been merged to `main` or tagged `v0.1` yet.
-Page reading is not implemented.
+**Phase 1 — Local model: implemented and tested on `phase-1-model`, awaiting
+user confirmation.** The extension builds, all 17 unit tests pass, and the
+unpacked extension was tested in isolated headless and visible Brave profiles
+with WebGPU. The 1.7B model downloaded, loaded, answered typed questions,
+stopped on request, and recovered. The toolbar action path and window reuse
+were exercised on a real tab target in visible Brave via Brave's DevTools
+protocol, and the popup was checked at 340×440. The branch has not been merged
+to `main` or tagged `v0.1` yet. Page reading is not implemented.
 
 ## Done
 
@@ -40,7 +42,8 @@ Page reading is not implemented.
 
 ## In progress / awaiting
 
-- Awaiting the user's check of Phase 1 in a visible Brave window.
+- Awaiting the user's confirmation after checking the visible Brave test
+  instance.
 - After confirmation: merge `phase-1-model` into `main`, tag `v0.1`, and start
   Phase 2.
 
@@ -71,17 +74,41 @@ Page reading is not implemented.
   partial answer remained; the next question succeeded.
 - Esc: window state went `normal` -> `minimized` in isolated headless Brave
   using a CDP key event.
+- Visible (non-headless) isolated Brave profile, extension loaded unpacked:
+  - Popup window opened at **340×440** (window geometry and CDP viewport
+    checked; a CDP screenshot of the ready and answer states was reviewed but
+    not committed).
+  - Cached model load: **2.64 s** (UI showed "loaded in 2.6 s").
+  - Typed questions were entered with CDP input events and submitted with the
+    Enter key:
+    - "What is the capital of France? Answer in one short sentence." ->
+      "The capital of France is Paris." — 8 tokens, 13.6 tok/s decode, 1.7 s
+      total.
+    - "What is 12 plus 30? Answer with just the number." -> "42" — 3 tokens,
+      15.9 tok/s decode, 0.7 s total.
+  - Stop: a long answer was interrupted by a CDP mouse click on the Stop
+    button; UI reached "Stopped" in **182 ms**, the partial answer
+    ("Photosynthesis is a fundamental biological process") remained, and the
+    next question succeeded.
+  - Esc: CDP key event changed the window state from `normal` to `minimized`;
+    the popup was restored to `normal`, focused, 340×440.
+  - Toolbar action path: `Extensions.triggerAction` was sent to the
+    `example.com` tab target through Brave's browser-level DevTools protocol.
+    The existing popup was focused, `chrome.storage.session` recorded the
+    clicked tab ID with the existing popup window ID, no new window was
+    created, and a page marker plus the unchanged "loaded in 2.6 s" status
+    showed the model was not reloaded. After Esc minimized the popup, a second
+    trigger restored the same popup to normal/focused at 340×440 without a
+    reload.
 - Local runtime: build output and a unit test confirm the worker's model record
   points at the bundled local wasm; the first run downloaded model weights from
   Hugging Face. CSP allows only self plus Hugging Face hosts for connections.
 
 ## Not yet tested / limitations
 
-- Toolbar icon click, window reuse, target-tab update, and no model reload on
-  re-click are covered by unit tests with a mocked `chrome` API only; they have
-  not been exercised with a real toolbar click in Brave.
-- Visible (non-headless) Brave window flow and the visual 340×440 popup sizing
-  have not been checked by a human yet.
+- The toolbar action path was triggered programmatically via CDP
+  `Extensions.triggerAction`, not by a physical mouse click on the toolbar
+  icon; a human visual pass and confirmation are still pending.
 - Error states are implemented, but a real WebGPU init/load/generation failure
   has not been forced in a browser test.
 - Stop is disabled during model download/load because WebLLM 0.2.89 does not

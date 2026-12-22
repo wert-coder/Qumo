@@ -160,3 +160,18 @@ that were rejected.
   so the roughly 900 MB model cache is reused.
 - **Alternatives rejected:** Creating a new profile for every retest
   (re-downloads the model); assuming a restart picked up rebuilt files.
+
+## 2026-12-22 — Exercise the toolbar action path via CDP in visible Brave
+
+- **Decision:** For the visible Phase 1 run, launch the isolated profile without
+  headless mode, inspect the popup at 340×440, and trigger the toolbar action
+  with `Extensions.triggerAction` on the `example.com` tab target through the
+  browser-level DevTools connection. Keep helper scripts in gitignored `.tmp/`.
+- **Reason:** Headless checks and mocked unit tests did not cover the
+  non-headless window flow, real window geometry, or the background action
+  listener on a real tab. `Extensions.triggerAction` runs the actual
+  `chrome.action.onClicked` path and window reuse without adding a test
+  dependency or touching the user's normal Brave profile.
+- **Alternatives rejected:** Relying on mocked unit tests alone; using
+  AppleScript/UI automation or adding Puppeteer/Playwright for a single check;
+  using the user's normal Brave profile.
