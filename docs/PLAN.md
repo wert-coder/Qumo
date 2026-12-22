@@ -138,6 +138,9 @@ Acceptance checks:
 
 ## Follow-up — Qwen3 4B default and in-popup model choice (2026-12-22, `phase-1-4b`)
 
+**Status:** Implemented, verified in isolated headless Brave and normal Brave,
+and merged to `main`.
+
 Requested after the 1.7B model got 11 of 30 answers wrong on the Google Forms
 science quiz.
 

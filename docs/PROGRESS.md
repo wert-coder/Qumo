@@ -8,7 +8,8 @@ Updated: 2026-12-22
 engine: complete on `phase-1-model`, verified in isolated headless Brave on
 2026-12-22, and merged to `main` per the user's authorization.** Follow-up work
 on `phase-1-4b` adds **Qwen3 4B** as the default model, an in-popup **Model**
-selector, per-model bundles, and both wasm runtimes. The popup is a 360 px native toolbar popup with automatic page
+selector, per-model bundles, and both wasm runtimes; it is merged to `main`.
+The popup is a 360 px native toolbar popup with automatic page
 capture, Ask/MCQ/Auto modes, a persistent local model, and per-page chat
 history. An optional bundled-model mode adds a **Source** selector
 (**Bundled / Download once**). MCQ/Auto also read ARIA radio/checkbox groups
