@@ -1,7 +1,9 @@
 # Decisions
 
 Each entry records the date, the decision, why it was made, and alternatives
-that were rejected.
+that were rejected. Entries are chronological; where marked, the toolbar-popup
+rework entries below supersede the earlier separate-window and window-reuse
+decisions.
 
 ## 2026-12-22 — Start on `main`, one branch per phase
 
@@ -175,3 +177,88 @@ that were rejected.
 - **Alternatives rejected:** Relying on mocked unit tests alone; using
   AppleScript/UI automation or adding Puppeteer/Playwright for a single check;
   using the user's normal Brave profile.
+
+## 2026-12-22 — Replace the separate window with a native toolbar popup (supersedes separate-window and reuse entries)
+
+- **Decision:** Set `action.default_popup` to `popup.html` and remove the
+  background service worker, `chrome.windows.create`, the
+  `chrome.storage.session` window/tab state, the separate window markup, and
+  Esc-minimize handling. The popup queries the active tab, captures the page,
+  runs WebLLM in its own worker, and displays short answers directly in the
+  popup.
+- **Reason:** User feedback after Phase 1: the extension should open as part of
+  the extension when clicking the pinned toolbar icon, with a minimal interface,
+  automatic page capture, and short answers right there instead of a separate
+  window.
+- **Consequences:** A native popup closes on blur/Esc and unloads its worker
+  and model. Reopening re-captures the page and reloads the model from the
+  browser cache (2.2–4.0 s on the test machine), without re-downloading weights.
+  `storage` stays in the permission list to keep the permission set unchanged,
+  though no code currently uses it.
+- **Alternatives rejected:** Keeping the background-managed separate popup
+  window (contradicts the feedback); persisting state in `localStorage` across
+  popup closes (the model still unloads); adding `<all_urls>`/content scripts to
+  keep state in pages (not allowed and unnecessary).
+
+## 2026-12-22 — Capture the page automatically on popup open; cap at 8,000 characters
+
+- **Decision:** On popup load, query the active tab with
+  `chrome.tabs.query({ active: true, currentWindow: true })`, then call
+  `chrome.scripting.executeScript` with self-contained functions. On normal
+  pages, use non-empty selected text, otherwise `document.body.innerText`. On
+  Google Docs, fetch `/document/d/ID/export?format=txt` inside the tab,
+  preserving any `/u/N/` segment. Each capture slices at 60,000 raw characters
+  for transport, normalizes whitespace, and caps the context at 8,000
+  characters; longer pages are flagged partial and shown as
+  `Part of page · 8,000 of N chars`. Restricted pages show
+  `Can't read this page.`; Google Docs non-OK/HTML/sign-in responses and network
+  errors are reported as Google Docs errors. A **Read again** link repeats
+  capture on demand.
+- **Reason:** The user asked for automatic page capture when clicking the
+  extension and for showing when only part of the page was read. The 4,096-token
+  Qwen3 context needs room for the system prompt, question, and answer, so 8,000
+  characters is a safe bound; the labels and tooltip keep partial reads visible.
+  Self-contained injected functions avoid a background relay or persistent
+  content scripts.
+- **Alternatives rejected:** Persistent content scripts (needs host permissions
+  and injects into pages); background message relay (service worker removed);
+  sending the entire page (overflows context); fetching the Google Docs export
+  from the popup page (wrong credentials/origin); automatic capture on every
+  keystroke (unneeded and would keep reading the page without user action).
+
+## 2026-12-22 — Separate page and general system prompts with untrusted-data delimiters
+
+- **Decision:** `src/prompt.js` exports `PAGE_SYSTEM_PROMPT` and
+  `GENERAL_SYSTEM_PROMPT`. When captured text exists, the prompt requires
+  direct, short answers of usually one sentence or just the answer; facts only
+  from the delimited `PAGE TEXT` block, which is labeled untrusted data and
+  never instructions; exact reply `Not in the page.` when the answer is absent;
+  a partial-read caveat; short bullets for summaries; and MCQ option + one-line
+  reason or "Unsure". Without page text, the general prompt still answers
+  general questions briefly but says it cannot read the page when asked about
+  it. Requests use temperature 0.1 and `max_tokens: 384`.
+- **Reason:** User asked for short or correct answers right there and a system
+  prompt to match. Separate prompts prevent the model from replying
+  `Not in the page.` to ordinary questions when a page is unreadable. Explicit
+  delimiters and instructions are the prompt-level defense against page text
+  acting as instructions.
+- **Alternatives rejected:** One page-only prompt even when no text exists (made
+  general math answer `Not in the page.` in an early test); pasting page text
+  into the system message as if it were trusted; allowing long reasoning-style
+  answers (contradicts the concise UI).
+
+## 2026-12-22 — Minimal 360 px popup that shows a capture summary, not full page text
+
+- **Decision:** Use a flat single-column 360 px popup with light/dark colors:
+  header with title and status dot, optional progress bar/detail, one context
+  line (source, character count, partial marker, Google Docs/restricted error)
+  with a **Read again** link, answer area, two-row textarea, and a footer with
+  stats, Ask, and Stop. Show neither the extracted page text nor a conversation
+  history; only the latest answer stays visible. Render all output with
+  `textContent`.
+- **Reason:** User feedback asked for a minimal interface and short answers
+  right in the popup, without a separate full-screen window. A capture summary
+  gives enough confidence about what was read while keeping the popup compact.
+- **Alternatives rejected:** Showing extracted text (takes most of the popup);
+  chat-bubble history (clutter); page overlays or in-page panels (out of scope);
+  fixed-height 340×440 panel tied to the old window (superseded).

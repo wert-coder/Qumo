@@ -34,10 +34,18 @@ test('manifest is MV3 with exactly the three allowed permissions', () => {
   assert.equal(manifest.optional_permissions, undefined);
 });
 
-test('manifest opens a separate window from the toolbar action', () => {
-  assert.equal(manifest.action.default_popup, undefined);
-  assert.equal(manifest.background.service_worker, 'background.js');
-  assert.equal(manifest.background.type, undefined);
+test('manifest opens the toolbar action popup', () => {
+  assert.equal(manifest.action.default_popup, 'popup.html');
+  assert.equal(manifest.background, undefined);
+});
+
+test('popup markup uses external script and CSS only', async () => {
+  const html = await readFile(path.join(ROOT, 'src/popup.html'), 'utf8');
+  assert.match(html, /<script src="popup\.js" defer><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="styles\.css" \/>/);
+  assert.doesNotMatch(html, /<style[\s>]/i);
+  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
+  assert.equal((html.match(/<script\b/gi) || []).length, 1);
 });
 
 test('CSP allows wasm compilation, blocks inline/eval, and limits network to Hugging Face', () => {
@@ -85,9 +93,8 @@ test('declared dist files exist after a build', async () => {
   }
   for (const file of [
     'manifest.json',
-    'background.js',
-    'window.js',
-    'window.html',
+    'popup.js',
+    'popup.html',
     'styles.css',
     'worker.js',
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',

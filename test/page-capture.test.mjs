@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildGoogleDocsExportUrl,
+  buildPageContext,
+  classifyGoogleDocsResult,
+  extractPageFromTab,
+  fetchGoogleDocFromTab,
+  MAX_PAGE_CHARS,
+  normalizePageText,
+} from '../src/page-capture.js';
+
+test('buildGoogleDocsExportUrl keeps any /u/N/ segment', () => {
+  assert.equal(
+    buildGoogleDocsExportUrl('https://docs.google.com/document/d/abc123/edit'),
+    'https://docs.google.com/document/d/abc123/export?format=txt',
+  );
+  assert.equal(
+    buildGoogleDocsExportUrl(
+      'https://docs.google.com/document/u/0/d/abc123/edit?usp=sharing',
+    ),
+    'https://docs.google.com/document/u/0/d/abc123/export?format=txt',
+  );
+  assert.equal(
+    buildGoogleDocsExportUrl('https://docs.google.com/document/u/3/d/abc123'),
+    'https://docs.google.com/document/u/3/d/abc123/export?format=txt',
+  );
+});
+
+test('buildGoogleDocsExportUrl ignores non-document URLs', () => {
+  assert.equal(buildGoogleDocsExportUrl('https://example.com/document/d/x/edit'), null);
+  assert.equal(
+    buildGoogleDocsExportUrl('https://docs.google.com/spreadsheets/d/x/edit'),
+    null,
+  );
+  assert.equal(buildGoogleDocsExportUrl('not a url'), null);
+  assert.equal(buildGoogleDocsExportUrl(''), null);
+});
+
+test('normalizePageText compacts whitespace without losing paragraphs', () => {
+  assert.equal(
+    normalizePageText('  Hello\u00a0world  \r\n\r\n\r\nSecond\tline  \n\n\nThird  '),
+    'Hello world\n\nSecond line\n\nThird',
+  );
+  assert.equal(normalizePageText('   \n\t '), '');
+});
+
+test('buildPageContext truncates long text and marks it partial', () => {
+  const text = 'a'.repeat(MAX_PAGE_CHARS + 500);
+  const built = buildPageContext({ kind: 'page', text, totalChars: text.length });
+  assert.equal(built.kind, 'page');
+  assert.equal(built.text.length, MAX_PAGE_CHARS);
+  assert.equal(built.totalChars, text.length);
+  assert.equal(built.truncated, true);
+});
+
+test('buildPageContext keeps short pages and selections intact', () => {
+  const selection = buildPageContext({
+    kind: 'selection',
+    text: '  selected words  ',
+    totalChars: 17,
+  });
+  assert.deepEqual(selection, {
+    kind: 'selection',
+    text: 'selected words',
+    totalChars: 18,
+    truncated: false,
+  });
+
+  const empty = buildPageContext({ kind: 'page', text: '   ', totalChars: 3 });
+  assert.equal(empty.text, '');
+  assert.equal(empty.truncated, false);
+  assert.equal(empty.totalChars, 0);
+});
+
+test('buildPageContext marks a raw slice as partial', () => {
+  const built = buildPageContext({ kind: 'page', text: 'short slice', totalChars: 100000 });
+  assert.equal(built.truncated, true);
+  assert.equal(built.totalChars, 100000);
+});
+
+test('extractPageFromTab prefers selected text over body text', () => {
+  globalThis.window = { getSelection: () => ({ toString: () => '  picked text  ' }) };
+  globalThis.document = { body: { innerText: 'whole page' } };
+  try {
+    assert.deepEqual(extractPageFromTab(1000), {
+      kind: 'selection',
+      text: 'picked text',
+      totalChars: 11,
+    });
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+  }
+});
+
+test('extractPageFromTab falls back to body.innerText', () => {
+  globalThis.window = { getSelection: () => ({ toString: () => '   ' }) };
+  globalThis.document = { body: { innerText: 'page body text' } };
+  try {
+    assert.deepEqual(extractPageFromTab(5), {
+      kind: 'page',
+      text: 'page ',
+      totalChars: 14,
+    });
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+  }
+});
+
+test('fetchGoogleDocFromTab returns response details and handles failures', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      url: 'https://docs.google.com/document/d/doc/export?format=txt',
+      headers: { get: () => 'text/plain; charset=utf-8' },
+      text: async () => 'Document body',
+    });
+    assert.deepEqual(await fetchGoogleDocFromTab('https://docs.google.com/export', 4), {
+      ok: true,
+      status: 200,
+      finalUrl: 'https://docs.google.com/document/d/doc/export?format=txt',
+      contentType: 'text/plain; charset=utf-8',
+      text: 'Docu',
+      totalChars: 13,
+    });
+
+    globalThis.fetch = async () => {
+      throw new Error('network down');
+    };
+    const failed = await fetchGoogleDocFromTab('https://docs.google.com/export', 100);
+    assert.equal(failed.ok, false);
+    assert.equal(failed.error, 'network down');
+    assert.equal(failed.text, '');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('classifyGoogleDocsResult reports sign-in and error pages', () => {
+  assert.equal(classifyGoogleDocsResult(null).ok, false);
+  assert.equal(
+    classifyGoogleDocsResult({
+      ok: true,
+      status: 200,
+      finalUrl: 'https://docs.google.com/document/d/doc/export?format=txt',
+      contentType: 'text/plain',
+      text: 'Real document text',
+    }).ok,
+    true,
+  );
+  assert.match(
+    classifyGoogleDocsResult({
+      ok: true,
+      status: 200,
+      finalUrl: 'https://accounts.google.com/ServiceLogin',
+      contentType: 'text/html',
+      text: '<html>sign in</html>',
+    }).message,
+    /sign-in required/,
+  );
+  assert.match(
+    classifyGoogleDocsResult({ ok: false, status: 403, finalUrl: '', contentType: '', text: '' })
+      .message,
+    /sign-in required/,
+  );
+  assert.match(
+    classifyGoogleDocsResult({ ok: false, status: 404, finalUrl: '', contentType: '', text: '' })
+      .message,
+    /HTTP 404/,
+  );
+  assert.match(
+    classifyGoogleDocsResult({
+      ok: true,
+      status: 200,
+      finalUrl: 'https://docs.google.com/document/d/doc/export?format=txt',
+      contentType: 'text/html',
+      text: '<!doctype html><html></html>',
+    }).message,
+    /sign-in or error page/,
+  );
+  assert.match(
+    classifyGoogleDocsResult({ error: 'network down' }).message,
+    /Could not export/,
+  );
+});

@@ -53,7 +53,7 @@ async function loadRuntimeLib(lib) {
 
 async function copyStaticFiles() {
   await cp(path.join(SRC, 'manifest.json'), path.join(DIST, 'manifest.json'));
-  await cp(path.join(SRC, 'window.html'), path.join(DIST, 'window.html'));
+  await cp(path.join(SRC, 'popup.html'), path.join(DIST, 'popup.html'));
   await cp(path.join(SRC, 'styles.css'), path.join(DIST, 'styles.css'));
   await cp(path.join(SRC, 'icons'), path.join(DIST, 'icons'), { recursive: true });
 }
@@ -71,8 +71,7 @@ async function bundleScripts() {
   await build({
     absWorkingDir: ROOT,
     entryPoints: {
-      background: 'src/background.js',
-      window: 'src/window.js',
+      popup: 'src/popup.js',
       worker: 'src/worker.js',
     },
     outdir: 'dist',
@@ -93,10 +92,9 @@ async function main() {
   await bundleScripts();
 
   for (const file of [
-    'background.js',
-    'window.js',
+    'popup.js',
     'worker.js',
-    'window.html',
+    'popup.html',
     'styles.css',
     'manifest.json',
   ]) {

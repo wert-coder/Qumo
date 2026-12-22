@@ -5,28 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Page Notes</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="window.js" defer></script>
+    <script src="popup.js" defer></script>
   </head>
   <body>
     <div class="app">
       <header class="topbar">
         <h1>Page Notes</h1>
-        <span id="model-badge" class="badge">Local model</span>
+        <div id="status" class="status" data-state="loading" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="status-text">Starting…</span>
+        </div>
       </header>
 
-      <section id="status" class="status" data-state="loading" aria-live="polite">
-        <div class="status-line">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="status-text" class="status-text">Starting…</span>
-        </div>
-        <progress id="progress" max="100" value="0" aria-label="Model download progress"></progress>
+      <div id="progress-wrap" class="progress-wrap" hidden>
+        <progress id="progress" max="100" value="0" aria-label="Model progress"></progress>
         <p id="status-detail" class="detail" hidden></p>
-      </section>
+      </div>
+
+      <div class="context-row">
+        <span id="context-text" class="context-text" aria-live="polite">Reading page…</span>
+        <button
+          id="recapture-button"
+          class="link-button"
+          type="button"
+          title="Read the current page again"
+        >
+          Read again
+        </button>
+      </div>
 
       <main id="output-panel" class="output-panel">
-        <p id="placeholder" class="placeholder">
-          Type a question to test the local model. Page reading is not connected yet.
-        </p>
+        <p id="placeholder" class="placeholder">Ask a short question about this page.</p>
         <div id="answer" class="answer" aria-live="polite"></div>
       </main>
 
@@ -35,15 +44,14 @@
         <textarea
           id="question"
           rows="2"
-          placeholder="Ask a typed question…"
+          placeholder="Ask about this page…"
           autocomplete="off"
           spellcheck="true"
-          disabled
         ></textarea>
         <div class="composer-footer">
           <span id="stats" class="stats" aria-live="polite"></span>
           <span class="buttons">
-            <button id="stop-button" type="button" class="button secondary" disabled>Stop</button>
+            <button id="stop-button" type="button" class="button secondary" hidden>Stop</button>
             <button id="ask-button" type="submit" class="button primary" disabled>Ask</button>
           </span>
         </div>

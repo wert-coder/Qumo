@@ -1,9 +1,10 @@
 # Page Notes — agent rules
 
-Page Notes is a Manifest V3 browser extension for Brave. It opens a small
-separate window and uses a local WebLLM model to answer typed questions,
-summarize pages, and solve multiple-choice questions. This project is being
-built in phases; stop after each phase and wait for the user's result.
+Page Notes is a Manifest V3 browser extension for Brave. Clicking its pinned
+toolbar icon opens a minimal, native toolbar-anchored popup that automatically
+reads the current page and uses a local WebLLM model to answer short questions
+about it, summarize pages, and solve multiple-choice questions. This project is
+being built in phases; stop after each phase and wait for the user's result.
 
 ## Start every session
 
@@ -36,20 +37,25 @@ built in phases; stop after each phase and wait for the user's result.
 
 ## Product brief
 
-- **Ask:** answer from the page. Say when the answer is not there.
+- **Ask:** answer from the page in a short, direct reply shown in the popup.
+  Say plainly when the answer is not in the page.
 - **Summarize:** short bullets. For long pages, summarize chunks, then combine
-  them.
-- **MCQs:** show the question number, chosen option, and a one-line reason.
-  Split between questions, never inside one. Say "unsure" rather than guess
-  silently.
-- Show download progress, loading, working, and error states. Include a Stop
-  button.
+  them. (Prompt guidance exists; chunking is not implemented yet.)
+- **MCQs:** show the question number, chosen option, and a one-line reason. Split
+  between questions, never inside one. Say "unsure" rather than guess silently.
+  (Prompt guidance exists; structured formatting and browser tests are later
+  phases.)
+- Show download progress, loading, ready, working, stopped, and error states.
+  Include a Stop button during generation.
 - Show when only part of a page was read.
-- UI: a compact separate window, about 340 × 440, following light or dark mode.
-  Reuse it if already open and pass it the clicked tab's ID. Do not reload the
-  model when the toolbar icon is clicked again.
-- Discreet design: neutral name and a simple monochrome logo at 16, 32, 48, and
-  128 px. Esc minimizes the window.
+- UI: a minimal flat monochrome native toolbar popup via `action.default_popup`
+  (`popup.html`), about 360 px wide and compact in height, following light or
+  dark mode. Answers appear directly in the popup, never in a separate or
+  full-screen window. On popup open, automatically capture the active tab and
+  offer a small **Read again** control. A native popup closes on blur/Esc; it
+  reloads the model from the browser cache when reopened.
+- Design: neutral name and a simple monochrome logo at 16, 32, 48, and 128 px
+  (placeholder icons until Phase 5).
 - Google Docs: inside the tab, fetch
   `/document/d/ID/export?format=txt`, keeping any `/u/N/` path segment. If it
   returns an error or a sign-in page, say so.
@@ -63,7 +69,8 @@ built in phases; stop after each phase and wait for the user's result.
 - Manifest V3, plain JavaScript, HTML, and CSS.
 - Bundle with esbuild into `dist/`.
 - `@mlc-ai/web-llm` is pinned to `0.2.89` and bundled locally.
-- The model runs in a dedicated Web Worker.
+- The model runs in a dedicated Web Worker created by the popup. There is no
+  background service worker and no `chrome.windows.create`.
 - Permissions are exactly `activeTab`, `scripting`, and `storage`. Do not add
   `<all_urls>` or host permissions.
 - The extension-page CSP allows `'wasm-unsafe-eval'` for WebGPU wasm. It must
@@ -80,6 +87,16 @@ built in phases; stop after each phase and wait for the user's result.
 - The model library version comes from WebLLM 0.2.89:
   `v0_2_87/base`. Verify model IDs and URLs against
   `node_modules/@mlc-ai/web-llm/lib/index.js` before changing them.
+- Page capture runs from the popup: `chrome.tabs.query({ active: true,
+  currentWindow: true })`, then `chrome.scripting.executeScript` with
+  self-contained injected functions (`src/page-capture.js`). Raw text is
+  normalized and capped at 8,000 characters for the 4,096-token context; longer
+  pages are marked partial. The minimal UI shows capture source, character
+  count, or error rather than the full extracted text.
+- Prompts live in `src/prompt.js`: page text is wrapped in data delimiters and
+  treated as untrusted; separate page and general system prompts keep answers
+  concise and page-grounded when text exists, while still allowing general
+  questions when the page is unreadable.
 
 ## Project layout
 
@@ -93,15 +110,15 @@ docs/DECISIONS.md       Date, decision, reason, alternatives rejected
 package.json            Scripts and pinned dependencies
 package-lock.json       Locked dependency tree
 scripts/build.mjs       esbuild bundle + static assets + wasm copy
-src/manifest.json       MV3 manifest
-src/background.js       Toolbar click, window reuse, target tab state
-src/window.html         Separate window markup
-src/window.js           UI, WebLLM client, generation
+src/manifest.json       MV3 manifest (action.default_popup, no background)
+src/popup.html          Native toolbar popup markup
+src/popup.js            Popup UI, active-tab capture, WebLLM client, generation
+src/page-capture.js     Selection/body/Google Docs capture, normalize, truncate
+src/prompt.js           Page/general system prompts and message builder
 src/answer.js           Hides WebLLM's empty thinking block
 src/worker.js           WebLLM worker handler and local model config
 src/models.js           Pinned model metadata
-src/shared.js           Shared storage key
-src/styles.css          Compact light/dark UI
+src/styles.css          Minimal light/dark popup UI
 src/icons/              Placeholder monochrome icons (phase 5 replaces)
 test/                   Node unit tests
 vendor/                 Build-time wasm cache (gitignored)
@@ -118,8 +135,8 @@ npm test
 
 `npm run build` deletes and recreates `dist/`. On the first build it downloads
 the pinned wasm runtime into `vendor/` (about 6.3 MB) and verifies its SHA-256.
-It then bundles `background.js`, `window.js`, and `worker.js`, copies the
-manifest/HTML/CSS/icons, and copies the wasm into `dist/wasm/`.
+It then bundles `popup.js` and `worker.js`, copies the manifest, `popup.html`,
+`styles.css`, and icons, and copies the wasm into `dist/wasm/`.
 
 To load the extension in Brave:
 
@@ -129,10 +146,12 @@ To load the extension in Brave:
 4. Click the Page Notes toolbar icon.
 
 There is no automated browser harness in the repository yet. Unit tests cover
-manifest invariants, model IDs, background window logic, and safety checks.
-Browser behavior must be tested in Brave and recorded in
-`docs/PROGRESS.md`. An isolated Brave profile may be used for testing; never
-use or modify the user's normal profile.
+manifest invariants, CSP, icon files, model IDs, local wasm override, page
+capture URL/normalization/truncation and Google Docs classification, page and
+general prompts, thinking-block stripping, `textContent`-only output, and popup
+capture/prompt wiring. Browser behavior must be tested in Brave and recorded in
+`docs/PROGRESS.md`. An isolated Brave profile may be used for testing; never use
+or modify the user's normal profile.
 
 ## Git workflow
 

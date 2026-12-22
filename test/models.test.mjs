@@ -35,8 +35,13 @@ test('worker replaces remote model_lib with the local bundled wasm', async () =>
   assert.doesNotMatch(source, /raw\.githubusercontent\.com/);
 });
 
-test('window turns Qwen3 thinking mode off and renders output with textContent', async () => {
-  const source = await readFile(path.join(ROOT, 'src/window.js'), 'utf8');
+test('popup captures the active page and turns Qwen3 thinking off', async () => {
+  const source = await readFile(path.join(ROOT, 'src/popup.js'), 'utf8');
+  assert.match(source, /chrome\.tabs\.query\(\{\s*active:\s*true/);
+  assert.match(source, /chrome\.scripting\.executeScript\(\{/);
+  assert.match(source, /func:\s*extractPageFromTab/);
+  assert.match(source, /func:\s*fetchGoogleDocFromTab/);
+  assert.match(source, /buildChatMessages\(question, page\)/);
   assert.match(source, /extra_body:\s*\{\s*enable_thinking:\s*false\s*\}/);
   assert.match(source, /\.textContent\s*=/);
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);

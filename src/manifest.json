@@ -2,13 +2,11 @@
   "manifest_version": 3,
   "name": "Page Notes",
   "version": "0.1.0",
-  "description": "Ask questions about the current page using a local model.",
+  "description": "Ask short questions about the current page using a local model.",
   "permissions": ["activeTab", "scripting", "storage"],
-  "background": {
-    "service_worker": "background.js"
-  },
   "action": {
-    "default_title": "Open Page Notes",
+    "default_title": "Page Notes",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
