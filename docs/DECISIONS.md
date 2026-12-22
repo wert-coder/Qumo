@@ -262,3 +262,158 @@ decisions.
 - **Alternatives rejected:** Showing extracted text (takes most of the popup);
   chat-bubble history (clutter); page overlays or in-page panels (out of scope);
   fixed-height 340×440 panel tied to the old window (superseded).
+
+## 2026-12-22 — Keep the model warm and history persistent in an offscreen document
+
+- **Decision:** Add the `offscreen` permission (requested by the user's feedback
+  that closing the popup should not unload the model) and move the Web Worker
+  engine, generation state, Stop, and per-page chat threads into
+  `offscreen.html`/`offscreen.js` with reasons `['WORKERS', 'LOCAL_STORAGE']`.
+  The popup becomes a UI and capture client that connects over the named
+  `chrome.runtime` port `page-notes` (`hello`/`snapshot`, `run`/`ack`, `stop`,
+  `clear`, `retry`; `state`/`thread`/`delta` broadcasts) and creates/reuses the
+  document with `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`.
+  Threads live in the offscreen document's `localStorage` under
+  `pageNotes.threads.v1`.
+- **Reason:** Native MV3 popups unload their JS context on blur/Esc. The user
+  asked for the model to stay loaded when clicking out of the extension and for
+  chat history to survive without a backend. An offscreen document is the MV3
+  way to keep an engine alive without a background page; `WORKERS` and
+  `LOCAL_STORAGE` have no Chrome 30-second lifetime limit, and `chrome.runtime`
+  is the only extension API the offscreen document needs.
+- **Consequences:** Permission set becomes `activeTab`, `offscreen`,
+  `scripting`, `storage`. Popup HTML now has compact mode pills, a scrolling
+  chat area, and a composer; the popup no longer imports WebLLM (the engine
+  bundle moves to `offscreen.js`). A generation started before closing finishes
+  in the background and persists. If the offscreen document is ever gone, the
+  next popup recreates it, reloads the model from cache, and restores history.
+  `storage` remains in the manifest for the existing permission set and planned
+  settings.
+- **Alternatives rejected:** A background service worker (would host WebGPU/wasm
+  in a short-lived worker and still need an offscreen document for DOM/engine
+  APIs); keeping the engine in the popup (unloads on close); a separate window
+  or tab (contradicts the native toolbar-popup feedback); a local server
+  (explicitly out of scope).
+
+## 2026-12-22 — Compact Ask / MCQ / Auto mode pills with auto-run and a loading queue
+
+- **Decision:** Show three small pill buttons above the chat: **Ask**,
+  **MCQ**, and **Auto**. Ask keeps the textarea and **Ask** button. MCQ and Auto
+  hide the textarea, show a one-line mode note, and a single **Answer** button;
+  clicking a mode pill switches to that mode and starts its request
+  immediately. If the model is still loading or the page is still being read,
+  the request is queued (pending mode) and runs once the model is ready and the
+  page is readable; clicking Ask cancels the queue. MCQ/Auto are disabled while
+  a page has no readable text or while busy. A page capture failure switches
+  back to Ask. Mode buttons are disabled while an answer generates; the next
+  click on **Answer** reruns the current mode on the freshly captured page.
+- **Reason:** The user asked for small buttons for MCQ mode and an automatic
+  answering mode with a smooth workflow. Separate modes avoid typing a prompt
+  for quizzes, and queueing avoids making the user wait and click again during
+  model load.
+- **Alternatives rejected:** Typed slash commands in the textarea (hidden
+  workflow); one combined "Do everything" button (unclear what will happen on
+  ordinary reading pages); letting MCQ/Auto run with no page text (would invite
+  invented questions); running multiple generations concurrently (WebLLM uses a
+  single engine and interrupt path).
+
+## 2026-12-22 — Per-page thread persistence, caps, and recovery
+
+- **Decision:** Key threads by normalized page URL
+  (`src/threads.js` `normalizePageKey`): strip the hash, keep the query for
+  ordinary HTTP(S) pages, and canonicalize Google Docs document paths. Cap the
+  store at 15 threads, 24 messages per thread, and 4,000 characters per stored
+  message; sanitize messages on read. Clear removes the current page's thread.
+  If `localStorage.setItem` throws (for example quota), drop the oldest thread
+  and retry; if only the current thread remains, keep the in-memory copy and
+  warn. Compact attribution usage to completion tokens, prompt tokens, decode
+  speed, end-to-end latency, and time to first token.
+- **Reason:** Preserves useful follow-up chat per page without unbounded growth
+  in extension storage and keeps the UI free of corrupted persisted fields.
+- **Alternatives rejected:** One global history (mixes unrelated pages);
+  unlimited storage (quota risk); IndexedDB (more complexity than needed for
+  small capped threads); storing history in the popup (lost on close).
+
+## 2026-12-22 — Concise dedicated prompts for MCQ and Auto; general questions allowed with page text
+
+- **Decision:** Update `PAGE_SYSTEM_PROMPT` so clearly general, non-page
+  questions (for example arithmetic or general knowledge) are answered briefly
+  from the model's own knowledge even when page text exists, while page
+  questions still require facts from `PAGE TEXT` and fall back to
+  `Not in the page.` Add `MCQ_SYSTEM_PROMPT` and `AUTO_SYSTEM_PROMPT` that
+  answer every multiple-choice/all question from page facts in page order,
+  with option + one-line reason (or a short answer for non-MCQ items), no
+  step-by-step reasoning, "Unsure" instead of guessing, and warning lines when
+  none are found. MCQ/Auto run with zero history and `max_tokens: 512`; Ask
+  keeps `max_tokens: 384` and sends the last 3 complete non-error pairs, each
+  message trimmed to 320 characters. Temperature stays 0.1 and thinking stays
+  off.
+- **Reason:** User feedback: general questions asked while a page is open
+  should still be answered; MCQ/Auto need direct, formatted answers from a
+  small 1.7B model without chain-of-thought clutter; 4K context must fit an
+  8,000-character page plus history, question, and answer.
+- **Alternatives rejected:** Page-only answers even for general questions
+  (feels dumb when the model knows the answer); sending all prior turns to
+  MCQ/Auto (wastes context and biases toward earlier answers); a bigger model
+  (4B remains optional in a later phase).
+
+## 2026-12-22 — Deterministic Ask routing and route-scoped history
+
+- **Decision:** Decide page vs general Ask questions with `src/router.js`
+  instead of asking the model to classify them. Rules check page cues
+  ("summarize", "this page", "according to"), arithmetic, content-word overlap
+  with the page, and follow-up wording (reusing the last Ask route). Ask prompt
+  history keeps only complete Ask-mode pairs with the same route, last 3 pairs,
+  each message capped at 320 characters. Assistant messages persist a `route`
+  field in the thread. `GENERAL_SYSTEM_PROMPT` only tells the model to decline
+  when the user explicitly asks it to read, quote, or summarize the current
+  page, so general-route pronoun follow-ups are answered rather than refused.
+- **Reason:** A classifier prompt on the 1.7B model fixed some general
+  questions but misrouted page-topic questions and follow-ups ("What river runs
+  through it?"). Deterministic rules are faster (no extra model call), stable,
+  and easy to unit test. Mixing MCQ/Auto or off-topic Ask pairs in follow-up
+  history confused the small model. The broader "cannot read the page" rule in
+  the general prompt made the model refuse a general follow-up; narrowing it to
+  explicit page requests fixed that.
+- **Alternatives rejected:** Letting the 1.7B model classify its own question
+  (unreliable and adds latency); page-only prompts (made general questions
+  reply `Not in the page.`); including all thread messages as history (MCQ/Auto
+  answers polluted follow-ups).
+
+## 2026-12-22 — Extract questions deterministically and answer one per call
+
+- **Decision:** `src/questions.js` extracts numbered question blocks
+  (`1.`, `1)`, `Q1`) with sequential lettered options (`A.`, `A)`, `(A)`,
+  inline options) or clear short-answer markers, removes those blocks from the
+  page reference text, and preserves page order. MCQ/Auto short-circuit with
+  `No MCQs found on this page.` / `No questions found on this page.` when
+  extraction finds nothing. Each remaining question is sent in its own model
+  call using `buildQuestionChatMessages` and a single-question prompt
+  (`MCQ_SYSTEM_PROMPT` or `OPEN_SYSTEM_PROMPT`), then normalized and renumbered
+  (`1. ...`, `2. ...`) by `src/answer.js`. `cleanQuestionAnswer` also
+  normalizes `Unsure` variants (case and trailing period) to the exact
+  `Unsure`.
+- **Reason:** Single multi-question prompts caused the 1.7B model to copy
+  format examples on pages with no questions, invent reasons for off-topic
+  MCQs, and reverse question order on mixed Auto pages. Per-question calls with
+  extracted reference facts keep numbering aligned, make "Unsure" reliable for
+  unsupported questions, and let the engine skip the model entirely when there
+  are no questions.
+- **Alternatives rejected:** Prompt-only MCQ/Auto extraction (inconsistent);
+  regex-parsing model output to realign answers (fragile); one model call per
+  question without extracting reference text (options got treated as facts);
+  adding a second model or dependency (out of scope).
+
+## 2026-12-22 — Temperature 0 and explicit answer budgets
+
+- **Decision:** Run all requests with `temperature: 0`, `max_tokens: 384` for
+  Ask, and `96` (open) or `160` (MCQ) per extracted question, with thinking off.
+  When multiple per-question calls run, aggregate token counts, weighted decode
+  speed, and total elapsed latency for the saved stats line.
+- **Reason:** Deterministic decoding keeps concise page-grounded formats
+  stable; per-question budgets bound latency and prevent rambling. Aggregated
+  stats keep the popup's compact meta line meaningful for multi-question Auto
+  answers.
+- **Alternatives rejected:** Leaving temperature at 0.1 (more format drift);
+  `max_tokens: 512` for each sub-call (unnecessary); showing only the last
+  sub-call's usage (misleading totals).

@@ -2,7 +2,47 @@
 
 User-visible changes by phase. Dates are in UTC.
 
-## Phase 1 — Local model and toolbar popup (reworked on `phase-1-model`, awaiting confirmation)
+## Unreleased — smoother popup workflow (`phase-1-model`)
+
+- The local model now lives in an extension offscreen document and **stays
+  loaded when the popup closes**. Reopening the popup on the same page is quick
+  and shows `model warm`; answers already generating finish in the background
+  and are saved. This adds the `offscreen` permission.
+- Per-page chat history is kept in local extension storage: questions, answers,
+  mode, and compact stats survive closing/reopening the popup and browser
+  restarts while the extension is installed. A **Clear** link deletes the
+  current page's thread. Up to 15 pages and 24 messages per page are kept;
+  each stored message is capped at 4,000 characters.
+- Added compact **Ask / MCQ / Auto** mode pills above the chat:
+  - **Ask** keeps the textarea and Ask button, with recent follow-up context.
+  - **MCQ** answers the multiple-choice questions on the page in one click.
+  - **Auto** answers all questions found on the page in one click.
+  - Clicking MCQ/Auto starts right away; if the model is still loading, the
+    request waits and runs when it is ready. A single **Answer** button reruns
+    the current mode. MCQ/Auto are disabled when the page has no readable text.
+- Page text is no longer required for general questions: Ask uses a
+  deterministic router (`src/router.js`) to decide whether a question is about
+  the page or general knowledge. Page questions stay grounded in page facts and
+  fall back to `Not in the page.`; arithmetic and general knowledge questions
+  are answered briefly without page text. Follow-ups keep the route and only
+  recent same-route Ask pairs are sent as context.
+- MCQ and Auto now extract numbered question blocks deterministically
+  (`src/questions.js`) and remove those blocks from the reference text. Each
+  extracted question gets its own short model call and is renumbered in page
+  order, so mixed multiple-choice/short-answer pages stay aligned. Unsupported
+  answers return `Unsure`. Pages with no MCQs/questions short-circuit with
+  `No MCQs found on this page.` or `No questions found on this page.` without
+  calling the model.
+- Dedicated single-question prompts (`MCQ_SYSTEM_PROMPT`,
+  `OPEN_SYSTEM_PROMPT`) request page-only answers: option plus a one-line
+  reason, or a short answer, with no step-by-step reasoning. Ask uses
+  `max_tokens: 384`; each extracted question uses 96 (open) or 160 (MCQ).
+  Temperature is 0 and thinking is off.
+- Page capture, **Read again**, the 8,000-character partial-read cap, Google
+  Docs export handling, Stop, and the minimal light/dark 360 px popup are
+  unchanged.
+
+## Phase 1 — Local model and toolbar popup (reworked on `phase-1-model`)
 
 - Added the Page Notes Manifest V3 extension for Brave with only `activeTab`,
   `scripting`, and `storage` permissions.
@@ -21,10 +61,13 @@ User-visible changes by phase. Dates are in UTC.
 - Questions are answered in short, direct replies right in the popup using the
   captured page; when the answer is not there, the reply is `Not in the page.`
   Page text is passed as delimited untrusted data, never as instructions.
-- Separate page and general system prompts: with page text, answers use only
-  the page; without readable page text, general questions are still answered
-  briefly and page questions say the page cannot be read. Summaries ask for
-  short bullets and MCQs for option plus one-line reason or "Unsure".
+- Separate page and general system prompts: with page text, page questions use
+  only the page and fall back to `Not in the page.`; general questions are
+  routed to the model's own knowledge and answered briefly. Summaries ask for
+  short bullets, and unsupported MCQ answers say "Unsure".
+- Added deterministic question extraction for MCQ/Auto, one model call per
+  extracted question, and page-order renumbering; pages with no questions
+  short-circuit without a model call.
 - Runs `Qwen3-1.7B-q4f16_1-MLC` locally in a Web Worker with WebGPU; thinking
   mode is off and WebLLM's empty thinking block is hidden.
 - Shows download progress, loading, ready, working, stopped, and error states,
@@ -36,5 +79,5 @@ User-visible changes by phase. Dates are in UTC.
   library is bundled locally at build time.
 - Removed the separate window, background service worker, window reuse, and
   Esc-minimize behavior.
-- Long-page chunking, structured summary/MCQ modes, settings/model picker, and
-  the final logo are later phases.
+- Long-page chunking, structured summary modes, settings/model picker, and the
+  final logo are later phases.

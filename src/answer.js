@@ -18,3 +18,26 @@ export function stripEmptyThinkingBlock(text) {
   }
   return text;
 }
+
+export function cleanQuestionAnswer(raw, question) {
+  const text = stripEmptyThinkingBlock(String(raw ?? '')).trim();
+  const firstLine =
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .find(Boolean) ?? '';
+  let line = firstLine
+    .replace(/^\s*(?:Q(?:uestion)?\s*)?1\s*[.)\]:]\s*/i, '')
+    .trim();
+  if (/^unsure\.?$/i.test(line)) return 'Unsure';
+  if (question?.kind === 'open') {
+    line = line.replace(/^\(?[A-Fa-f]\s*[.)\]:]\s+/, '').trim();
+    if (/^[a-z]/.test(line)) line = line[0].toUpperCase() + line.slice(1);
+  }
+  return line;
+}
+
+export function formatQuestionLine(raw, index, question) {
+  const line = cleanQuestionAnswer(raw, question) || 'Unsure';
+  return `${index + 1}. ${line}`;
+}

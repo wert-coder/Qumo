@@ -1,35 +1,67 @@
 # Page Notes
 
-Page Notes is a small Brave extension that runs a language model locally. Click
-its toolbar icon and a compact popup opens anchored to the toolbar. It
-automatically reads the current page, lets you ask a short question, and shows
-a short answer right in the popup. The model runs on your machine with WebGPU;
-there is no server, API key, or analytics.
+**Ask the page you're on — locally, from the Brave toolbar.**
 
-**Current status: Phase 1 rework.** The native toolbar popup, automatic page
-capture (selected text or page text, plus Google Docs text export), partial-read
-notice, **Read again**, concise page-grounded answers, general questions when a
-page cannot be read, model progress, and Stop are implemented and tested on
-`phase-1-model`. It is waiting for user confirmation before merge to `main` and
-tag `v0.1`. Long-page chunking, structured summary/MCQ modes, settings, and the
-final logo arrive in later phases; the prompt already asks for short bullets
-and MCQ option/one-line reason when asked.
+Page Notes is a minimal Brave extension that reads the current page and answers
+questions about it with a small language model running entirely on your computer
+via WebGPU. Click the pinned toolbar icon, get a compact popup, and ask right
+there. No account, no API key, no backend, and no telemetry.
 
-In isolated Brave profiles on Apple Silicon (headless and visible), cached
-model loads took about **2.2–4.0 s** per popup open and short answers ran at
-roughly **12–22 tok/s** decode. The first load including the ~900 MB Hugging
-Face weight download took 323 s, measured before the popup rework with the same
-model and worker code. The toolbar action was triggered through Brave's DevTools
-protocol rather than a physical mouse click.
+> **Status:** early `v0.1` build. Tested in isolated headless Brave profiles on
+> Apple Silicon macOS; see [Limits](#limits) and
+> [`docs/PROGRESS.md`](docs/PROGRESS.md) for exactly what was and wasn't tested.
+
+## What it does
+
+- **Opens right under the toolbar icon.** A native, toolbar-anchored popup
+  (360 px wide, flat monochrome light/dark UI) — never a separate window.
+- **Reads the page for you.** On open it takes your selected text if there is
+  one, otherwise the page's visible text (Google Docs go through their text
+  export). A context line shows what was read: `Page · N chars`,
+  `Selection · N chars`, `Part of page · 8,000 of N chars`, or an error. Use
+  **Read again** after changing the page or selection.
+- **Ask.** Type a short question and get a short answer from the page. If the
+  answer isn't there, it says `Not in the page.` Clearly general questions
+  (arithmetic, general knowledge) are routed to the model's own knowledge and
+  answered briefly, without losing page grounding for page questions.
+- **MCQ.** One click answers the multiple-choice questions on the page: question
+  number, option, and a one-line reason from the page — or "Unsure" when the
+  page doesn't support an answer. If there are no MCQs, it says
+  `No MCQs found on this page.`
+- **Auto.** One click answers all questions on the page (multiple-choice,
+  fill-in-the-blank, short-answer) in page order. If there are no questions, it
+  says `No questions found on this page.`
+- **Stays warm.** The model lives in a local extension context and is **not
+  unloaded when the popup closes**. Reopening the popup on the same page is
+  quick and shows `model warm`.
+- **Keeps your place.** Chat history is stored locally per page, so reopening
+  the popup restores the conversation. An answer that is still generating when
+  you close the popup finishes in the background and is saved. **Clear** removes
+  the current page's history.
+- **Stop when you want.** Interrupt a long answer at any time; the partial text
+  stays.
+
+### Modes
+
+| Mode | What it does | Needs page text? |
+| --- | --- | --- |
+| **Ask** | Answers your typed question in a short reply. Page and general questions are routed deterministically; follow-ups use recent same-topic Ask history. | Optional — general questions work on restricted pages too |
+| **MCQ** | Finds multiple-choice questions, then answers each one from page facts as `number. option — one-line reason` (or `Unsure`). | Yes |
+| **Auto** | Answers every question found on the page, in page order, briefly from page facts. | Yes |
+
+Clicking **MCQ** or **Auto** switches mode and starts answering right away. If
+the model is still loading, the request waits and runs as soon as it is ready.
+Questions are extracted from numbered blocks on the page; MCQ/Auto do not call
+the model when none are found. A single **Answer** button reruns the current
+mode after a page change.
 
 ## Requirements
 
-- Brave on Apple Silicon macOS with WebGPU available.
-- Node.js 20 or newer (tested with Node 24).
-- About 1 GB of free space for the model cache, plus room for `dist/` and the
-  build-time wasm cache.
-- Enough unified memory for a 1.7B model (roughly 2 GB of GPU memory for the
-  model itself).
+- Brave on macOS (tested on Apple Silicon) with WebGPU enabled.
+- Node.js 20+ (tested with Node 24) for building from source.
+- About 1 GB of free disk space for the model cache, plus room for `dist/` and
+  the build-time wasm cache.
+- Roughly 2 GB of GPU memory for the default 1.7B model.
 
 ## Install
 
@@ -39,113 +71,168 @@ npm install
 npm run build
 ```
 
-Then:
+Then load it in Brave:
 
 1. Open `brave://extensions`.
 2. Turn on **Developer mode**.
-3. Click **Load unpacked** and choose the `dist/` folder inside the project.
-4. Pin Page Notes to the toolbar for quick access.
+3. Click **Load unpacked** and select the `dist/` folder in the project.
+4. Pin **Page Notes** to the toolbar.
 
-After changing the code, run `npm run build` again and click the reload button
-for Page Notes on `brave://extensions`.
+After changing the code, run `npm run build` and click the reload button for
+Page Notes on `brave://extensions`.
 
-The first build downloads a pinned 6.3 MB WebAssembly runtime library into
-`vendor/` and verifies its SHA-256. The first model load downloads model weights
-from Hugging Face. Both are one-time steps; later runs use local caches.
+The first build downloads a pinned 6.3 MB WebAssembly runtime into the
+gitignored `vendor/` folder and verifies its SHA-256. The first time the model
+loads, its weights (~1 GB) are downloaded from Hugging Face and cached by
+Brave. After that the model loads from the local cache.
 
 ## Use
 
-1. Open a normal web page in Brave. If you select text first, Page Notes asks
-   about that selection instead of the whole page.
-2. Click the pinned Page Notes toolbar icon. The native extension popup opens
-   anchored to the toolbar.
-3. Page Notes reads the page as soon as the popup opens. The context line shows
-   `Page · N chars`, `Selection · N chars`, `Part of page · 8,000 of N chars`, or
-   an error. Use **Read again** after changing the selection or page content.
-4. Wait for **Ready**. The first run shows download progress; later opens show
-   loading progress and the measured load time.
-5. Type a question and press **Ask** or Enter (Shift+Enter adds a newline). The
-   answer streams in the popup with token, decode-speed, and total-time stats.
-   For page questions it answers briefly from the captured page, or says
-   `Not in the page.`
-6. Press **Stop** to interrupt generation. The partial answer stays and you can
-   ask another question.
-7. Click elsewhere or press Esc to close the popup, as with any browser popup.
-   Closing unloads the model from memory; opening it again re-reads the page and
-   loads the model from the local browser cache, without re-downloading weights.
+1. Open any normal web page. Optionally select a paragraph first — Page Notes
+   answers about the selection instead of the whole page.
+2. Click the pinned **Page Notes** icon. The popup opens, reads the page, and
+   starts the local model.
+3. On the first run, watch the progress bar while the model weights download
+   and load. Later opens show `model warm` almost immediately.
+4. **Ask:** type a question and press **Enter** or **Ask**
+   (`Shift+Enter` for a new line). The reply streams in with compact token,
+   speed, and time stats.
+5. **MCQ / Auto:** click the **MCQ** or **Auto** pill. It answers automatically,
+   and the conversation stays in the same page thread.
+6. Press **Stop** during a long answer to keep the partial reply.
+7. Close the popup by clicking elsewhere or pressing `Esc`. The model stays
+   loaded, and any answer in progress finishes in the background.
+8. Reopen the popup on the same page: your chat history is restored and the
+   model is still warm. Use **Clear** to delete that page's history.
+
+## Performance on the test machine
+
+Measured in an isolated headless Brave profile on Apple Silicon with the model
+already cached:
+
+- Model ready on the first popup after Brave launch: **~1.9 s** (popup ready
+  in 2.3 s including capture).
+- Reopening a closed popup with restored history: **~0.35 s** (`model warm`).
+- Short answers: **~26–31 tok/s** decode, roughly **1–3 s** end to end.
+- A 3-question MCQ took **~5.3 s**; a 2-question mixed Auto page **~2.5 s**.
+- An answer started before closing the popup finished in the background and was
+  saved.
+
+Your numbers will vary with the Mac, Brave version, page length, and answer
+length. The first-ever model download is roughly 900 MB and depends on your
+network; later launches use the local cache.
+
+## Privacy and permissions
+
+- Model inference happens **locally** in a Web Worker with WebGPU.
+- There is no backend, no API key, no analytics, no telemetry, and no remote
+  JavaScript. The executable WebAssembly runtime is bundled in `dist/`.
+- The only network requests are first-use model weight downloads from Hugging
+  Face, controlled by the extension CSP.
+- Page text is read only when you open the popup or press **Read again**.
+  Page Notes does not inject UI into pages, highlight, add buttons, monitor
+  browsing, or listen in the background.
+- Captured page text, questions, and answers stay on your machine. Chat history
+  is kept in the extension's local offscreen storage (at most 15 pages, 24
+  messages each) and is never uploaded. Opening a Google Doc fetches its text
+  export from Google inside the tab's own session.
+
+| Permission | Why it's needed |
+| --- | --- |
+| `activeTab` | Read the current tab only after you click the toolbar icon. |
+| `scripting` | Run the self-contained page-reading function in that tab. |
+| `offscreen` | Keep the local model loaded and finish answers after the popup closes. |
+| `storage` | Reserved for extension settings; chat history itself uses offscreen `localStorage`. |
+
+No host permissions (`<all_urls>` or similar) are requested.
 
 ## Limits
 
-- The captured page text is capped at **8,000 characters** in this build to fit
-  the model's 4,096-token context. When the page is longer, the context line
-  says `Part of page · 8,000 of N chars`; long pages are not chunked yet.
-- Only the latest answer is shown; there is no conversation history yet.
-- Page capture uses `activeTab` and `scripting`. Browser-internal pages
-  (`chrome://`, `brave://`, extension pages) and PDF viewer pages cannot be read
-  and show `Can't read this page.` Google Docs are read through the tab's text
-  export; PDFs, images, and screenshots are out of scope.
-- Google Docs: export URL construction (including `/u/N/` segments) and
-  sign-in/HTML error classification are unit-tested, and a browser test observed
-  the HTTP 404 export error for a missing document. A real signed-in document
-  and a real Google sign-in redirect have not been tested in the browser yet.
-- General questions are answered when no page text is available; questions
-  about the page say the page cannot be read. A fresh first-run weight download
-  was not repeated after the popup rework (the 323 s measurement was with the
-  earlier window UI and the same worker/model code); cached loads were verified
-  on the popup build.
-- The model can be wrong. Only `Qwen3-1.7B-q4f16_1-MLC` is available now; the
-  4B option is planned for Phase 5.
-- Summaries ask for short bullets and MCQs for option plus one-line reason in
-  the prompt, but chunked long-page summaries and structured MCQ formatting are
-  not implemented or browser-tested yet.
-- WebGPU support and performance vary by browser and machine. This build has
-  been checked in isolated headless and visible Brave profiles on the target
-  Apple Silicon Mac; a physical toolbar click and human confirmation are still
-  pending.
-- No automated browser harness is committed. Browser behavior is checked
-  manually or via DevTools protocol in isolated profiles and recorded in
-  `docs/PROGRESS.md`.
-
-## Privacy
-
-- Model inference happens locally in a Web Worker with WebGPU.
-- There is no backend, no API key, no analytics, no telemetry, and no remote
-  JavaScript.
-- Page text is read only when you open the popup or press **Read again**, using
-  Brave's `activeTab` access. Page Notes does not inject UI into pages,
-  highlight, add buttons, monitor browsing, or run in the background.
-- On first use, model weights are downloaded from Hugging Face and cached by
-  the browser. The executable WebAssembly runtime is bundled in `dist/`; it is
-  not fetched at runtime.
-- Captured page text and your questions are processed on-device by the local
-  model and are not sent to any server by Page Notes. Opening a Google Doc
-  fetches its text export from Google inside the tab's session.
+- **Page size:** captured text is capped at **8,000 characters** to fit the
+  model's 4,096-token context. Longer pages are not chunked yet; the popup says
+  `Part of page · 8,000 of N chars`.
+- **One model:** only `Qwen3-1.7B-q4f16_1-MLC` is available in this build. The
+  4B option is planned for a later phase. A 1.7B model can be wrong, especially
+  on obscure general knowledge; check important answers.
+- **Routing is heuristic:** Ask decides page vs general with deterministic
+  lexical rules, not a second model call. Very short or ambiguous questions can
+  be treated as page questions (and reply `Not in the page.`) or general
+  questions; rephrase if the route is clearly wrong.
+- **Question extraction is conservative:** MCQ/Auto only pick up numbered
+  question blocks (`1.`, `1)`, `Q1`) with lettered options or clear
+  short-answer markers. Unnumbered or unusual layouts may be missed.
+- **Summaries:** prompts ask for 2–4 short bullets, but the small model may
+  answer with a short sentence or put the bullets on one line instead.
+- **Restricted pages:** browser-internal pages (`chrome://`, `brave://`,
+  extension pages) and PDF viewers cannot be read and show
+  `Can't read this page.` Ask still answers general questions there; MCQ and
+  Auto are disabled.
+- **Google Docs:** read through the tab's text export (`/u/N/` segments are
+  preserved). Export failures and sign-in pages are reported as errors. The
+  signed-in success path and a real Google sign-in redirect have not been
+  browser-tested yet; export URL handling and error classification are unit
+  tested, and a missing-document HTTP 404 was observed in Brave.
+- **History:** capped at 15 pages, 24 messages per page, and 4,000 characters
+  per stored message. Ask prompts include up to the last 3 complete Ask pairs
+  with the same page/general route. History lives in the offscreen document's
+  local storage; if the browser discards the offscreen document, the next popup
+  recreates it and restores history from storage. **Clear** removes only the
+  current page's thread.
+- **No chunked summaries yet:** prompts ask for short bullets and the 8,000
+  character cap applies.
+- **Popup closes normally:** as with any native popup, clicking outside or
+  pressing `Esc` closes it. The difference is that the model and history stay
+  warm.
+- WebGPU support and speed vary by machine. Browser checks used Brave's DevTools
+  protocol on isolated profiles, not a physical toolbar click; see
+  [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Development
 
 ```sh
-npm run build   # recreate dist/
+npm install
+npm run build   # bundle popup, offscreen engine, worker; copy static files + wasm
 npm test        # Node unit tests
 ```
 
-See `AGENTS.md` for project rules and layout, `docs/PLAN.md` for phases and
-acceptance checks, `docs/PROGRESS.md` for what has actually been tested, and
-`docs/DECISIONS.md` for design decisions.
+The extension is plain JavaScript, HTML, and CSS bundled with esbuild into
+`dist/`. `@mlc-ai/web-llm` is pinned to `0.2.89`.
+
+```
+src/popup.*        Native popup: capture, history UI, Ask/MCQ/Auto controls
+src/offscreen.*    Hidden document that owns the WebLLM worker, state, Stop
+src/worker.js      WebLLM worker handler with the local wasm model library
+src/threads.js     Pure per-page chat-history helpers
+src/page-capture.js  Selection/body/Google Docs capture and classification
+src/prompt.js      Page, general, and single-question prompts + history selection
+src/router.js      Deterministic page-vs-general Ask routing
+src/questions.js   Deterministic question/option extraction for MCQ/Auto
+src/answer.js      Hides WebLLM's empty thinking block; formats answer lines
+src/models.js      Pinned model metadata
+```
+
+More detail:
+
+- [`AGENTS.md`](AGENTS.md) — project rules and architecture
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — what was tested, how, and what wasn't
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — design decisions and tradeoffs
+- [`docs/PLAN.md`](docs/PLAN.md) — phased roadmap
+- [`CHANGELOG.md`](CHANGELOG.md) — user-visible changes
 
 ## Troubleshooting
 
 - **WebGPU is not available:** use a recent Brave build and check
-  `brave://gpu`. Page Notes needs WebGPU in a worker.
-- **First load is slow:** the 1.7B model weights are large. Watch the progress
-  text; later loads come from the browser cache.
-- **The toolbar icon opens nothing or the popup is blank:** rebuild with
-  `npm run build`, click the reload button for Page Notes on
-  `brave://extensions`, and click the icon again. Rebuilt bundles may keep
-  serving from an old isolated test profile's HTTP/code cache until the
-  extension is reloaded or that cache is cleared.
+  `brave://gpu`; Page Notes needs WebGPU in a worker.
+- **First load is slow:** the ~1 GB weight download runs once. Progress shows
+  in the popup; later opens come from the browser cache.
+- **The popup is blank or old after rebuilding:** run `npm run build`, click
+  **Reload** for Page Notes on `brave://extensions`, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
-  page that does not allow scripts. Switch to a normal web page.
-- **`Not in the page.` for something you can see:** check the context line. If
-  it says `Part of page`, the text may be after the 8,000-character cap.
-- **Reopening the popup loads the model again:** native popups unload when they
-  close, so reopening reloads from the local cache after a few seconds.
+  page that doesn't allow scripts. Switch to a normal web page; general
+  questions still work.
+- **`Not in the page.` for something visible:** check the context line. If it
+  says `Part of page`, the text is past the 8,000-character cap.
+- **A page thread looks stale:** click **Read again** to re-read the page;
+  **Clear** deletes the thread for that page.
+- **Start over after a model error:** click **Retry** in the popup. The offscreen
+  engine reloads from the local cache and history is kept.

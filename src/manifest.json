@@ -2,8 +2,9 @@
   "manifest_version": 3,
   "name": "Page Notes",
   "version": "0.1.0",
-  "description": "Ask short questions about the current page using a local model.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "description": "Ask about the current page with a local AI model, right from the Brave toolbar.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "offscreen", "scripting", "storage"],
   "action": {
     "default_title": "Page Notes",
     "default_popup": "popup.html",

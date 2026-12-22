@@ -3,8 +3,10 @@
 Page Notes is a Manifest V3 browser extension for Brave. Clicking its pinned
 toolbar icon opens a minimal, native toolbar-anchored popup that automatically
 reads the current page and uses a local WebLLM model to answer short questions
-about it, summarize pages, and solve multiple-choice questions. This project is
-being built in phases; stop after each phase and wait for the user's result.
+about it, summarize pages, and solve multiple-choice questions. The model lives
+in an extension offscreen document, stays loaded when the popup closes, and
+keeps per-page chat history locally. This project is being built in phases; stop
+after each phase and wait for the user's result.
 
 ## Start every session
 
@@ -38,13 +40,43 @@ being built in phases; stop after each phase and wait for the user's result.
 ## Product brief
 
 - **Ask:** answer from the page in a short, direct reply shown in the popup.
-  Say plainly when the answer is not in the page.
+  Say plainly when the answer is not in the page. Clearly general questions
+  (for example arithmetic or general knowledge) are still answered briefly from
+  the model's own knowledge when page text exists. `src/router.js` decides
+  deterministically whether an Ask question is about the page or general
+  knowledge (page cues, arithmetic, content-word overlap, and the previous Ask
+  route for follow-ups); general questions are sent without page text. Ask
+  threads keep the last 3 complete non-error Ask pairs with the same route,
+  trimmed to 320 characters; MCQ/Auto messages never enter Ask prompt history.
+- **MCQ:** a small mode pill next to Ask. Clicking it switches to MCQ mode and
+  answers the multiple-choice questions on the page automatically: question
+  number, chosen option, and a one-line reason from the page, or "Unsure" when
+  the page does not support an answer. Afterward an **Answer** button can rerun
+  it. Needs readable page text. Questions are extracted deterministically
+  (`src/questions.js`); if none are found, the offscreen engine replies
+  `No MCQs found on this page.` without calling the model.
+- **Auto:** a small mode pill that answers all questions found on the page
+  (multiple-choice, fill-in-the-blank, short-answer) briefly, using page facts,
+  with "Unsure" instead of guessing. Runs on click and can be rerun with
+  **Answer**. Needs readable page text. Uses the same extractor; if none are
+  found it replies `No questions found on this page.` without calling the
+  model. Each extracted question is answered in its own model call, then
+  renumbered in page order (`1. ...`, `2. ...`).
+- **Modes share one thread per page.** Clicking MCQ/Auto while the model is
+  still loading queues the request until the model is ready and the page is
+  readable; unreadable pages disable MCQ/Auto. Mode changes are disabled while
+  an answer is generating.
+- **Persistent model and history:** The model is owned by an offscreen document
+  and is not unloaded when the popup closes. Per-page chat history (questions,
+  answers, mode, compact stats, last 3 Ask pairs for context) persists in the
+  offscreen document's `localStorage`; reopening the popup on that page restores
+  it, and **Clear** removes the current page's thread. A generation started
+  before closing the popup finishes in the background and is saved. Up to 15
+  pages, 24 messages per page, and 4,000 characters per stored message are kept.
+  The model is reloaded automatically only if the offscreen document is
+  recreated or after a model error and **Retry**.
 - **Summarize:** short bullets. For long pages, summarize chunks, then combine
   them. (Prompt guidance exists; chunking is not implemented yet.)
-- **MCQs:** show the question number, chosen option, and a one-line reason. Split
-  between questions, never inside one. Say "unsure" rather than guess silently.
-  (Prompt guidance exists; structured formatting and browser tests are later
-  phases.)
 - Show download progress, loading, ready, working, stopped, and error states.
   Include a Stop button during generation.
 - Show when only part of a page was read.
@@ -52,8 +84,8 @@ being built in phases; stop after each phase and wait for the user's result.
   (`popup.html`), about 360 px wide and compact in height, following light or
   dark mode. Answers appear directly in the popup, never in a separate or
   full-screen window. On popup open, automatically capture the active tab and
-  offer a small **Read again** control. A native popup closes on blur/Esc; it
-  reloads the model from the browser cache when reopened.
+  offer a small **Read again** control. A native popup still closes on blur/Esc
+  as usual; the offscreen engine keeps the model loaded afterward.
 - Design: neutral name and a simple monochrome logo at 16, 32, 48, and 128 px
   (placeholder icons until Phase 5).
 - Google Docs: inside the tab, fetch
@@ -67,12 +99,27 @@ being built in phases; stop after each phase and wait for the user's result.
 ## Technical design
 
 - Manifest V3, plain JavaScript, HTML, and CSS.
-- Bundle with esbuild into `dist/`.
+- Bundle with esbuild into `dist/`: client bundles `popup.js` and `worker.js`
+  plus a separate `offscreen.js`.
 - `@mlc-ai/web-llm` is pinned to `0.2.89` and bundled locally.
-- The model runs in a dedicated Web Worker created by the popup. There is no
-  background service worker and no `chrome.windows.create`.
-- Permissions are exactly `activeTab`, `scripting`, and `storage`. Do not add
-  `<all_urls>` or host permissions.
+- The model runs in a dedicated Web Worker created by an extension offscreen
+  document (`offscreen.html` / `offscreen.js`, reasons `WORKERS` and
+  `LOCAL_STORAGE`). The popup only renders UI, captures the page, and talks to
+  the offscreen document over a named `chrome.runtime` port (`page-notes`).
+  There is no background service worker and no `chrome.windows.create`.
+- Permissions are exactly `activeTab`, `offscreen`, `scripting`, and `storage`.
+  `offscreen` was approved by the user so the model stays loaded and answers
+  finish after the popup closes. Do not add `<all_urls>` or host permissions.
+- Offscreen document access is limited to `chrome.runtime`: the offscreen
+  document owns engine/model state, generation, Stop, and per-page threads
+  (`src/threads.js`, stored under `pageNotes.threads.v1` in `localStorage`),
+  while page capture, tab access, and all DOM rendering stay in the popup.
+- Popup protocol: `hello` -> `snapshot`; `run` -> `ack`; `stop`; `clear`;
+  `retry`; offscreen broadcasts `state`, `thread`, and streaming `delta`.
+  The popup creates/reuses the offscreen document with
+  `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`, reports
+  model progress, and reconnects with a short backoff if the port drops while
+  open.
 - The extension-page CSP allows `'wasm-unsafe-eval'` for WebGPU wasm. It must
   not allow `'unsafe-eval'` or `'unsafe-inline'`.
 - Default model: `Qwen3-1.7B-q4f16_1-MLC`. The only optional model is
@@ -94,9 +141,20 @@ being built in phases; stop after each phase and wait for the user's result.
   pages are marked partial. The minimal UI shows capture source, character
   count, or error rather than the full extracted text.
 - Prompts live in `src/prompt.js`: page text is wrapped in data delimiters and
-  treated as untrusted; separate page and general system prompts keep answers
-  concise and page-grounded when text exists, while still allowing general
-  questions when the page is unreadable.
+  treated as untrusted; `PAGE_SYSTEM_PROMPT` and `GENERAL_SYSTEM_PROMPT` keep
+  answers concise and grounded; `MCQ_SYSTEM_PROMPT` and `OPEN_SYSTEM_PROMPT`
+  each answer one extracted question from reference facts, returning "Unsure"
+  when the page does not support an answer. `buildQuestionChatMessages` builds
+  a single-question request from the reference text (question blocks removed);
+  `buildChatMessages` handles Ask and selects page vs general prompt plus
+  route-scoped history. Ask mode includes up to 3 complete non-error Ask pairs
+  with the same route, trimmed to 320 characters each; MCQ/Auto run without
+  chat history. `max_tokens` is 384 for Ask and 96 (open) / 160 (MCQ) per
+  extracted question; temperature is 0 and thinking is off.
+- `src/questions.js` extracts numbered question blocks and lettered options
+  from page text and removes those blocks from the reference text.
+  `src/router.js` routes Ask questions; `src/answer.js` hides the empty
+  thinking block and formats/normalizes per-question answers.
 
 ## Project layout
 
@@ -111,11 +169,16 @@ package.json            Scripts and pinned dependencies
 package-lock.json       Locked dependency tree
 scripts/build.mjs       esbuild bundle + static assets + wasm copy
 src/manifest.json       MV3 manifest (action.default_popup, no background)
-src/popup.html          Native toolbar popup markup
-src/popup.js            Popup UI, active-tab capture, WebLLM client, generation
+src/popup.html          Native toolbar popup markup (modes, chat, composer)
+src/popup.js            Popup UI, active-tab capture, offscreen port client
+src/offscreen.html      Hidden extension document that hosts the engine
+src/offscreen.js        WebLLM worker owner, generation state, thread store
+src/threads.js          Pure per-page thread/usage localStorage helpers
 src/page-capture.js     Selection/body/Google Docs capture, normalize, truncate
-src/prompt.js           Page/general system prompts and message builder
-src/answer.js           Hides WebLLM's empty thinking block
+src/prompt.js           Page/general/single-question prompts, history selection
+src/router.js           Deterministic page-vs-general Ask routing
+src/questions.js        Deterministic question/option extraction for MCQ/Auto
+src/answer.js           Thinking-block stripping, answer line formatting
 src/worker.js           WebLLM worker handler and local model config
 src/models.js           Pinned model metadata
 src/styles.css          Minimal light/dark popup UI
@@ -135,8 +198,9 @@ npm test
 
 `npm run build` deletes and recreates `dist/`. On the first build it downloads
 the pinned wasm runtime into `vendor/` (about 6.3 MB) and verifies its SHA-256.
-It then bundles `popup.js` and `worker.js`, copies the manifest, `popup.html`,
-`styles.css`, and icons, and copies the wasm into `dist/wasm/`.
+It then bundles `popup.js`, `offscreen.js`, and `worker.js`, copies the
+manifest, `popup.html`, `offscreen.html`, `styles.css`, and icons, and copies
+the wasm into `dist/wasm/`.
 
 To load the extension in Brave:
 
@@ -146,12 +210,14 @@ To load the extension in Brave:
 4. Click the Page Notes toolbar icon.
 
 There is no automated browser harness in the repository yet. Unit tests cover
-manifest invariants, CSP, icon files, model IDs, local wasm override, page
-capture URL/normalization/truncation and Google Docs classification, page and
-general prompts, thinking-block stripping, `textContent`-only output, and popup
-capture/prompt wiring. Browser behavior must be tested in Brave and recorded in
-`docs/PROGRESS.md`. An isolated Brave profile may be used for testing; never use
-or modify the user's normal profile.
+manifest invariants (including the `offscreen` permission), CSP, icon files,
+model IDs, local wasm override, page capture URL/normalization/truncation and
+Google Docs classification, page/general/single-question prompts and history
+selection, deterministic question extraction and Ask routing, thinking-block
+stripping and answer-line formatting, `textContent`-only output, thread
+persistence helpers, and popup/offscreen protocol wiring. Browser behavior must
+be tested in Brave and recorded in `docs/PROGRESS.md`. An isolated Brave profile
+may be used for testing; never use or modify the user's normal profile.
 
 ## Git workflow
 

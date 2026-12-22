@@ -1,0 +1,562 @@
+import { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
+import {
+  cleanQuestionAnswer,
+  formatQuestionLine,
+  stripEmptyThinkingBlock,
+} from './answer.js';
+import { DEFAULT_MODEL_ID } from './models.js';
+import { MAX_PAGE_CHARS } from './page-capture.js';
+import {
+  buildChatMessages,
+  buildQuestionChatMessages,
+  userMessageForMode,
+} from './prompt.js';
+import { extractQuestionContext, selectQuestionsForMode } from './questions.js';
+import { routeAskQuestion } from './router.js';
+import {
+  MAX_STORED_CHARS,
+  STORAGE_KEY,
+  addMessage,
+  clearThread,
+  compactUsageForStorage,
+  dropOldestThread,
+  getThreadMessages,
+  parseThreads,
+  serializeThreads,
+} from './threads.js';
+
+const PORT_NAME = 'page-notes';
+const ports = new Set();
+let worker = null;
+let engine = null;
+let threads = {};
+let current = null;
+let outcome = null;
+let messageSeq = 0;
+let runSeq = 0;
+let loadSeq = 0;
+let model = createModelState('loading');
+
+function createModelState(status) {
+  return {
+    status,
+    error: '',
+    loadedInSeconds: null,
+    progress: {
+      value: 0,
+      detail: '',
+      phase: status === 'loading' ? 'preparing' : '',
+    },
+  };
+}
+
+function loadThreads() {
+  try {
+    threads = parseThreads(localStorage.getItem(STORAGE_KEY));
+  } catch (error) {
+    console.warn('[Page Notes] Could not read chat history.', error);
+    threads = {};
+  }
+}
+
+function persistThreads() {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeThreads(threads));
+      return;
+    } catch (error) {
+      if (Object.keys(threads).length <= 1) {
+        console.warn('[Page Notes] Could not save chat history.', error);
+        return;
+      }
+      threads = dropOldestThread(threads).threads;
+    }
+  }
+}
+
+function nextId(prefix) {
+  messageSeq += 1;
+  return `${prefix}-${Date.now().toString(36)}-${messageSeq}`;
+}
+
+function publicState() {
+  return {
+    model: {
+      status: model.status,
+      error: model.error,
+      loadedInSeconds: model.loadedInSeconds,
+      progress: { ...model.progress },
+    },
+    current: current
+      ? {
+          id: current.id,
+          pageKey: current.pageKey,
+          mode: current.mode,
+          startedAt: current.startedAt,
+          text: current.text,
+          stopRequested: current.stopRequested,
+        }
+      : null,
+    outcome,
+  };
+}
+
+function normalizeError(error) {
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+function safePost(port, message) {
+  try {
+    port.postMessage(message);
+  } catch {
+    ports.delete(port);
+  }
+}
+
+function broadcast(message) {
+  for (const port of [...ports]) safePost(port, message);
+}
+
+function broadcastState() {
+  broadcast({ type: 'state', ...publicState() });
+}
+
+function broadcastThread(pageKey) {
+  broadcast({
+    type: 'thread',
+    pageKey,
+    messages: getThreadMessages(threads, pageKey),
+  });
+}
+
+function cleanPage(raw) {
+  if (!raw || typeof raw.text !== 'string' || !raw.text) return null;
+  const text = raw.text.slice(0, MAX_PAGE_CHARS);
+  return {
+    kind: raw.kind === 'selection' ? 'selection' : 'page',
+    text,
+    totalChars: Number.isFinite(raw.totalChars) ? raw.totalChars : raw.text.length,
+    truncated: Boolean(raw.truncated),
+  };
+}
+
+function appendAssistantMessage(run, { content, usage, stopped, isError }) {
+  if (current !== run) return;
+  const clipped =
+    content.length > MAX_STORED_CHARS ? content.slice(0, MAX_STORED_CHARS) : content;
+  const message = {
+    id: nextId('a'),
+    role: 'assistant',
+    content: clipped,
+    mode: run.mode,
+    ts: Date.now(),
+  };
+  if (run.contextKey) message.contextKey = run.contextKey;
+  if (run.mode === 'ask' && (run.route === 'page' || run.route === 'general')) {
+    message.route = run.route;
+  }
+  const compact = compactUsageForStorage(usage);
+  if (compact) message.usage = compact;
+  if (stopped) message.stopped = true;
+  if (isError) message.isError = true;
+  threads = addMessage(threads, run.pageKey, {
+    title: run.pageTitle,
+    message,
+  });
+  persistThreads();
+  current = null;
+  outcome = stopped ? 'stopped' : null;
+  broadcastState();
+  broadcastThread(run.pageKey);
+}
+
+async function generate(run, { question, page, historyBefore }) {
+  let raw = '';
+  let usage = null;
+  let failure = null;
+  let questions = null;
+  let referenceText = '';
+  let genStart = 0;
+  let decodeWeighted = 0;
+  let decodeTokens = 0;
+
+  const collectUsage = (chunkUsage) => {
+    if (!chunkUsage || typeof chunkUsage !== 'object') return;
+    if (!usage) usage = { completion_tokens: 0, prompt_tokens: 0, extra: {} };
+    if (Number.isFinite(chunkUsage.completion_tokens)) {
+      usage.completion_tokens += chunkUsage.completion_tokens;
+    }
+    if (Number.isFinite(chunkUsage.prompt_tokens)) {
+      usage.prompt_tokens += chunkUsage.prompt_tokens;
+    }
+    const extra =
+      chunkUsage.extra && typeof chunkUsage.extra === 'object' ? chunkUsage.extra : null;
+    if (!extra) return;
+    const tokens = chunkUsage.completion_tokens;
+    if (
+      Number.isFinite(extra.decode_tokens_per_s) &&
+      Number.isFinite(tokens) &&
+      tokens > 0
+    ) {
+      decodeWeighted += extra.decode_tokens_per_s * tokens;
+      decodeTokens += tokens;
+      usage.extra.decode_tokens_per_s = decodeWeighted / decodeTokens;
+    }
+    if (Number.isFinite(extra.prefill_tokens_per_s)) {
+      usage.extra.prefill_tokens_per_s = extra.prefill_tokens_per_s;
+    }
+    if (
+      Number.isFinite(extra.time_to_first_token_s) &&
+      usage.extra.time_to_first_token_s === undefined
+    ) {
+      usage.extra.time_to_first_token_s = extra.time_to_first_token_s;
+    }
+  };
+
+  if (run.mode !== 'ask') {
+    questions = selectQuestionsForMode(page.text, run.mode);
+    if (questions.length === 0) {
+      appendAssistantMessage(run, {
+        content:
+          run.mode === 'mcq'
+            ? 'No MCQs found on this page.'
+            : 'No questions found on this page.',
+        usage: null,
+        stopped: false,
+        isError: false,
+      });
+      return;
+    }
+    referenceText = extractQuestionContext(page.text).referenceText;
+  }
+
+  const effectivePage =
+    run.mode === 'ask' && page && run.route === 'general' ? null : page;
+  genStart = performance.now();
+
+  if (run.mode !== 'ask') {
+    const answers = [];
+    for (let index = 0; index < questions.length; index += 1) {
+      if (current !== run || run.stopRequested) break;
+      const item = questions[index];
+      let part = '';
+      try {
+        const stream = await engine.chat.completions.create({
+          messages: buildQuestionChatMessages(item, referenceText, {
+            partial: Boolean(page.truncated),
+          }),
+          stream: true,
+          stream_options: { include_usage: true },
+          temperature: 0,
+          max_tokens: item.kind === 'open' ? 96 : 160,
+          extra_body: { enable_thinking: false },
+        });
+        for await (const chunk of stream) {
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta) {
+            part += delta;
+            if (current === run) {
+              const partial = cleanQuestionAnswer(part, item);
+              const lines = [...answers];
+              if (partial) lines.push(`${index + 1}. ${partial}`);
+              run.text = lines.join('\n');
+              raw = run.text;
+              broadcast({
+                type: 'delta',
+                pageKey: run.pageKey,
+                requestId: run.id,
+                text: run.text,
+              });
+            }
+          }
+          collectUsage(chunk.usage);
+        }
+      } catch (error) {
+        failure = error;
+        break;
+      }
+      if (current !== run) return;
+      if (run.stopRequested) break;
+      answers.push(formatQuestionLine(part, index, item));
+      run.text = answers.join('\n');
+      raw = run.text;
+      broadcast({
+        type: 'delta',
+        pageKey: run.pageKey,
+        requestId: run.id,
+        text: run.text,
+      });
+    }
+  } else if (!run.stopRequested) {
+    try {
+      const stream = await engine.chat.completions.create({
+        messages: buildChatMessages(question, effectivePage, {
+          mode: run.mode,
+          history: historyBefore,
+          route: run.route,
+          questions,
+        }),
+        stream: true,
+        stream_options: { include_usage: true },
+        temperature: 0,
+        max_tokens: 384,
+        extra_body: { enable_thinking: false },
+      });
+
+      for await (const chunk of stream) {
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (delta) {
+          raw += delta;
+          if (current === run) {
+            run.text = stripEmptyThinkingBlock(raw);
+            broadcast({
+              type: 'delta',
+              pageKey: run.pageKey,
+              requestId: run.id,
+              text: run.text,
+            });
+          }
+        }
+        collectUsage(chunk.usage);
+      }
+    } catch (error) {
+      failure = error;
+    }
+  }
+
+  if (current !== run) return;
+  const stopped = run.stopRequested;
+  if (failure && !stopped) {
+    console.error('[Page Notes] Generation failed.', failure);
+    appendAssistantMessage(run, {
+      content: normalizeError(failure) || 'Generation failed.',
+      isError: true,
+    });
+    return;
+  }
+
+  let finalText = stripEmptyThinkingBlock(raw).trim();
+  if (!finalText) {
+    finalText = stopped
+      ? 'Stopped before any text was produced.'
+      : 'No text was returned.';
+  }
+  if (usage) {
+    usage.extra.e2e_latency_s = (performance.now() - genStart) / 1000;
+    if (Object.keys(usage.extra).length === 0) delete usage.extra;
+  }
+  appendAssistantMessage(run, { content: finalText, usage, stopped });
+}
+
+function startRun(message) {
+  if (model.status !== 'ready' || !engine) {
+    return {
+      accepted: false,
+      reason: model.status === 'error' ? 'model-error' : 'model-loading',
+    };
+  }
+  if (current) return { accepted: false, reason: 'busy' };
+
+  const mode =
+    message.mode === 'mcq' || message.mode === 'auto' ? message.mode : 'ask';
+  const pageKey =
+    typeof message.pageKey === 'string' && message.pageKey
+      ? message.pageKey.slice(0, 2048)
+      : 'page';
+  const pageTitle =
+    typeof message.pageTitle === 'string' ? message.pageTitle.slice(0, 200) : '';
+  const page = cleanPage(message.page);
+  const question = userMessageForMode(mode, message.question).slice(0, 2000);
+  if (!question) return { accepted: false, reason: 'empty-question' };
+  if ((mode === 'mcq' || mode === 'auto') && !page) {
+    return { accepted: false, reason: 'no-page' };
+  }
+  const contextKey =
+    typeof message.contextKey === 'string' ? message.contextKey.slice(0, 200) : '';
+
+  const historyBefore = getThreadMessages(threads, pageKey).slice();
+  const userMessage = {
+    id: nextId('u'),
+    role: 'user',
+    content: question,
+    mode,
+    ts: Date.now(),
+  };
+  if (contextKey) userMessage.contextKey = contextKey;
+  threads = addMessage(threads, pageKey, { title: pageTitle, message: userMessage });
+  persistThreads();
+
+  runSeq += 1;
+  const run = {
+    id: `r-${Date.now().toString(36)}-${runSeq}`,
+    pageKey,
+    pageTitle,
+    mode,
+    contextKey,
+    route: mode === 'ask' && page ? routeAskQuestion(question, page, historyBefore) : null,
+    startedAt: Date.now(),
+    text: '',
+    stopRequested: false,
+  };
+  current = run;
+  outcome = null;
+  broadcastState();
+  broadcastThread(pageKey);
+  void generate(run, { question, page, historyBefore });
+  return { accepted: true };
+}
+
+function handleMessage(port, message) {
+  if (!message || typeof message !== 'object') return;
+
+  if (message.type === 'hello') {
+    const pageKey =
+      typeof message.pageKey === 'string' && message.pageKey ? message.pageKey : 'page';
+    safePost(port, {
+      type: 'snapshot',
+      pageKey,
+      ...publicState(),
+      messages: getThreadMessages(threads, pageKey),
+    });
+    return;
+  }
+
+  if (message.type === 'run') {
+    const result = startRun(message);
+    safePost(port, { type: 'ack', clientId: message.clientId, ...result });
+    return;
+  }
+
+  if (message.type === 'stop') {
+    if (!current || !engine || current.stopRequested) return;
+    current.stopRequested = true;
+    broadcastState();
+    try {
+      engine.interruptGenerate();
+    } catch (error) {
+      console.error('[Page Notes] Could not interrupt generation.', error);
+    }
+    return;
+  }
+
+  if (message.type === 'clear') {
+    const pageKey = typeof message.pageKey === 'string' ? message.pageKey : 'page';
+    if (current && current.pageKey === pageKey) return;
+    threads = clearThread(threads, pageKey);
+    persistThreads();
+    broadcastThread(pageKey);
+    return;
+  }
+
+  if (message.type === 'retry') {
+    if (model.status === 'loading') return;
+    loadSeq += 1;
+    if (worker) {
+      try {
+        worker.terminate();
+      } catch {
+        // A fresh worker replaces it below.
+      }
+    }
+    worker = null;
+    engine = null;
+    current = null;
+    outcome = null;
+    void loadModel();
+  }
+}
+
+function handleConnect(port) {
+  if (port.name !== PORT_NAME) return;
+  ports.add(port);
+  port.onMessage.addListener((message) => {
+    try {
+      handleMessage(port, message);
+    } catch (error) {
+      console.error('[Page Notes] Engine message failed.', error);
+    }
+  });
+  port.onDisconnect.addListener(() => {
+    ports.delete(port);
+  });
+}
+
+async function loadModel() {
+  if (!navigator.gpu) {
+    model = createModelState('error');
+    model.error =
+      'WebGPU is not available in Brave. Page Notes needs WebGPU to run the model locally.';
+    broadcastState();
+    return;
+  }
+
+  loadSeq += 1;
+  const seq = loadSeq;
+  model = createModelState('loading');
+  broadcastState();
+  const started = performance.now();
+
+  try {
+    const nextWorker = new Worker(chrome.runtime.getURL('worker.js'));
+    worker = nextWorker;
+    nextWorker.addEventListener('error', (event) => {
+      if (worker !== nextWorker || seq !== loadSeq) return;
+      console.error('[Page Notes] Model worker error.', event);
+      const detail = `The model worker stopped: ${event.message || 'unknown worker error'}. Press Retry to reload the model.`;
+      if (current) appendAssistantMessage(current, { content: detail, isError: true });
+      if (model.status === 'error') return;
+      engine = null;
+      model = createModelState('error');
+      model.error = detail;
+      broadcastState();
+    });
+
+    const nextEngine = new WebWorkerMLCEngine(nextWorker, {
+      initProgressCallback: (report) => {
+        if (seq !== loadSeq || model.status !== 'loading') return;
+        const fraction = Number.isFinite(report.progress) ? report.progress : 0;
+        const value = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+        const text = report.text || 'Preparing model…';
+        const loading = /loading/i.test(text) && !/fetch/i.test(text);
+        model.progress = {
+          value,
+          detail: text,
+          phase: loading ? 'loading' : 'downloading',
+        };
+        broadcastState();
+      },
+    });
+    engine = nextEngine;
+
+    await nextEngine.reload(DEFAULT_MODEL_ID);
+    if (seq !== loadSeq || model.status === 'error') return;
+    const loadedInSeconds = (performance.now() - started) / 1000;
+    model = {
+      status: 'ready',
+      error: '',
+      loadedInSeconds,
+      progress: { value: 100, detail: '', phase: 'ready' },
+    };
+    console.info(
+      `[Page Notes] ${DEFAULT_MODEL_ID} loaded in ${loadedInSeconds.toFixed(2)} s.`,
+    );
+    broadcastState();
+  } catch (error) {
+    if (seq !== loadSeq || model.status === 'error') return;
+    const detail = normalizeError(error);
+    console.error('[Page Notes] Model load failed.', error);
+    model = createModelState('error');
+    model.error = detail || 'Model load failed.';
+    broadcastState();
+  }
+}
+
+chrome.runtime.onConnect.addListener(handleConnect);
+loadThreads();
+void loadModel();

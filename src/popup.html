@@ -18,25 +18,72 @@
       </header>
 
       <div id="progress-wrap" class="progress-wrap" hidden>
-        <progress id="progress" max="100" value="0" aria-label="Model progress"></progress>
+        <progress id="progress" max="100" value="0" aria-label="Model progress" hidden></progress>
         <p id="status-detail" class="detail" hidden></p>
       </div>
 
       <div class="context-row">
         <span id="context-text" class="context-text" aria-live="polite">Reading page…</span>
+        <span class="context-actions">
+          <button id="retry-button" class="link-button" type="button" hidden>Retry</button>
+          <button
+            id="clear-button"
+            class="link-button"
+            type="button"
+            title="Clear chat for this page"
+            hidden
+          >
+            Clear
+          </button>
+          <button
+            id="recapture-button"
+            class="link-button"
+            type="button"
+            title="Read the current page again"
+          >
+            Read again
+          </button>
+        </span>
+      </div>
+
+      <div class="mode-row" role="group" aria-label="Answer mode">
         <button
-          id="recapture-button"
-          class="link-button"
+          id="mode-ask"
+          class="mode-button"
           type="button"
-          title="Read the current page again"
+          data-mode="ask"
+          aria-pressed="true"
+          title="Type a question about this page"
         >
-          Read again
+          Ask
+        </button>
+        <button
+          id="mode-mcq"
+          class="mode-button"
+          type="button"
+          data-mode="mcq"
+          aria-pressed="false"
+          title="Answer the multiple-choice questions on this page"
+        >
+          MCQ
+        </button>
+        <button
+          id="mode-auto"
+          class="mode-button"
+          type="button"
+          data-mode="auto"
+          aria-pressed="false"
+          title="Answer the questions on this page automatically"
+        >
+          Auto
         </button>
       </div>
 
-      <main id="output-panel" class="output-panel">
-        <p id="placeholder" class="placeholder">Ask a short question about this page.</p>
-        <div id="answer" class="answer" aria-live="polite"></div>
+      <p id="notice" class="notice" role="alert" hidden></p>
+
+      <main id="chat" class="chat" aria-live="polite" aria-label="Chat">
+        <p id="placeholder" class="placeholder">Reading page…</p>
+        <div id="messages" class="messages"></div>
       </main>
 
       <form id="ask-form" class="composer">
@@ -44,10 +91,12 @@
         <textarea
           id="question"
           rows="2"
+          maxlength="2000"
           placeholder="Ask about this page…"
           autocomplete="off"
           spellcheck="true"
         ></textarea>
+        <p id="mode-note" class="mode-note" hidden></p>
         <div class="composer-footer">
           <span id="stats" class="stats" aria-live="polite"></span>
           <span class="buttons">

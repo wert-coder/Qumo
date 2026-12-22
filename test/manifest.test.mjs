@@ -21,28 +21,44 @@ function pngSize(buffer) {
   };
 }
 
-test('manifest is MV3 with exactly the three allowed permissions', () => {
+test('manifest is MV3 with only the allowed permissions including offscreen', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Page Notes');
   assert.equal(manifest.version, packageJson.version);
   assert.deepEqual([...manifest.permissions].sort(), [
     'activeTab',
+    'offscreen',
     'scripting',
     'storage',
   ]);
   assert.equal(manifest.host_permissions, undefined);
   assert.equal(manifest.optional_permissions, undefined);
+  assert.equal(manifest.minimum_chrome_version, '116');
 });
 
-test('manifest opens the toolbar action popup', () => {
+test('manifest opens the toolbar action popup with no background worker', () => {
   assert.equal(manifest.action.default_popup, 'popup.html');
   assert.equal(manifest.background, undefined);
 });
 
-test('popup markup uses external script and CSS only', async () => {
+test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS only', async () => {
   const html = await readFile(path.join(ROOT, 'src/popup.html'), 'utf8');
   assert.match(html, /<script src="popup\.js" defer><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="styles\.css" \/>/);
+  assert.match(html, /data-mode="ask"/);
+  assert.match(html, /data-mode="mcq"/);
+  assert.match(html, /data-mode="auto"/);
+  assert.match(html, /id="chat"/);
+  assert.match(html, /id="messages"/);
+  assert.match(html, /id="notice"/);
+  assert.doesNotMatch(html, /<style[\s>]/i);
+  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
+  assert.equal((html.match(/<script\b/gi) || []).length, 1);
+});
+
+test('offscreen markup uses only its external bundle script', async () => {
+  const html = await readFile(path.join(ROOT, 'src/offscreen.html'), 'utf8');
+  assert.match(html, /<script src="offscreen\.js"><\/script>/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.equal((html.match(/<script\b/gi) || []).length, 1);
@@ -95,6 +111,8 @@ test('declared dist files exist after a build', async () => {
     'manifest.json',
     'popup.js',
     'popup.html',
+    'offscreen.js',
+    'offscreen.html',
     'styles.css',
     'worker.js',
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
