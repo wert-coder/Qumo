@@ -1,0 +1,132 @@
+# Decisions
+
+Each entry records the date, the decision, why it was made, and alternatives
+that were rejected.
+
+## 2026-12-22 — Start on `main`, one branch per phase
+
+- **Decision:** Initialize Git on `main`, commit the skeleton and docs there,
+  then build each phase on `phase-1-model`, `phase-2-reading`, etc. Merge only
+  after the user confirms the phase works, then tag `v0.1`, `v0.2`, and so on.
+- **Reason:** Matches the requested Git workflow and keeps unconfirmed work off
+  `main`.
+- **Alternatives rejected:** Committing phase 1 directly to `main`; using a
+  single long-lived branch; initializing Git in the home directory.
+
+## 2026-12-22 — Bundle the wasm runtime; download only model weights
+
+- **Decision:** Pin the WebAssembly model library for
+  `Qwen3-1.7B-q4f16_1-MLC` from WebLLM 0.2.89
+  (`v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm`), download it once at
+  build time into gitignored `vendor/`, verify its SHA-256, and copy it into
+  `dist/wasm/`. Override `model_lib` in the worker's `prebuiltAppConfig` so it
+  loads from the extension. Model weights still download from Hugging Face on
+  first use and are cached by the browser.
+- **Reason:** The brief forbids remote code. WebLLM's default config fetches
+  the executable wasm library from
+  `raw.githubusercontent.com` on every uncached model load. Bundling it keeps
+  runtime code local while preserving first-use model downloads.
+- **Alternatives rejected:** Allowing `raw.githubusercontent.com` and fetching
+  the wasm remotely (violates "no remote code"); importing WebLLM from a CDN
+  (violates offline/local and no-remote-code rules); committing the 6.3 MB
+  binary to Git (unnecessary repository bloat; it is reproducible from a
+  pinned URL and hash).
+
+## 2026-12-22 — Load the model automatically when the window opens
+
+- **Decision:** Start loading the model as soon as the Page Notes window loads,
+  before the user types a question.
+- **Reason:** Makes first-use download progress and load time visible
+  immediately, and lets the typed-question test run as soon as the status says
+  ready. Re-clicking the toolbar icon never creates a second window or reloads
+  the model.
+- **Alternatives rejected:** Loading on the first question (hides download
+  progress until later); loading in the service worker (would put WebGPU and a
+  large wasm runtime in the service worker and lose it on suspension).
+
+## 2026-12-22 — Use WebLLM's worker handler with a local app config
+
+- **Decision:** The dedicated worker creates `WebWorkerMLCEngineHandler`, then
+  calls `handler.engine.setAppConfig()` with a model list built from the
+  installed package's `prebuiltAppConfig` but with `model_lib` replaced by the
+  local `wasm/...` URL. The window creates `WebWorkerMLCEngine` and talks to the
+  worker with the library's normal API.
+- **Reason:** WebLLM 0.2.89's `WebWorkerMLCEngineHandler` creates its own
+  `MLCEngine` and does not accept a custom engine or app config in the
+  constructor. Setting the app config on `handler.engine` before registering
+  `onmessage` is the smallest supported override that keeps the library's
+  streaming and interrupt protocol.
+- **Alternatives rejected:** Reimplementing the worker message protocol by
+  hand; editing files in `node_modules`; using `setAppConfig` from the client
+  after construction (extra round trip and ordering assumptions).
+
+## 2026-12-22 — Augment, do not replace, WebLLM's model record
+
+- **Decision:** Build the local model record by finding
+  `Qwen3-1.7B-q4f16_1-MLC` in the installed `prebuiltAppConfig` and overriding
+  only `model_lib`. Keep the package's model URL, overrides, and VRAM metadata.
+- **Reason:** The installed package is the source of truth for the model ID,
+  Hugging Face path, `v0_2_87/base` library version, and context-window
+  overrides. Copying those by hand would drift.
+- **Alternatives rejected:** Hard-coding a full custom `ModelRecord`; leaving
+  the remote `model_lib` in place.
+
+## 2026-12-22 — Turn Qwen3 thinking off in the request
+
+- **Decision:** Send
+  `extra_body: { enable_thinking: false }` on every chat completion request.
+- **Reason:** Verified in WebLLM 0.2.89's installed types and implementation:
+  the request field is `extra_body.enable_thinking`, and setting it to `false`
+  prepends the empty thinking block so Qwen3 does not emit reasoning tokens.
+- **Alternatives rejected:** Prompt-only requests to "not think" (not
+  reliable); post-processing `<think>` tags after paying the token cost.
+
+## 2026-12-22 — Minimal permissions and a narrow CSP
+
+- **Decision:** Request only `activeTab`, `scripting`, and `storage`; no host
+  permissions. Set the extension-page CSP `connect-src` to `'self'` plus
+  `https://huggingface.co`, `https://*.huggingface.co`, and `https://*.hf.co`.
+- **Reason:** Matches the brief and the actual runtime needs. Hugging Face
+  redirects model downloads to `*.hf.co` CDN hosts, so those hosts must be
+  allowed for first-use weights. No `raw.githubusercontent.com` is needed
+  because the wasm runtime is local.
+- **Alternatives rejected:** `<all_urls>` or broad host permissions; allowing
+  `https:` as the whole `connect-src`; adding `'unsafe-eval'` or
+  `'unsafe-inline'`.
+
+## 2026-12-22 — Stop interrupts generation only
+
+- **Decision:** The Stop button is enabled only while the model is generating
+  an answer. During model download/load it is disabled, and the UI explains
+  that it is preparing the model.
+- **Reason:** WebLLM 0.2.89's worker client exposes `interruptGenerate()` for
+  chat generation, but no abort mechanism for `reload()`/model download.
+  Terminating the worker mid-load would leave the client promise pending and
+  require rebuilding the engine.
+- **Alternatives rejected:** Making Stop destroy the window or restart the
+  download; adding a second Retry/Cancel flow in Phase 1.
+
+## 2026-12-22 — Reuse the window through `chrome.storage.session`
+
+- **Decision:** The background service worker stores
+  `{ windowId, targetTabId }` in `chrome.storage.session`. On a later toolbar
+  click it checks the stored window, falls back to scanning popup windows for
+  `window.html`, updates `targetTabId`, and focuses/restores the existing
+  window. The window listens to `storage.onChanged` to receive the new tab ID.
+- **Reason:** Avoids the `tabs` permission, survives service-worker
+  suspension, and passes the clicked tab ID without reloading the model.
+- **Alternatives rejected:** Using `chrome.windows.create` every time (spawns
+  duplicate windows and reloads the model); passing the tab ID in a URL query
+  string (would require reloading the window to update it); keeping state only
+  in a service-worker global (lost on suspension).
+
+## 2026-12-22 — Test in an isolated Brave profile
+
+- **Decision:** Browser checks run in a temporary Brave profile with a
+  separate user-data directory and remote debugging enabled, leaving the
+  user's normal Brave profile untouched. Raw profiles and logs stay out of
+  Git.
+- **Reason:** Protects the user's real browser data and makes checks
+  repeatable without asking the user to install test dependencies.
+- **Alternatives rejected:** Using the user's running Brave profile; adding a
+  browser-automation dependency in Phase 1 without asking.

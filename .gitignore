@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.tmp/
+vendor/
+.DS_Store
+.env
+models/
+*.gguf
+*.safetensors
+*.mlc
+*.bin
+*.wasm
+*.tvm
