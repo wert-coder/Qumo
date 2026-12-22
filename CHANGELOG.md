@@ -2,6 +2,26 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Qwen3 4B default and in-popup model choice (`phase-1-4b`)
+
+- Added **Qwen3 4B** (`Qwen3-4B-q4f16_1-MLC`) as the default model and kept
+  **Qwen3 1.7B** as a lighter, faster fallback. A compact **Model** row
+  switches between them; the choice is saved in `chrome.storage.local` under
+  `modelId`.
+- On a 30-question Google Forms science quiz, 4B answered all 30 with clean
+  output in ~90–107 s (~15 tok/s) and scored 26/30, up from 19/30 for 1.7B
+  (~37–41 s at ~30 tok/s). Four 4B answers were still wrong (model knowledge
+  errors).
+- Bundled builds now carry one folder per model
+  (`dist/models/<modelId>/bundle.json`) and both pinned WebAssembly runtimes.
+  Bundled 4B seeded 77 files (~2.17 GB) into Brave's cache on first load and
+  then loaded in 3.0–3.7 s on an 8 GB Apple Silicon Mac.
+- The **Bundled / Download once** choice is now labelled **Source** and applies
+  to the selected model; the **Model** row stays available in download-once
+  builds. Switching either reloads the model and is remembered.
+- `npm run model:download` now accepts a model ID or `all` (defaults to 4B), and
+  `npm run build` bundles every complete model folder under `models/<modelId>/`.
+
 ## Unreleased — Google Forms quizzes and cleaner MCQ answers
 
 - MCQ and Auto now read ARIA radio/checkbox question groups, including Google

@@ -7,8 +7,8 @@ questions about it with a small language model running entirely on your computer
 via WebGPU. Click the pinned toolbar icon, get a compact popup, and ask right
 there. No account, no API key, no backend, and no telemetry.
 
-> **Status:** early `v0.1` build. Tested in isolated headless Brave profiles on
-> Apple Silicon macOS; see [Limits](#limits) and
+> **Status:** early `v0.1` build. Tested in isolated headless Brave profiles and
+> reloaded in normal Brave on Apple Silicon macOS; see [Limits](#limits) and
 > [`docs/PROGRESS.md`](docs/PROGRESS.md) for exactly what was and wasn't tested.
 
 ## What it does
@@ -38,12 +38,15 @@ there. No account, no API key, no backend, and no telemetry.
 - **Stays warm.** The model lives in a local extension context and is **not
   unloaded when the popup closes**. Reopening the popup on the same page is
   quick and shows `model warm`.
-- **Loads locally, with a choice of source.** A build can include the model
-  files in `dist/` (**Bundled**) or fetch them from Hugging Face on first use
-  and cache them (**Download once**). When the model is bundled, a compact
-  **Model** row lets you switch between **Bundled** and **Download once**;
-  bundled files are copied into Brave's local cache once, so later launches
-  load offline.
+- **Two local models.** **Qwen3 4B** is the default for better accuracy;
+  **Qwen3 1.7B** is available as a lighter, faster fallback. Switch between
+  them at any time in the compact **Model** row; the choice is remembered.
+- **Loads locally, with a choice of source.** A build can include model files
+  for each model in `dist/models/<modelId>/` (**Bundled**) or fetch them from
+  Hugging Face on first use and cache them (**Download once**). When the
+  selected model is bundled, a compact **Source** row lets you switch between
+  **Bundled** and **Download once**; bundled files are copied into Brave's
+  local cache once, so later launches load offline.
 - **Keeps your place.** Chat history is stored locally per page, so reopening
   the popup restores the conversation. An answer that is still generating when
   you close the popup finishes in the background and is saved. **Clear** removes
@@ -69,10 +72,12 @@ found. A single **Answer** button reruns the current mode after a page change.
 
 - Brave on macOS (tested on Apple Silicon) with WebGPU enabled.
 - Node.js 20+ (tested with Node 24) for building from source.
-- Disk space: about 2 GB for a bundled build (the ~934 MB copy in `dist/` plus
-  ~934 MB when Brave copies it into local cache), or about 1 GB for a
-  download-once build, plus the build-time wasm cache.
-- Roughly 2 GB of GPU memory for the default 1.7B model.
+- Disk space: about 6 GB free for a fully bundled build with both models
+  (~3.1 GB in `dist/` plus ~3.0 GB when Brave copies them into local cache),
+  or about 26 MB for a download-once build plus ~2.17 GB (4B) or ~934 MB (1.7B)
+  of cache once loaded.
+- GPU memory: roughly 3.5 GB for the default 4B model, or roughly 1.4 GB for
+  the lighter 1.7B model. Bundled 4B was tested on an 8 GB Apple Silicon Mac.
 
 ## Install
 
@@ -82,12 +87,14 @@ npm install
 npm run build
 ```
 
-`npm run build` bundles the model automatically when the gitignored `models/`
-folder contains the 33 model files. To populate `models/` on another machine,
-run `npm run model:download` (about 938 MB from Hugging Face). Use
-`PAGE_NOTES_BUNDLE_MODEL=0 npm run build` to force a smaller download-once
-build; `PAGE_NOTES_BUNDLE_MODEL=1` makes a missing/incomplete `models/` folder
-fail the build.
+`npm run build` bundles every complete model folder under `models/<modelId>/`
+(`Qwen3-4B-q4f16_1-MLC`: 77 files, ~2.17 GB; `Qwen3-1.7B-q4f16_1-MLC`: 33
+files, ~934 MB). To populate `models/` on another machine, run
+`npm run model:download` (defaults to 4B), or `npm run model:download -- all`
+for both. Use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` to force the smaller
+(~26 MB) download-once build; `PAGE_NOTES_BUNDLE_MODEL=1` requires every model
+folder to be complete. A present model folder with a missing shard fails the
+build.
 
 Then load it in Brave:
 
@@ -99,12 +106,14 @@ Then load it in Brave:
 After changing the code, run `npm run build` and click the reload button for
 Page Notes on `brave://extensions`.
 
-The first build downloads a pinned 6.3 MB WebAssembly runtime into the
-gitignored `vendor/` folder and verifies its SHA-256. With a bundled build, the
-model files in `dist/models/` are copied into Brave's local cache the first
-time the model loads (no network needed). With a download-once build, the
-weights (~1 GB) are downloaded from Hugging Face on first load and cached by
-Brave. After that the model loads from the local cache in either build.
+The first build downloads the pinned WebAssembly runtimes for both models
+(~6.3 MB and ~6.6 MB) into the gitignored `vendor/` folder and verifies their
+SHA-256. With a bundled build, the selected model's files in
+`dist/models/<modelId>/` are copied into Brave's local cache the first time
+that model loads (no network needed). With a download-once build, the weights
+(~2.17 GB for 4B, ~934 MB for 1.7B) are downloaded from Hugging Face on first
+load and cached by Brave. After that the model loads from the local cache in
+either build.
 
 ## Use
 
@@ -114,9 +123,11 @@ Brave. After that the model loads from the local cache in either build.
    starts the local model.
 3. On the first run, watch the progress bar while the model loads (and, in a
    download-once build, downloads). Later opens show `model warm` almost
-   immediately. In a bundled build, change **Model** between **Bundled** and
-   **Download once**; switching reloads the model and is remembered. After the
-   bundled files are in Brave's cache, both choices load from the local cache.
+   immediately. Use the **Model** row to switch between **Qwen3 4B** (default,
+   more accurate) and **Qwen3 1.7B** (lighter, faster). In a bundled build, the
+   **Source** row switches **Bundled** / **Download once** for the selected
+   model. Switching reloads the model and is remembered; after the bundled
+   files are in Brave's cache, both sources load from the local cache.
 4. **Ask:** type a question and press **Enter** or **Ask**
    (`Shift+Enter` for a new line). The reply streams in with compact token,
    speed, and time stats.
@@ -130,27 +141,35 @@ Brave. After that the model loads from the local cache in either build.
 
 ## Performance on the test machine
 
-Measured in an isolated headless Brave profile on Apple Silicon:
+Measured in an isolated headless Brave profile on Apple Silicon (the 4B
+default and the 1.7B fallback):
 
-- Bundled build, fresh profile (no model cache): popup **Ready in 4.6 s**
-  including copying all 33 bundled files (~934 MiB) into Brave's cache; engine
-  `loaded in 2.1 s`; **no Hugging Face requests** observed.
-- Switching **Model** from Bundled to Download once and back reloaded from the
-  local cache in **1.7 s** and **1.9 s**.
-- With the model already cached: first popup after Brave launch ready in
-  **~2.3 s** (engine `loaded in 1.8 s`); reopening a closed popup with restored
-  history **~0.35 s** (`model warm`).
-- Short answers: **~26–31 tok/s** decode, roughly **1–3 s** end to end.
-- A 3-question MCQ took **~5.3 s**; a 2-question mixed Auto page **~2.5 s**.
-- A 30-question Google Forms quiz took **~37–41 s** (about 1.2–1.4 s per question)
-  and produced clean numbered answers; the 1.7B model still got some facts
-  wrong, so treat quiz answers as a first pass, not an answer key.
-- An answer started before closing the popup finished in the background and was
-  saved.
+- Bundled build with both models, first 4B load (1.7B already cached): popup
+  **Ready in 10.4 s** including copying all 77 bundled 4B files (~2.17 GB) into
+  Brave's cache; engine `loaded in 5.6 s`; **no Hugging Face requests**
+  observed. The cache then held both models (110 Hugging Face entries; storage
+  estimate ~3.25 GB).
+- Later 4B loads from cache: engine **3.0–3.7 s**; warm popup reopen **~0.58 s**
+  (`model warm`). Cached 1.7B loads took **~1.7–1.9 s**.
+- Switching **Model** from 4B to 1.7B and back reloaded in **1.9 s** and
+  **3.0 s**; switching **Source** from Bundled to Download once and back
+  reloaded in **3.1 s** and **3.2 s**. Choices persisted after reopening the
+  popup, with the thread intact.
+- Short answers: 4B decodes at about **15 tok/s**; 1.7B at about **27–31 tok/s**,
+  roughly 1–3 s end to end.
+- A 30-question Google Forms science quiz: 4B answered all 30 in **~90–107 s**
+  (about 3–3.6 s per question; 545–623 tokens) with clean numbered output and
+  **26/30 correct**. The lighter 1.7B answered the same quiz in **~37–41 s** with
+  **19/30 correct**. The four 4B misses were knowledge errors, so treat quiz
+  answers as a first pass, not an answer key.
+- Earlier 1.7B checks: a 3-question MCQ took **~5.3 s**; a 2-question mixed
+  Auto page **~2.5 s**. An answer started before closing the popup finished in
+  the background and was saved.
 
 Your numbers will vary with the Mac, Brave version, page length, and answer
-length. A download-once build's first-ever download is roughly 938 MB and
-depends on your network; later launches use the local cache.
+length. A download-once build's first-ever 4B download is roughly 2.17 GB
+(1.7B: ~934 MB) and depends on your network; later launches use the local
+cache.
 
 ## Privacy and permissions
 
@@ -164,17 +183,18 @@ depends on your network; later launches use the local cache.
 - Page text is read only when you open the popup or press **Read again**.
   Page Notes does not inject UI into pages, highlight, add buttons, monitor
   browsing, or listen in the background.
-- Captured page text, questions, answers, and the model-source setting stay on
-  your machine. Chat history is kept in the extension's local offscreen storage
-  (at most 15 pages, 24 messages each) and is never uploaded. Opening a Google
-  Doc fetches its text export from Google inside the tab's own session.
+- Captured page text, questions, answers, the selected model, and the
+  model-source setting stay on your machine. Chat history is kept in the
+  extension's local offscreen storage (at most 15 pages, 24 messages each) and
+  is never uploaded. Opening a Google Doc fetches its text export from Google
+  inside the tab's own session.
 
 | Permission | Why it's needed |
 | --- | --- |
 | `activeTab` | Read the current tab only after you click the toolbar icon. |
 | `scripting` | Run the self-contained page-reading function in that tab. |
 | `offscreen` | Keep the local model loaded and finish answers after the popup closes. |
-| `storage` | Save the model-source choice (`Bundled` vs `Download once`); chat history uses offscreen `localStorage`. |
+| `storage` | Save the selected model and source (`modelId`, `modelSource`); chat history uses offscreen `localStorage`. |
 
 No host permissions (`<all_urls>` or similar) are requested.
 
@@ -183,16 +203,20 @@ No host permissions (`<all_urls>` or similar) are requested.
 - **Page size:** captured text is capped at **8,000 characters** to fit the
   model's 4,096-token context. Longer pages are not chunked yet; the popup says
   `Part of page · 8,000 of N chars`.
-- **One model:** only `Qwen3-1.7B-q4f16_1-MLC` is available in this build. The
-  4B option is planned for a later phase. A 1.7B model can be wrong, especially
-  on obscure general knowledge; check important answers. On quiz-only pages
-  (for example a Google Form with no facts), MCQ/Auto answer from the model's
-  own knowledge and can still choose a wrong option or give a shaky reason.
-- **One model source at a time:** a bundled build carries a ~934 MB copy of the
-  model and copies it into Brave's cache once (~934 MB more). Switching the
-  **Model** row reloads the current model and is not available while an answer
-  is generating. In a download-once build the **Model** row is hidden and the
-  first load needs network access to Hugging Face.
+- **Two models:** **Qwen3 4B** (default) is more accurate but slower and needs
+  about 3.5 GB of GPU memory; **Qwen3 1.7B** is lighter (~1.4 GB) and faster but
+  less accurate. Even 4B can be wrong: on the 30-question science quiz it
+  scored 26/30 (1.7B scored 19/30), missing four facts. Check important
+  answers. On quiz-only pages (for example a Google Form with no facts),
+  MCQ/Auto answer from the model's own knowledge and can still choose a wrong
+  option or give a shaky reason.
+- **Bundle and cache size:** a fully bundled build carries both models (~3.1 GB
+  in `dist/`) and copies each model into Brave's cache the first time it loads
+  (~2.17 GB for 4B, ~934 MB for 1.7B, once per model). Switching **Model** or
+  **Source** reloads the current model and is disabled while an answer is
+  generating. In a download-once build the **Source** row is hidden and the
+  first load of each model needs network access to Hugging Face; the **Model**
+  row remains available.
 - **Routing is heuristic:** Ask decides page vs general with deterministic
   lexical rules, not a second model call. Very short or ambiguous questions can
   be treated as page questions (and reply `Not in the page.`) or general
@@ -233,16 +257,20 @@ No host permissions (`<all_urls>` or similar) are requested.
 
 ```sh
 npm install
-npm run model:download  # optional: populate models/ (~938 MB) for a bundled build
-npm run build           # bundle popup, offscreen engine, worker, wasm; include model if present
+npm run model:download                          # populate models/Qwen3-4B... (~2.17 GB)
+npm run model:download -- all                   # populate both models (~3.1 GB)
+npm run model:download -- Qwen3-1.7B-q4f16_1-MLC  # populate only 1.7B (~934 MB)
+npm run build           # bundle popup, offscreen engine, worker, wasm; include present models
 npm test                # Node unit tests
 ```
 
-`npm run build` copies the model from `models/` into `dist/models/` and writes
-`dist/model-bundle.json` when all 33 files are present. Use
-`PAGE_NOTES_BUNDLE_MODEL=0 npm run build` to build the download-once variant.
-The build fails clearly if `models/` is incomplete. `models/`, `dist/`, and
-`vendor/` are gitignored; do not commit model weights or build output.
+`npm run build` copies each complete model folder from `models/<modelId>/`
+into `dist/models/<modelId>/` and writes `dist/models/<modelId>/bundle.json`.
+Use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` to build the download-once variant
+(~26 MB; both wasm libraries included) or `=1` to require every model folder.
+The build fails clearly if a present `models/<modelId>/` folder is incomplete.
+`models/`, `dist/`, and `vendor/` are gitignored; do not commit model weights or
+build output.
 
 The extension is plain JavaScript, HTML, and CSS bundled with esbuild into
 `dist/`. `@mlc-ai/web-llm` is pinned to `0.2.89`.
@@ -257,7 +285,7 @@ src/prompt.js      Page, general, and single-question prompts + history selectio
 src/router.js      Deterministic page-vs-general Ask routing
 src/questions.js   Deterministic question/option extraction for MCQ/Auto
 src/answer.js      Hides WebLLM's empty thinking block; formats answer lines
-src/models.js      Pinned model metadata, bundled manifest validation, source choice
+src/models.js      Pinned model metadata, per-model bundle manifest, model/source choices
 scripts/build.mjs   esbuild bundle, static assets, wasm and optional model bundle
 scripts/fetch-model.mjs  Optional developer helper to populate models/
 ```
@@ -274,11 +302,13 @@ More detail:
 
 - **WebGPU is not available:** use a recent Brave build and check
   `brave://gpu`; Page Notes needs WebGPU in a worker.
-- **First load is slow:** in a download-once build the ~938 MB weight download
-  runs once. In a bundled build the first load copies ~934 MB from `dist/` into
-  Brave's local cache (no network). Progress shows in the popup; later opens
-  come from the browser cache. If a cached entry is missing, choose **Bundled**
-  and press **Retry** to copy it from `dist/` again.
+- **First load is slow:** in a download-once build the first weight download
+  runs once (~2.17 GB for 4B, ~934 MB for 1.7B). In a bundled build the first
+  load of a model copies its files from `dist/models/<modelId>/` into Brave's
+  local cache (no network): ~2.17 GB for 4B or ~934 MB for 1.7B. Progress shows
+  in the popup; later opens come from the browser cache. If a cached entry is
+  missing, choose **Bundled** and press **Retry** to copy it from `dist/`
+  again.
 - **The popup is blank or old after rebuilding:** run `npm run build`, click
   **Reload** for Page Notes on `brave://extensions`, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer

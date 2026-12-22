@@ -8,11 +8,14 @@ import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_ID,
   MODEL_BUNDLE_MANIFEST,
+  MODEL_ID_KEY,
   MODEL_SOURCE_KEY,
   MODEL_SOURCES,
   MODELS,
   getModel,
+  modelBundleManifestPath,
   normalizeBundleManifest,
+  resolveModelId,
   resolveModelSource,
 } from '../src/models.js';
 
@@ -20,33 +23,62 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (file) => readFile(path.join(ROOT, 'src', file), 'utf8');
 
 test('default model id exists in the installed WebLLM package', () => {
-  assert.equal(DEFAULT_MODEL_ID, 'Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(DEFAULT_MODEL_ID, 'Qwen3-4B-q4f16_1-MLC');
   const record = prebuiltAppConfig.model_list.find(
     (candidate) => candidate.model_id === DEFAULT_MODEL_ID,
   );
   assert.ok(record, 'default model missing from prebuiltAppConfig');
-  assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC');
   assert.equal(DEFAULT_MODEL.remoteUrl, record.model);
   assert.equal(
     DEFAULT_MODEL.cacheBaseUrl,
+    'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/',
+  );
+  assert.equal(
+    record.model_lib,
+    'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+  );
+});
+
+test('Qwen3 4B and 1.7B are selectable and exist in the installed WebLLM package', () => {
+  assert.equal(MODELS.length, 2);
+  assert.equal(DEFAULT_MODEL.id, DEFAULT_MODEL_ID);
+  assert.equal(DEFAULT_MODEL.shortLabel, '4B');
+  assert.equal(getModel(DEFAULT_MODEL_ID), DEFAULT_MODEL);
+
+  const small = getModel('Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(small.shortLabel, '1.7B');
+  const record = prebuiltAppConfig.model_list.find(
+    (candidate) => candidate.model_id === small.id,
+  );
+  assert.ok(record, '1.7B model missing from prebuiltAppConfig');
+  assert.equal(small.remoteUrl, record.model);
+  assert.equal(
+    small.cacheBaseUrl,
     'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
   );
   assert.equal(
     record.model_lib,
     'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
   );
-});
-
-test('only the default model is selectable in phase 1', () => {
-  assert.deepEqual(MODELS, [DEFAULT_MODEL]);
-  assert.equal(DEFAULT_MODEL.id, DEFAULT_MODEL_ID);
-  assert.equal(getModel(DEFAULT_MODEL_ID), DEFAULT_MODEL);
-  assert.throws(() => getModel('Qwen3-4B-q4f16_1-MLC'), /Unknown model/);
+  assert.throws(() => getModel('Qwen3-8B-q4f16_1-MLC'), /Unknown model/);
 });
 
 test('model source defaults to bundled when available and falls back to remote', () => {
   assert.equal(MODEL_SOURCE_KEY, 'modelSource');
-  assert.equal(MODEL_BUNDLE_MANIFEST, 'model-bundle.json');
+  assert.equal(MODEL_ID_KEY, 'modelId');
+  assert.equal(MODEL_BUNDLE_MANIFEST, 'bundle.json');
+  assert.equal(
+    modelBundleManifestPath(DEFAULT_MODEL_ID),
+    'models/Qwen3-4B-q4f16_1-MLC/bundle.json',
+  );
+  assert.equal(
+    modelBundleManifestPath('Qwen3-1.7B-q4f16_1-MLC'),
+    'models/Qwen3-1.7B-q4f16_1-MLC/bundle.json',
+  );
+  assert.equal(resolveModelId('Qwen3-4B-q4f16_1-MLC'), 'Qwen3-4B-q4f16_1-MLC');
+  assert.equal(resolveModelId('unknown'), DEFAULT_MODEL_ID);
+  assert.equal(resolveModelId(undefined), DEFAULT_MODEL_ID);
   assert.equal(resolveModelSource(undefined, true), MODEL_SOURCES.BUNDLED);
   assert.equal(resolveModelSource(MODEL_SOURCES.BUNDLED, true), MODEL_SOURCES.BUNDLED);
   assert.equal(resolveModelSource(MODEL_SOURCES.BUNDLED, false), MODEL_SOURCES.REMOTE);
@@ -68,9 +100,25 @@ test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', 
   assert.equal(manifest.totalBytes, 2175);
   assert.equal(
     manifest.files[0].url,
-    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
+    'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
   );
   assert.equal(manifest.files[1].cache, 'webllm/model');
+
+  const small = getModel('Qwen3-1.7B-q4f16_1-MLC');
+  const manifest17b = normalizeBundleManifest(
+    {
+      version: 1,
+      modelId: small.id,
+      baseUrl: small.cacheBaseUrl,
+      files: [{ path: 'params_shard_0.bin', cache: 'webllm/model', bytes: 100 }],
+    },
+    small.id,
+  );
+  assert.ok(manifest17b);
+  assert.equal(
+    manifest17b.files[0].url,
+    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/params_shard_0.bin',
+  );
 
   const base = {
     version: 1,
@@ -126,7 +174,9 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /const PORT_NAME = 'page-notes'/);
   assert.match(source, /type:\s*'hello'/);
   assert.match(source, /type:\s*'set-model-source'/);
+  assert.match(source, /type:\s*'set-model'/);
   assert.match(source, /input\.value === modelSource/);
+  assert.match(source, /input\.value === selectedModelId/);
   assert.match(
     source,
     /questions: Array\.isArray\(pageContext\.questions\) \? pageContext\.questions : \[\]/,
@@ -141,7 +191,7 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   const source = await readSource('offscreen.js');
   assert.match(source, /import \{ WebWorkerMLCEngine \} from '@mlc-ai\/web-llm'/);
   assert.match(source, /new WebWorkerMLCEngine\(nextWorker, \{/);
-  assert.match(source, /nextEngine\.reload\(DEFAULT_MODEL_ID\)/);
+  assert.match(source, /nextEngine\.reload\(modelDef\.id\)/);
   assert.match(source, /extra_body:\s*\{\s*enable_thinking:\s*false\s*\}/);
   assert.match(
     source,
@@ -164,11 +214,13 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /engine\.interruptGenerate\(\)/);
   assert.match(source, /worker !== nextWorker \|\| seq !== loadSeq/);
   assert.match(source, /localStorage\.setItem\(STORAGE_KEY/);
-  assert.match(source, /prepareBundledModel\(seq\)/);
+  assert.match(source, /prepareBundledModel\(seq, selectedModelId\)/);
   assert.match(source, /caches\.open\(scope\)/);
   assert.match(source, /cache\.match\(file\.url\)/);
   assert.match(source, /existingBytes !== file\.bytes/);
+  assert.match(source, /message\.type === 'set-model'/);
   assert.match(source, /message\.type === 'set-model-source'/);
-  assert.match(source, /MODEL_BUNDLE_MANIFEST/);
+  assert.match(source, /modelBundleManifestPath\(modelId\)/);
+  assert.match(source, /MODEL_ID_KEY/);
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });

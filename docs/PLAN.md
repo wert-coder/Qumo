@@ -16,9 +16,10 @@ verified in isolated headless Brave on 2026-12-22, and merged to `main` per the
 user's authorization. Tag `v0.1` awaits user confirmation.
 
 Build the extension skeleton, open a native toolbar-anchored popup from the
-pinned toolbar icon, load `Qwen3-1.7B-q4f16_1-MLC` in a Web Worker,
-automatically capture the active page, and answer short page-grounded questions
-in the popup.
+pinned toolbar icon, load the local model in a Web Worker (originally
+`Qwen3-1.7B-q4f16_1-MLC`; now `Qwen3-4B-q4f16_1-MLC` by default with 1.7B as a
+fallback), automatically capture the active page, and answer short
+page-grounded questions in the popup.
 
 Acceptance checks:
 
@@ -130,9 +131,37 @@ Acceptance checks:
       answer; page-grounded quizzes keep the existing grounded prompts.
 - [x] MCQ replies ask for option text and map it back to the option letter
       deterministically, avoiding letter/option mismatches. (Unit tests.)
-- [ ] Accuracy pass with a larger model; the 1.7B model still gets some quiz
-      facts wrong. Native HTML radio groups without ARIA roles and questions
-      inside iframes are not captured yet.
+- [x] Accuracy pass with a larger model: 4B scored 26/30 vs 19/30 for 1.7B
+      (77 bundled files, ~2.17 GB; see the follow-up below). Native HTML radio
+      groups without ARIA roles and questions inside iframes are not captured
+      yet.
+
+## Follow-up — Qwen3 4B default and in-popup model choice (2026-12-22, `phase-1-4b`)
+
+Requested after the 1.7B model got 11 of 30 answers wrong on the Google Forms
+science quiz.
+
+Acceptance checks:
+
+- [x] Qwen3 4B is bundled alongside 1.7B with per-model manifests and wasm
+      runtime hashes; `npm run build` and `npm test` (71/71) pass.
+- [x] **Model** row switches **Qwen3 4B** (default) and **Qwen3 1.7B** and
+      persists; **Source** row (`Bundled` / `Download once`) applies to the
+      selected model and persists. (Isolated headless Brave: switches reloaded
+      in 1.9–3.2 s; choices persisted after reopening the popup.)
+- [x] Bundled 4B seeds all 77 files (~2.17 GB) into Brave's cache with no
+      Hugging Face requests; first load Ready in 10.4 s (engine 5.6 s), later
+      cached loads 3.0–3.7 s. (Isolated headless Brave.)
+- [x] 30-question quiz: 4B answered all 30 cleanly in ~90–107 s and scored
+      26/30 vs 19/30 for 1.7B. The four 4B misses were knowledge errors
+      (Q1, Q6, Q24, Q30); a stricter-prompt attempt did not change the score
+      and was reverted.
+- [x] Normal Brave reload from `dist/`: popup showed `Ready`, **Qwen3 4B** and
+      **Bundled** selected, `loaded in 3.7 s`, and answered `4` to
+      `What is 2 + 2?`; the thread was cleared afterward.
+- [ ] Human visual pass of the two-row popup at 360 px in normal Brave; model
+      switching and a download-once-only build were tested in isolated
+      headless Brave, not in normal Brave.
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
@@ -211,9 +240,10 @@ Acceptance checks:
 - [ ] The minimal toolbar popup stays compact and usable in light and dark
       mode. (Current 360 px popup reviewed in emulated light and dark mode in
       headless Brave; final polish and a human visual pass pending.)
-- [ ] Settings allow choosing between `Qwen3-1.7B-q4f16_1-MLC` and
+- [x] Settings allow choosing between `Qwen3-1.7B-q4f16_1-MLC` and
       `Qwen3-4B-q4f16_1-MLC`; switching models is explicit and does not
-      silently keep the wrong model loaded.
+      silently keep the wrong model loaded. (Delivered early as the popup
+      **Model** row on `phase-1-4b`; switching reloads the selected model.)
 - [x] No overlays, highlights, floating buttons, notifications, sounds, or
       badges; the native popup closes on blur/Esc like a normal extension popup.
 - [ ] README, AGENTS.md, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the

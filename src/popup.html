@@ -46,8 +46,34 @@
         </span>
       </div>
 
-      <div id="model-row" class="model-row" role="radiogroup" aria-label="Model source" hidden>
+      <div class="model-row" role="radiogroup" aria-label="Model">
         <span class="model-label">Model</span>
+        <label
+          class="model-option"
+          title="Qwen3 4B — more accurate; needs about 3.5 GB of GPU memory"
+        >
+          <input
+            type="radio"
+            name="model-choice"
+            value="Qwen3-4B-q4f16_1-MLC"
+          />
+          <span>Qwen3 4B</span>
+        </label>
+        <label
+          class="model-option"
+          title="Qwen3 1.7B — lighter and faster; needs about 1.4 GB of GPU memory"
+        >
+          <input
+            type="radio"
+            name="model-choice"
+            value="Qwen3-1.7B-q4f16_1-MLC"
+          />
+          <span>Qwen3 1.7B</span>
+        </label>
+      </div>
+
+      <div id="model-row" class="model-row" role="radiogroup" aria-label="Model source" hidden>
+        <span class="model-label">Source</span>
         <label
           class="model-option"
           title="Use the model files included in this extension. No download."

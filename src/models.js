@@ -1,20 +1,36 @@
 // Model metadata checked against @mlc-ai/web-llm 0.2.89
 // (prebuiltAppConfig in node_modules/@mlc-ai/web-llm/lib/index.js).
-export const DEFAULT_MODEL = {
-  id: 'Qwen3-1.7B-q4f16_1-MLC',
-  label: 'Qwen3 1.7B',
-  wasmFile: 'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
-  remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC',
-  cacheBaseUrl:
-    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
-};
+const MODEL_DEFINITIONS = [
+  {
+    id: 'Qwen3-4B-q4f16_1-MLC',
+    label: 'Qwen3 4B',
+    shortLabel: '4B',
+    wasmFile: 'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+    remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC',
+    cacheBaseUrl:
+      'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/',
+  },
+  {
+    id: 'Qwen3-1.7B-q4f16_1-MLC',
+    label: 'Qwen3 1.7B',
+    shortLabel: '1.7B',
+    wasmFile: 'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
+    remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC',
+    cacheBaseUrl:
+      'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
+  },
+];
 
-export const MODELS = [DEFAULT_MODEL];
+export const MODELS = Object.freeze(
+  MODEL_DEFINITIONS.map((model) => Object.freeze(model)),
+);
 
+export const DEFAULT_MODEL = MODELS[0];
 export const DEFAULT_MODEL_ID = DEFAULT_MODEL.id;
 
+export const MODEL_ID_KEY = 'modelId';
 export const MODEL_SOURCE_KEY = 'modelSource';
-export const MODEL_BUNDLE_MANIFEST = 'model-bundle.json';
+export const MODEL_BUNDLE_MANIFEST = 'bundle.json';
 export const MODEL_SOURCES = Object.freeze({
   BUNDLED: 'bundled',
   REMOTE: 'remote',
@@ -26,6 +42,16 @@ export function getModel(modelId) {
     throw new Error(`Unknown model: ${modelId}`);
   }
   return model;
+}
+
+export function resolveModelId(requested) {
+  return typeof requested === 'string' && MODELS.some((model) => model.id === requested)
+    ? requested
+    : DEFAULT_MODEL_ID;
+}
+
+export function modelBundleManifestPath(modelId) {
+  return `models/${getModel(modelId).id}/${MODEL_BUNDLE_MANIFEST}`;
 }
 
 export function resolveModelSource(requested, bundledAvailable) {
@@ -47,9 +73,11 @@ export function resolveModelSource(requested, bundledAvailable) {
  * a different model or build format.
  */
 export function normalizeBundleManifest(raw, modelId = DEFAULT_MODEL_ID) {
+  const model = MODELS.find((candidate) => candidate.id === modelId);
+  if (!model) return null;
   if (!raw || typeof raw !== 'object') return null;
-  if (raw.version !== 1 || raw.modelId !== modelId) return null;
-  if (raw.baseUrl !== DEFAULT_MODEL.cacheBaseUrl) return null;
+  if (raw.version !== 1 || raw.modelId !== model.id) return null;
+  if (raw.baseUrl !== model.cacheBaseUrl) return null;
   if (!Array.isArray(raw.files) || raw.files.length === 0) return null;
 
   const files = [];
@@ -64,15 +92,15 @@ export function normalizeBundleManifest(raw, modelId = DEFAULT_MODEL_ID) {
       path: file.path,
       cache: file.cache,
       bytes: file.bytes,
-      url: new URL(file.path, DEFAULT_MODEL.cacheBaseUrl).href,
+      url: new URL(file.path, model.cacheBaseUrl).href,
     });
   }
 
   const totalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
   return {
     version: 1,
-    modelId,
-    baseUrl: DEFAULT_MODEL.cacheBaseUrl,
+    modelId: model.id,
+    baseUrl: model.cacheBaseUrl,
     files,
     totalBytes,
   };

@@ -6,6 +6,7 @@ import {
   fetchGoogleDocFromTab,
   MAX_RAW_PAGE_CHARS,
 } from './page-capture.js';
+import { DEFAULT_MODEL_ID } from './models.js';
 import { contextSignature, normalizePageKey } from './threads.js';
 
 const OFFSCREEN_PATH = 'offscreen.html';
@@ -22,6 +23,7 @@ const retryButton = document.querySelector('#retry-button');
 const clearButton = document.querySelector('#clear-button');
 const recaptureButton = document.querySelector('#recapture-button');
 const modelRow = document.querySelector('#model-row');
+const modelChoiceInputs = [...document.querySelectorAll('input[name="model-choice"]')];
 const modelSourceInputs = [...document.querySelectorAll('input[name="model-source"]')];
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
@@ -53,7 +55,8 @@ let offscreenCreating = null;
 let modelState = createConnectingModel();
 let modelStats = '';
 let modelSource = 'remote';
-let bundledAvailable = false;
+let selectedModelId = DEFAULT_MODEL_ID;
+let bundledModels = new Set();
 let engineInitialized = false;
 let current = null;
 let outcome = null;
@@ -235,8 +238,12 @@ function renderContext() {
 }
 
 function renderModelSource() {
-  modelRow.hidden = !bundledAvailable;
+  modelRow.hidden = !bundledModels.has(selectedModelId);
   const disabled = !isConnected() || Boolean(current) || sending;
+  for (const input of modelChoiceInputs) {
+    input.checked = input.value === selectedModelId;
+    input.disabled = disabled;
+  }
   for (const input of modelSourceInputs) {
     input.checked = input.value === modelSource;
     input.disabled = disabled;
@@ -490,8 +497,11 @@ function applyEngineState(message, { snapshot = false } = {}) {
   const previousStatus = modelState.status;
   const wasInitialized = engineInitialized;
   if (snapshot) engineInitialized = true;
-  if (typeof message.bundledAvailable === 'boolean') {
-    bundledAvailable = message.bundledAvailable;
+  if (Array.isArray(message.bundledModels)) {
+    bundledModels = new Set(message.bundledModels);
+  }
+  if (typeof message.modelId === 'string') {
+    selectedModelId = message.modelId;
   }
   if (message.modelSource === 'bundled' || message.modelSource === 'remote') {
     modelSource = message.modelSource;
@@ -697,8 +707,47 @@ async function connectEngine() {
   }
 }
 
-function changeModelSource(nextSource) {
+function resetModelUi() {
+  modelState = {
+    status: 'loading',
+    error: '',
+    loadedInSeconds: null,
+    progress: { value: 0, detail: '', phase: 'preparing' },
+  };
+  modelStats = '';
+  refresh();
+}
+
+function changeModel(nextModelId) {
   if (!port || connectionError || current || sending) {
+    renderModelSource();
+    return;
+  }
+  const previous = selectedModelId;
+  if (nextModelId === previous) {
+    renderModelSource();
+    return;
+  }
+  selectedModelId = nextModelId;
+  resetModelUi();
+  try {
+    port.postMessage({ type: 'set-model', modelId: nextModelId });
+  } catch (error) {
+    console.warn('[Page Notes] Could not change the model.', error);
+    selectedModelId = previous;
+    showNotice('Could not change the model. Try again.');
+    refresh();
+  }
+}
+
+function changeModelSource(nextSource) {
+  if (
+    !port ||
+    connectionError ||
+    current ||
+    sending ||
+    (nextSource === 'bundled' && !bundledModels.has(selectedModelId))
+  ) {
     renderModelSource();
     return;
   }
@@ -708,14 +757,7 @@ function changeModelSource(nextSource) {
     return;
   }
   modelSource = nextSource;
-  modelState = {
-    status: 'loading',
-    error: '',
-    loadedInSeconds: null,
-    progress: { value: 0, detail: '', phase: 'preparing' },
-  };
-  modelStats = '';
-  refresh();
+  resetModelUi();
   try {
     port.postMessage({ type: 'set-model-source', source: nextSource });
   } catch (error) {
@@ -891,6 +933,12 @@ questionInput.addEventListener('keydown', (event) => {
 for (const button of modeButtons) {
   button.addEventListener('click', () => {
     chooseMode(button.dataset.mode);
+  });
+}
+
+for (const input of modelChoiceInputs) {
+  input.addEventListener('change', () => {
+    if (input.checked) changeModel(input.value);
   });
 }
 

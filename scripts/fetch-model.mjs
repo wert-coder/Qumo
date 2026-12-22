@@ -4,17 +4,34 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_MODEL } from '../src/models.js';
+import { DEFAULT_MODEL, MODELS, getModel } from '../src/models.js';
 
-// Developer helper: populate models/ so `npm run build` can bundle a copy of
-// the model into dist/ for offline use. Normal download-once builds do not
-// need this script.
+// Developer helper: populate models/<modelId>/ so `npm run build` can bundle a
+// copy of the model into dist/ for offline use. Normal download-once builds do
+// not need this script. Pass a model ID, `all`, or set PAGE_NOTES_MODEL_ID to
+// fetch a specific model; the default is the default model (Qwen3-4B).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = process.env.PAGE_NOTES_MODEL_DIR
+const requestedModel =
+  process.argv[2] || process.env.PAGE_NOTES_MODEL_ID || DEFAULT_MODEL.id;
+const customOut = process.env.PAGE_NOTES_MODEL_DIR
   ? path.resolve(process.env.PAGE_NOTES_MODEL_DIR)
-  : path.join(ROOT, 'models');
-const BASE = DEFAULT_MODEL.cacheBaseUrl;
+  : null;
 const CONCURRENCY = 4;
+let MODELS_TO_FETCH;
+
+try {
+  if (requestedModel === 'all') {
+    if (process.env.PAGE_NOTES_MODEL_DIR) {
+      throw new Error('PAGE_NOTES_MODEL_DIR cannot be combined with `all`.');
+    }
+    MODELS_TO_FETCH = MODELS;
+  } else {
+    MODELS_TO_FETCH = [getModel(requestedModel)];
+  }
+} catch (error) {
+  console.error('[model] Failed:', error.message);
+  process.exit(1);
+}
 
 async function sizeOf(file) {
   try {
@@ -37,9 +54,9 @@ function checkName(name) {
   }
 }
 
-async function download(name, expectedBytes) {
+async function download(outDir, baseUrl, name, expectedBytes) {
   checkName(name);
-  const dest = path.join(OUT, name);
+  const dest = path.join(outDir, name);
   const existing = await sizeOf(dest);
   if (expectedBytes !== undefined && existing === expectedBytes) {
     console.log(`[model] already downloaded: ${name}`);
@@ -47,7 +64,7 @@ async function download(name, expectedBytes) {
   }
 
   console.log(`[model] downloading: ${name}`);
-  const response = await fetch(new URL(name, BASE));
+  const response = await fetch(new URL(name, baseUrl));
   if (!response.ok) {
     throw new Error(`Could not download ${name} (HTTP ${response.status}).`);
   }
@@ -64,19 +81,21 @@ async function download(name, expectedBytes) {
   console.log(`[model] saved: ${name} (${actual} bytes)`);
 }
 
-async function main() {
-  await mkdir(OUT, { recursive: true });
-  const tensorCachePath = path.join(OUT, 'tensor-cache.json');
+async function fetchModel(model) {
+  const outDir = customOut ?? path.join(ROOT, 'models', model.id);
+  console.log(`[model] ${model.id} -> ${path.relative(ROOT, outDir) || outDir}`);
+  await mkdir(outDir, { recursive: true });
+  const tensorCachePath = path.join(outDir, 'tensor-cache.json');
   if ((await sizeOf(tensorCachePath)) < 0) {
-    await download('tensor-cache.json');
+    await download(outDir, model.cacheBaseUrl, 'tensor-cache.json');
   }
   const tensorCache = JSON.parse(await readFile(tensorCachePath, 'utf8'));
   if (!Array.isArray(tensorCache.records) || tensorCache.records.length === 0) {
     throw new Error('tensor-cache.json has no parameter shard records.');
   }
 
-  await download('mlc-chat-config.json');
-  await download('tokenizer.json');
+  await download(outDir, model.cacheBaseUrl, 'mlc-chat-config.json');
+  await download(outDir, model.cacheBaseUrl, 'tokenizer.json');
 
   const queue = tensorCache.records.filter(
     (record) => record && typeof record.dataPath === 'string',
@@ -86,12 +105,18 @@ async function main() {
     while (next < queue.length) {
       const record = queue[next];
       next += 1;
-      await download(record.dataPath, record.nbytes);
+      await download(outDir, model.cacheBaseUrl, record.dataPath, record.nbytes);
     }
   });
   await Promise.all(workers);
-  console.log(`[model] Ready in ${path.relative(ROOT, OUT) || OUT}.`);
-  console.log('[model] Run `npm run build` to bundle it into dist/, or use PAGE_NOTES_BUNDLE_MODEL=0 for download-once.');
+  console.log(`[model] Ready in ${path.relative(ROOT, outDir) || outDir}.`);
+}
+
+async function main() {
+  for (const model of MODELS_TO_FETCH) await fetchModel(model);
+  console.log(
+    '[model] Run `npm run build` to bundle present models into dist/, or use PAGE_NOTES_BUNDLE_MODEL=0 for download-once.',
+  );
 }
 
 main().catch((error) => {

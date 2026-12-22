@@ -6,10 +6,14 @@ import {
 } from './answer.js';
 import {
   DEFAULT_MODEL_ID,
-  MODEL_BUNDLE_MANIFEST,
+  MODELS,
+  MODEL_ID_KEY,
   MODEL_SOURCE_KEY,
   MODEL_SOURCES,
+  getModel,
+  modelBundleManifestPath,
   normalizeBundleManifest,
+  resolveModelId,
   resolveModelSource,
 } from './models.js';
 import { MAX_PAGE_CHARS } from './page-capture.js';
@@ -50,9 +54,11 @@ let messageSeq = 0;
 let runSeq = 0;
 let loadSeq = 0;
 let model = createModelState('loading');
+let preferredModelSource = MODEL_SOURCES.BUNDLED;
 let modelSource = MODEL_SOURCES.REMOTE;
-let bundledAvailable = false;
-let bundleManifest = null;
+let selectedModelId = DEFAULT_MODEL_ID;
+const bundleManifests = new Map();
+const bundledModels = new Set();
 
 function createModelState(status) {
   return {
@@ -105,7 +111,9 @@ function publicState() {
       progress: { ...model.progress },
     },
     modelSource,
-    bundledAvailable,
+    modelId: selectedModelId,
+    bundledModels: [...bundledModels],
+    bundledAvailable: bundledModels.has(selectedModelId),
     current: current
       ? {
           id: current.id,
@@ -483,19 +491,52 @@ function handleMessage(port, message) {
     return;
   }
 
-  if (message.type === 'set-model-source') {
-    const requested =
-      message.source === MODEL_SOURCES.BUNDLED
-        ? MODEL_SOURCES.BUNDLED
-        : MODEL_SOURCES.REMOTE;
-    const next = resolveModelSource(requested, bundledAvailable);
+  if (message.type === 'set-model') {
+    if (!MODELS.some((model) => model.id === message.modelId)) return;
+    const next = message.modelId;
     if (current) {
       safePost(port, { type: 'state', ...publicState() });
       return;
     }
     try {
       chrome.storage.local
-        .set({ [MODEL_SOURCE_KEY]: next })
+        .set({ [MODEL_ID_KEY]: next })
+        .catch((error) =>
+          console.warn('[Page Notes] Could not save the selected model.', error),
+        );
+    } catch (error) {
+      console.warn('[Page Notes] Could not save the selected model.', error);
+    }
+    if (next === selectedModelId && model.status !== 'error') {
+      broadcastState();
+      return;
+    }
+    selectedModelId = next;
+    modelSource = resolveModelSource(
+      preferredModelSource,
+      bundledModels.has(selectedModelId),
+    );
+    reloadModel();
+    return;
+  }
+
+  if (message.type === 'set-model-source') {
+    const requested =
+      message.source === MODEL_SOURCES.BUNDLED
+        ? MODEL_SOURCES.BUNDLED
+        : MODEL_SOURCES.REMOTE;
+    const next = resolveModelSource(
+      requested,
+      bundledModels.has(selectedModelId),
+    );
+    if (current) {
+      safePost(port, { type: 'state', ...publicState() });
+      return;
+    }
+    preferredModelSource = requested;
+    try {
+      chrome.storage.local
+        .set({ [MODEL_SOURCE_KEY]: requested })
         .catch((error) =>
           console.warn('[Page Notes] Could not save the model source.', error),
         );
@@ -532,30 +573,30 @@ function handleConnect(port) {
   });
 }
 
-async function loadBundleManifest() {
+async function loadBundleManifest(modelId) {
   try {
-    const response = await fetch(chrome.runtime.getURL(MODEL_BUNDLE_MANIFEST), {
+    const response = await fetch(chrome.runtime.getURL(modelBundleManifestPath(modelId)), {
       cache: 'no-store',
     });
     if (!response.ok) return null;
-    const manifest = normalizeBundleManifest(await response.json(), DEFAULT_MODEL_ID);
+    const manifest = normalizeBundleManifest(await response.json(), modelId);
     if (!manifest) {
-      console.warn('[Page Notes] Ignoring an invalid bundled model manifest.');
+      console.warn(`[Page Notes] Ignoring an invalid bundled manifest for ${modelId}.`);
       return null;
     }
     return manifest;
   } catch {
-    // A build without models/ has no manifest; that is the download-once mode.
+    // A model without bundled files falls back to download-once mode.
     return null;
   }
 }
 
-async function prepareBundledModel(seq) {
-  if (!bundleManifest) {
+async function prepareBundledModel(seq, modelId) {
+  const manifest = bundleManifests.get(modelId);
+  if (!manifest) {
     throw new Error('The bundled model files are missing from this build.');
   }
 
-  const manifest = bundleManifest;
   const cachesByScope = new Map();
   const getCacheInfo = async (scope) => {
     if (!cachesByScope.has(scope)) {
@@ -595,7 +636,7 @@ async function prepareBundledModel(seq) {
     }
 
     if (!keys.has(file.url)) {
-      const localUrl = chrome.runtime.getURL(`models/${file.path}`);
+      const localUrl = chrome.runtime.getURL(`models/${modelId}/${file.path}`);
       let response;
       try {
         response = await fetch(localUrl, { cache: 'no-store' });
@@ -671,13 +712,17 @@ async function loadModel() {
 
   loadSeq += 1;
   const seq = loadSeq;
-  modelSource = resolveModelSource(modelSource, bundledAvailable);
+  const modelDef = getModel(selectedModelId);
+  modelSource = resolveModelSource(
+    preferredModelSource,
+    bundledModels.has(selectedModelId),
+  );
   model = createModelState('loading');
   broadcastState();
 
   try {
     if (modelSource === MODEL_SOURCES.BUNDLED) {
-      const isCurrent = await prepareBundledModel(seq);
+      const isCurrent = await prepareBundledModel(seq, selectedModelId);
       if (!isCurrent || seq !== loadSeq) return;
     }
 
@@ -713,7 +758,7 @@ async function loadModel() {
     });
     engine = nextEngine;
 
-    await nextEngine.reload(DEFAULT_MODEL_ID);
+    await nextEngine.reload(modelDef.id);
     if (seq !== loadSeq || model.status === 'error') return;
     const loadedInSeconds = (performance.now() - started) / 1000;
     model = {
@@ -723,7 +768,7 @@ async function loadModel() {
       progress: { value: 100, detail: '', phase: 'ready' },
     };
     console.info(
-      `[Page Notes] ${DEFAULT_MODEL_ID} loaded in ${loadedInSeconds.toFixed(2)} s.`,
+      `[Page Notes] ${modelDef.id} loaded in ${loadedInSeconds.toFixed(2)} s.`,
     );
     broadcastState();
   } catch (error) {
@@ -738,19 +783,39 @@ async function loadModel() {
 
 async function init() {
   loadThreads();
-  bundleManifest = await loadBundleManifest();
-  bundledAvailable = Boolean(bundleManifest);
+  for (const model of MODELS) {
+    const manifest = await loadBundleManifest(model.id);
+    if (manifest) {
+      bundleManifests.set(model.id, manifest);
+      bundledModels.add(model.id);
+    }
+  }
 
-  let requested;
+  let requestedSource;
+  let requestedModel;
   try {
-    const stored = await chrome.storage.local.get(MODEL_SOURCE_KEY);
+    const stored = await chrome.storage.local.get([
+      MODEL_SOURCE_KEY,
+      MODEL_ID_KEY,
+    ]);
     if (typeof stored[MODEL_SOURCE_KEY] === 'string') {
-      requested = stored[MODEL_SOURCE_KEY];
+      requestedSource = stored[MODEL_SOURCE_KEY];
+    }
+    if (typeof stored[MODEL_ID_KEY] === 'string') {
+      requestedModel = stored[MODEL_ID_KEY];
     }
   } catch (error) {
-    console.warn('[Page Notes] Could not read the model source setting.', error);
+    console.warn('[Page Notes] Could not read the model settings.', error);
   }
-  modelSource = resolveModelSource(requested, bundledAvailable);
+  selectedModelId = resolveModelId(requestedModel);
+  preferredModelSource =
+    requestedSource === MODEL_SOURCES.REMOTE
+      ? MODEL_SOURCES.REMOTE
+      : MODEL_SOURCES.BUNDLED;
+  modelSource = resolveModelSource(
+    preferredModelSource,
+    bundledModels.has(selectedModelId),
+  );
   await loadModel();
 }
 

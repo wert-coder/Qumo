@@ -466,4 +466,31 @@ decisions.
   Forms and similar widgets); treating every question as page-grounded
   (produces hallucinated "the text says" reasons); letting the model choose a
   letter without validation (letter/option mismatches); adding a larger model
-  now (out of scope for phase 1).
+  now (out of scope for phase 1; delivered in the next entry as a separate
+  follow-up).
+
+## 2026-12-22 — Add Qwen3 4B as the default model alongside 1.7B
+
+- **Decision:** Ship two selectable models: `Qwen3-4B-q4f16_1-MLC` is the
+  default and `Qwen3-1.7B-q4f16_1-MLC` remains the lighter fallback. Each has
+  its own bundle folder and manifest (`dist/models/<modelId>/bundle.json`), its
+  own pinned WebAssembly runtime and SHA-256 in `scripts/build.mjs`, and its own
+  entry in WebLLM's normal Hugging Face cache namespace. The popup shows a
+  **Model** row (4B / 1.7B) and a **Source** row (Bundled / Download once, when
+  the selected model is bundled); choices persist in `chrome.storage.local`
+  under `modelId` and `modelSource`. Changing either reloads the model (1.9–3.2
+  s in tests), is disabled during generation, and keeps the page thread.
+- **Reason:** On the 30-question Google Forms science quiz, 4B answered all 30
+  in ~90–107 s at ~15 tok/s and got 26/30, versus 19/30 for 1.7B (~37–41 s at
+  ~30 tok/s). 4B loaded reliably on an 8 GB Apple Silicon Mac and in the user's
+  normal Brave profile (bundled, 3.0–3.7 s from cache; 10.4 s including first
+  seeding of 77 files / ~2.17 GB). Keeping 1.7B selectable preserves a fast,
+  low-memory option and reuses an existing 1.7B cache. Per-model manifests let
+  a build bundle either or both models without a combined manifest.
+- **Alternatives rejected:** Shipping 4B as the only model (removes the lighter
+  fallback for low-memory machines); keeping 1.7B as default (lower quiz
+  accuracy); a single manifest listing both models (couples the build to both
+  folders); hiding the Model row in download-once builds (both models can be
+  fetched at runtime); trying to prompt 4B harder to fix its remaining errors (a
+  stricter "check every statement" variant left the score at 26/30 with the
+  same four misses; reverted).

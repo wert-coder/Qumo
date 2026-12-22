@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODELS, MODEL_BUNDLE_MANIFEST } from '../src/models.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(
@@ -52,6 +53,9 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /id="messages"/);
   assert.match(html, /id="notice"/);
   assert.match(html, /name="model-source"/);
+  assert.match(html, /name="model-choice"/);
+  assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);
+  assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.equal((html.match(/<script\b/gi) || []).length, 1);
@@ -117,26 +121,34 @@ test('declared dist files exist after a build', async () => {
     'styles.css',
     'worker.js',
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
+    'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
   ]) {
     assert.ok((await stat(path.join(ROOT, 'dist', file))).size > 0, file);
   }
 });
 
-test('a bundled dist model manifest lists files that exist', async () => {
-  const manifestSource = await readFile(
-    path.join(ROOT, 'dist/model-bundle.json'),
-    'utf8',
-  ).catch(() => null);
-  if (manifestSource === null) {
-    // Download-once builds have no bundled model manifest.
-    return;
+test('bundled dist model manifests list files that exist', async () => {
+  let found = false;
+  for (const model of MODELS) {
+    const modelDist = path.join(ROOT, 'dist/models', model.id);
+    const manifestSource = await readFile(
+      path.join(modelDist, MODEL_BUNDLE_MANIFEST),
+      'utf8',
+    ).catch(() => null);
+    if (manifestSource === null) continue;
+    found = true;
+    const manifest = JSON.parse(manifestSource);
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.modelId, model.id);
+    assert.equal(manifest.baseUrl, model.cacheBaseUrl);
+    assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
+    for (const file of manifest.files) {
+      const info = await stat(path.join(modelDist, file.path));
+      assert.equal(info.size, file.bytes, file.path);
+    }
   }
-  const manifest = JSON.parse(manifestSource);
-  assert.equal(manifest.version, 1);
-  assert.equal(manifest.modelId, 'Qwen3-1.7B-q4f16_1-MLC');
-  assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
-  for (const file of manifest.files) {
-    const info = await stat(path.join(ROOT, 'dist/models', file.path));
-    assert.equal(info.size, file.bytes, file.path);
+  if (!found) {
+    // Download-once builds have no bundled model manifests.
+    return;
   }
 });

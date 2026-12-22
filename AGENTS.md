@@ -78,12 +78,18 @@ after each phase and wait for the user's result.
   pages, 24 messages per page, and 4,000 characters per stored message are kept.
   The model is reloaded automatically only if the offscreen document is
   recreated or after a model error and **Retry**.
-- **Model source:** A bundled build includes model files in `dist/models/` and
-  shows a compact **Model** row (`Bundled` / `Download once`) in the popup.
-  Bundled is the default when available and copies files into Brave's local
-  cache once without network access; Download once skips the bundled copy and
-  lets WebLLM fetch/cache from Hugging Face. The choice is stored in
-  `chrome.storage.local` under `modelSource`. Download-once builds omit the row.
+- **Model and source:** A bundled build includes model files for each
+  available model in `dist/models/<modelId>/` (each with its own `bundle.json`).
+  The popup shows a compact **Model** row (`Qwen3 4B` / `Qwen3 1.7B`; default
+  `Qwen3 4B`) and, when the selected model is bundled, a **Source** row
+  (`Bundled` / `Download once`). Choices are stored in
+  `chrome.storage.local` under `modelId` and `modelSource`. Bundled is the
+  default source when available and copies that model's files into Brave's
+  local cache once without network access; Download once skips the bundled copy
+  and lets WebLLM fetch/cache from Hugging Face. Switching either setting
+  reloads the model and is disabled while an answer is generating.
+  Download-once builds hide the Source row but keep the Model row. Changing
+  models does not clear per-page chat history.
 - **Summarize:** short bullets. For long pages, summarize chunks, then combine
   them. (Prompt guidance exists; chunking is not implemented yet.)
 - Show download progress, loading, ready, working, stopped, and error states.
@@ -124,30 +130,34 @@ after each phase and wait for the user's result.
   (`src/threads.js`, stored under `pageNotes.threads.v1` in `localStorage`),
   while page capture, tab access, and all DOM rendering stay in the popup.
 - Popup protocol: `hello` -> `snapshot`; `run` -> `ack`; `stop`; `clear`;
-  `retry`; offscreen broadcasts `state`, `thread`, and streaming `delta`.
-  The popup creates/reuses the offscreen document with
-  `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`, reports
-  model progress, and reconnects with a short backoff if the port drops while
-  open.
+  `retry`; `set-model`; `set-model-source`; offscreen broadcasts `state`,
+  `thread`, and streaming `delta`. State includes `modelId`, `modelSource`,
+  `bundledModels`, and the engine status. The popup creates/reuses the offscreen
+  document with `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`,
+  reports model progress, and reconnects with a short backoff if the port drops
+  while open.
 - The extension-page CSP allows `'wasm-unsafe-eval'` for WebGPU wasm. It must
   not allow `'unsafe-eval'` or `'unsafe-inline'`.
-- Default model: `Qwen3-1.7B-q4f16_1-MLC`. The only optional model is
-  `Qwen3-4B-q4f16_1-MLC` (settings, phase 5). Do not add other models.
+- Models: default `Qwen3-4B-q4f16_1-MLC`; the only other selectable model is
+  `Qwen3-1.7B-q4f16_1-MLC` (lighter, faster fallback). Do not add other models.
+  Both are verified against `prebuiltAppConfig` in the installed WebLLM package.
 - Turn Qwen3 thinking mode off with
   `extra_body: { enable_thinking: false }`.
-- Model weights can be bundled or downloaded once. `scripts/build.mjs` copies
-  the complete model from gitignored `models/` to `dist/models/` and writes
-  `dist/model-bundle.json` when present (`PAGE_NOTES_BUNDLE_MODEL=0` forces a
-  download-once build; `=1` requires the bundle). Because WebLLM's default
-  Cache API backend rejects `chrome-extension:` cache keys, the offscreen
+- Model weights can be bundled or downloaded once. `scripts/build.mjs` pins a
+  local WebAssembly runtime for each model, copies every complete model folder
+  from gitignored `models/<modelId>/` to `dist/models/<modelId>/`, and writes
+  `dist/models/<modelId>/bundle.json` (`PAGE_NOTES_BUNDLE_MODEL=0` forces a
+  download-once build; `=1` requires every model folder). Because WebLLM's
+  default Cache API backend rejects `chrome-extension:` cache keys, the offscreen
   document seeds `webllm/config` and `webllm/model` under WebLLM's normal
   Hugging Face URLs from the bundled files before loading. Download-once builds
   let WebLLM fetch from Hugging Face on first use; both paths then load from the
   same persistent browser cache. `scripts/fetch-model.mjs` (`npm run
-  model:download`) populates `models/` for developers. The executable
-  WebAssembly runtime library is pinned, downloaded once at build time into the
-  gitignored `vendor/` directory, verified by SHA-256, and copied into `dist/`.
-  This keeps runtime code local and avoids remote executable code.
+  model:download`) populates `models/<modelId>/` for developers; it accepts a
+  model ID or `all` and defaults to the default 4B model. The executable
+  WebAssembly runtime libraries are pinned, downloaded once at build time into
+  the gitignored `vendor/` directory, verified by SHA-256, and copied into
+  `dist/wasm/`. This keeps runtime code local and avoids remote executable code.
 - The model library version comes from WebLLM 0.2.89:
   `v0_2_87/base`. Verify model IDs and URLs against
   `node_modules/@mlc-ai/web-llm/lib/index.js` before changing them.
@@ -205,11 +215,11 @@ src/router.js           Deterministic page-vs-general Ask routing
 src/questions.js        Deterministic question/option extraction for MCQ/Auto
 src/answer.js           Thinking-block stripping, answer line formatting
 src/worker.js           WebLLM worker handler and local model config
-src/models.js           Pinned model metadata, bundle manifest, source setting
+src/models.js           Pinned model metadata, per-model bundle manifest, model/source choices
 src/styles.css          Minimal light/dark popup UI
 src/icons/              Placeholder monochrome icons (phase 5 replaces)
 test/                   Node unit tests
-models/                 Optional model files for bundled builds (gitignored)
+models/                 Optional per-model model files (models/<modelId>/, gitignored)
 vendor/                 Build-time wasm cache (gitignored)
 dist/                   Loadable extension output (gitignored)
 ```
@@ -218,20 +228,25 @@ dist/                   Loadable extension output (gitignored)
 
 ```sh
 npm install
-npm run model:download   # optional: populate models/ (~938 MB) for bundled builds
+npm run model:download                 # populate models/Qwen3-4B-q4f16_1-MLC (~2.17 GB)
+npm run model:download -- all          # populate both models (~3.1 GB)
 npm run build
 npm test
 ```
 
 `npm run build` deletes and recreates `dist/`. On the first build it downloads
-the pinned wasm runtime into `vendor/` (about 6.3 MB) and verifies its SHA-256.
-It then bundles `popup.js`, `offscreen.js`, and `worker.js`, copies the
-manifest, `popup.html`, `offscreen.html`, `styles.css`, and icons, and copies
-the wasm into `dist/wasm/`. When `models/` is present it validates the shards
-against `tensor-cache.json`, copies the 33 model files into `dist/models/`, and
-writes `dist/model-bundle.json`; otherwise it builds download-once mode. Use
-`PAGE_NOTES_BUNDLE_MODEL=0` to force download-once mode or `=1` to fail if the
-model files are missing. `dist/` grows by ~934 MB in bundled mode.
+the pinned wasm runtimes for both models into `vendor/` (about 6.3 MB and
+6.6 MB) and verifies their SHA-256. It then bundles `popup.js`, `offscreen.js`,
+and `worker.js`, copies the manifest, `popup.html`, `offscreen.html`,
+`styles.css`, and icons, and copies both wasm files into `dist/wasm/`. For each
+model folder present under `models/<modelId>/`, it validates the shards against
+that model's `tensor-cache.json`, copies the files into
+`dist/models/<modelId>/`, and writes `dist/models/<modelId>/bundle.json`; a
+missing folder is skipped in auto mode, leaving that model download-once. Use
+`PAGE_NOTES_BUNDLE_MODEL=0` to force download-once mode (no `dist/models/`,
+about 26 MB with both wasms) or `=1` to fail if any model folder is missing.
+With both models bundled, `dist/` grows by ~3.1 GB (4B: 77 files, 2,169.2 MB;
+1.7B: 33 files, 934.2 MB).
 
 To load the extension in Brave:
 
@@ -242,7 +257,8 @@ To load the extension in Brave:
 
 There is no automated browser harness in the repository yet. Unit tests cover
 manifest invariants (including the `offscreen` permission), CSP, icon files,
-model IDs, bundled manifest validation and source choice, local wasm override,
+model IDs, per-model bundled manifest validation and model/source choices,
+local wasm overrides,
 page capture URL/normalization/truncation and
 Google Docs classification, page/general/single-question prompts and history
 selection, deterministic question extraction and Ask routing, thinking-block
