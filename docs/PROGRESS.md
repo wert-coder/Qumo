@@ -7,19 +7,25 @@ Updated: 2026-12-22
 **Phase 1 — local model + native toolbar popup with persistent offscreen
 engine: complete on `phase-1-model`, verified in isolated headless Brave on
 2026-12-22, and merged to `main` per the user's authorization.** Follow-up work
-on `phase-1-4b` adds **Qwen3 4B** as the default model, an in-popup **Model**
-selector, per-model bundles, and both wasm runtimes; it is merged to `main`.
-The popup is a 360 px native toolbar popup with automatic page
-capture, Ask/MCQ/Auto modes, a persistent local model, and per-page chat
-history. An optional bundled-model mode adds a **Source** selector
-(**Bundled / Download once**). MCQ/Auto also read ARIA radio/checkbox groups
-(Google Forms) and answer quiz-only pages from model knowledge. 71 unit tests
-pass and the build succeeds in both modes. Tag `v0.1` awaits user confirmation.
+on `phase-1-4b` added **Qwen3 4B** as default with an in-popup model choice and
+is merged to `main`. The current branch, **`phase-1-accuracy-ui`**, adds the
+three-model lineup (**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**),
+recall-first quiz answering, a redesigned minimal collapsible model panel, and
+offscreen settings persistence. It is implemented, verified in isolated
+headless Brave (unit tests **73/73**, both build modes), and reloaded in normal
+Brave; its popup has not been opened on the new build in normal Brave and it is
+not merged to `main` yet. The popup is a 360 px native toolbar popup with
+automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
+per-page chat history. An optional bundled-model mode shows a **Source**
+selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
+read ARIA radio/checkbox groups (Google Forms) and answer quiz-only pages from
+model knowledge. Tag `v0.1` awaits user confirmation.
 
 ## Done
 
 - Initialized Git on `main`; phase work is on `phase-1-model`; the Qwen3 4B
-  follow-up is on `phase-1-4b`.
+  follow-up is on `phase-1-4b`; the current accuracy/UI follow-up is on
+  `phase-1-accuracy-ui`.
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.
@@ -117,19 +123,57 @@ pass and the build succeeds in both modes. Tag `v0.1` awaits user confirmation.
     models and per-model dist manifests.
 - Updated README, AGENTS, CHANGELOG, DECISIONS, PLAN, and this file to match
   the final behavior, including the 4B default, sizes, and quiz results.
+- Accuracy, recall-first quiz, and UI redesign on `phase-1-accuracy-ui`:
+  - `src/models.js`, `scripts/build.mjs`, `scripts/fetch-model.mjs`: added
+    `Qwen3.5-4B-q4f16_1-MLC` as the default (**Qwen3.5 4B**, “Best accuracy”),
+    kept `Qwen3-4B-q4f16_1-MLC` (**Faster**) and `Qwen3-1.7B-q4f16_1-MLC`
+    (**Lightweight**), added its pinned wasm URL/SHA-256, and defaulted
+    `model:download` to Qwen3.5 4B. A Qwen3.5 2B trial was evaluated and its
+    files removed.
+  - Recall-first quiz strategy in `src/prompt.js`, `src/answer.js`, and
+    `src/offscreen.js`: for quiz-only MCQ items, `buildQuizRecallMessages`
+    asks for a short open recall without options (24 tokens;
+    `quizRecallKind` constrains True/False and Yes/No questions, others get a
+    1–5 word answer), `matchRecallOption` maps the recall back to an option,
+    and the existing options prompt (160 tokens) runs only as fallback.
+    `streamAnswer(messages, maxTokens, onDelta)` centralizes streaming for Ask
+    and sub-calls. Thinking stays off (`extra_body: { enable_thinking: false }`).
+  - Offscreen settings persistence: `src/offscreen.js` stores
+    `{modelId, modelSource}` in `localStorage` under `pageNotes.settings.v1`
+    (offscreen documents have no `chrome.storage`); `src/popup.js` mirrors
+    choices to `chrome.storage.local` via `mirrorModelChoice()`.
+  - UI redesign: `src/popup.html`, `src/popup.js`, `src/styles.css` replace
+    the always-visible Model/Source rows with a compact header
+    `#model-button` (current model label + chevron, `aria-expanded`) that
+    toggles a collapsible `#model-panel` containing three radio rows with
+    sublabels (`#model-source-row` shown only when bundled), a segmented
+    Ask/MCQ/Auto control, monochrome light/dark styling, and chat max-height
+    296 px closed / 92 px open so the composer stays in the 360 px viewport.
+  - Popup robustness: `queryActiveTab()` retries `chrome.tabs.query` (5×, 60 ms)
+    and falls back to `lastFocusedWindow`/`active:true`; `capturePage` adopts
+    the resolved tab URL key and re-sends `hello` if the page key was the
+    generic `page`.
+  - `src/router.js`: `PAGE_NOUNS` now includes `quiz|form|survey|worksheet`.
+  - Tests updated (`test/models.test.mjs`, `test/manifest.test.mjs`,
+    `test/prompt.test.mjs`, `test/answer.test.mjs`, `test/router.test.mjs`);
+    `npm test` 73/73.
 
 ## Tested
 
 Unit and build:
 
-- `npm test` — **71 tests passed, 0 failed** (includes both models,
-  `resolveModelId`, per-model manifest paths/validation, and dist manifests).
-- `npm run build` — passed; bundled `Qwen3-4B-q4f16_1-MLC` (77 files,
-  2,169.2 MB) and `Qwen3-1.7B-q4f16_1-MLC` (33 files, 934.2 MB), both wasm
-  runtimes, and `dist/models/<modelId>/bundle.json` for each model (4B:
-  2,274,525,373 bytes; 1.7B: 979,560,600 bytes). `dist/` is 3.1 GB.
-- `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` — passed; no `dist/models/`, both
-  wasm files still present, `dist/` is 26 MB.
+- `npm test` (final) — **73 tests passed, 0 failed** (includes the 3 models,
+  `resolveModelId`, per-model manifest paths/validation, dist manifests,
+  recall prompts/mapping, and quiz/form Ask routing).
+- `npm run build` (final) — passed; bundled `Qwen3.5-4B-q4f16_1-MLC` (81
+  files, 2,269.9 MB), `Qwen3-4B-q4f16_1-MLC` (77 files, 2,169.2 MB), and
+  `Qwen3-1.7B-q4f16_1-MLC` (33 files, 934.2 MB), three wasm runtimes in
+  `dist/wasm/` (7.7 / 6.9 / 6.6 MB), and `bundle.json` for each model;
+  `dist/` is 5.4 GB (`models/` 5.3 GB, `vendor/` 21 MB).
+- `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (final) — passed; no
+  `dist/models/`, all three wasm files present, `dist/` is 33 MB.
+- Earlier 2-model build: 71 tests; 4B 77 files / 2,169.2 MB, 1.7B 33 files /
+  934.2 MB; `dist/` 3.1 GB; download-once 26 MB.
 - `node scripts/fetch-model.mjs Qwen3-4B-q4f16_1-MLC` — downloaded 77 files
   (2,169.2 MB: 74 parameter shards plus `tensor-cache.json`,
   `mlc-chat-config.json`, and `tokenizer.json`); every shard size matched
@@ -276,6 +320,56 @@ bundled `dist/` with both models):
   Source row (Bundled / Download once) each fit on one line; popup height
   ~479 px. Dark mode of the two-row layout was not separately re-reviewed.
 
+Accuracy, recall-first quizzes, and minimal UI (isolated headless Brave, final
+3-model build, `phase-1-accuracy-ui`):
+
+- **Final build**: 3 models bundled; `npm test` 73/73; full `dist/` rebuilt
+  after the download-once check.
+- **Recall-first quiz accuracy** (Google Forms science quiz, 30 ARIA radio
+  questions, 2,293 chars; `matchRecallOption` fallback to options only when
+  recall does not map):
+  - **Qwen3.5 4B: 30/30** in **84.5 s** (195 tokens, 6.5 tok/s; `model warm`
+    at start, recall+option stats) on the final build; earlier runs 77.8 s and
+    89.1 s with identical answers.
+  - **Qwen3 4B: 30/30** in **65.4 s** (287 tokens, 15.8 tok/s).
+  - **Qwen3 1.7B: 24/30** in **29.9 s** (239 tokens, 28.8 tok/s).
+  - A **Qwen3.5 2B** trial scored 24/30 in 40.1 s; files removed and model
+    dropped.
+- **Harder 30-question mixed benchmark**: **Qwen3.5 4B 30/30** in **67.3 s**
+  (158 tokens, 7.4 tok/s); **Qwen3 4B 27/30** in **~52 s** (misses: Q9 France
+  time zones, Q12 Mandarin native speakers, Q27 bananas are berries);
+  **Qwen3.5 2B 22/30** in 30.7 s.
+- **Thinking on** (`enable_thinking: true`, `max_tokens: 768`) on Qwen3.5 4B
+  produced only a blank output for 768 tokens in 108 s; reverted to thinking
+  off.
+- **UI functionality** (final build, clean isolated profile, 360 px popup):
+  - Initial: `Ready`, `loaded in 3.7 s`, `Page · 2,293 chars`, Qwen3.5 4B +
+    Bundled selected, 3 model radios, panel hidden, inner height 307 px.
+  - Clicking the model button (`#model-button`) opened `#model-panel`
+    (`aria-expanded=true`, 154 px tall); chat max-height shrank to 92 px and
+    the composer stayed visible (height 469 px).
+  - Model switch Qwen3.5 4B → Qwen3 4B: **3.4 s** (`loaded in 3.0 s`),
+    panel closed, `chrome.storage.local` mirrored
+    `{modelId, modelSource}`; back to Qwen3.5 4B: **3.9 s** (`loaded in 3.4 s`).
+  - Source switch to Download once: **3.9 s** (`loaded in 3.5 s`), back to
+    Bundled: **3.8 s** (`loaded in 3.3 s`), choice mirrored to storage.
+  - Ask general `What is 2 + 2? Answer with just the number.` → `4`
+    (`2 tokens · 3.1 tok/s · 3.0 s`); Ask page `What is the title of this
+    quiz?` → `Science Quiz` (`3 tokens · 4.3 tok/s · 11.5 s`).
+  - Reopen: `Ready`, `model warm`, Qwen3.5 4B + Bundled selected, 4 messages
+    restored; **Clear** emptied the thread (placeholder restored, Clear hidden);
+    opening the model panel with chat present kept the composer visible.
+  - Screenshots reviewed in light/dark, panel closed/open, and chat + panel.
+- **Unreadable page** (empty data page in isolated Brave): context
+  `Can't read this page.`, MCQ and Auto disabled, Ask kept, model button still
+  enabled. (The earlier `chrome://version` check was on the older build.)
+- **Download-once build** (`PAGE_NOTES_BUNDLE_MODEL=0`, same isolated profile
+  with cached models): 3 model choices, `#model-source-row` hidden
+  (`display:none`), panel 122 px tall, default Qwen3.5 4B loaded in 3.8 s,
+  Ask `What is 2 + 2? Answer with just the number.` → `4`
+  (`2 tokens · 3.2 tok/s · 3.0 s`). Fresh-profile network download in this
+  build was not re-tested.
+
 Normal-profile Brave install/reload (2026-12-22):
 
 - Page Notes was installed unpacked from `dist/`, enabled, and pinned in the
@@ -294,17 +388,27 @@ Normal-profile Brave install/reload (2026-12-22):
   restored the empty thread. The normal profile's CacheStorage grew to ~3.0 GB
   (both models cached). The extensions tab opened for the reload was closed
   afterward.
+- After the final `phase-1-accuracy-ui` build (3-model `dist/`, 5.4 GB), the
+  extension was reloaded for the user's normal Brave through the Page Notes
+  **Reload** control on `brave://extensions` opened in a temporary tab; the
+  tab was closed afterward and the user's Science Quiz window with its five
+  tabs was intact. The popup was **not** opened on the new build in normal
+  Brave, so the normal profile cache was not seeded with Qwen3.5 4B (~2.27 GB)
+  without approval; the new UI/recall behavior still awaits the user's test.
 
 ## Not yet tested / limitations
 
 - The toolbar action was triggered via CDP (isolated Brave) or macOS
   accessibility `AXPress` (normal Brave), not by a physical mouse click on the
   pinned toolbar icon; a human visual pass is still pending.
-- Model switching and Source switching were tested in isolated headless Brave,
-  not in normal Brave. A download-once-only `dist/` (no bundled files) was
-  build-tested but not loaded in a browser; fetching 4B from Hugging Face on a
-  fresh profile was not browser-tested. Dark mode of the two-row popup was not
-  separately re-reviewed.
+- Model switching, Source switching, the collapsible model panel, and the
+  unreadable-page state for the new build were tested in isolated headless
+  Brave, not in normal Brave. The new build's popup was not opened in normal
+  Brave after the final reload. A download-once-only `dist/` with all three
+  models was tested in a profile whose cache already held all three; fetching
+  the new default (Qwen3.5 4B) or the other models from Hugging Face on a fresh
+  profile was not browser-tested in this build. Light/dark screenshots of the
+  new panel were reviewed locally, not by a human.
 - Real signed-in Google Docs success and a real Google sign-in redirect are
   untested; URL construction and error classification are unit tested, and a
   missing-document HTTP 404 was observed in Brave.
@@ -314,41 +418,49 @@ Normal-profile Brave install/reload (2026-12-22):
 - Prompt-injection resistance has prompt instructions and unit tests but no
   adversarial browser test.
 - Stop was verified during Ask generation, not during an MCQ/Auto run.
-- The 1.7B model can be wrong on general knowledge (for example, it named the
-  Yodo River or Thames for a river through Tokyo), got 19/30 on the science
-  quiz, and may not follow every formatting instruction (summaries can come
-  back as one line of bullets or a short sentence). The default 4B model is
-  more accurate (26/30 on the same quiz) but still made four knowledge errors
-  there (Q1, Q6, Q24, Q30), runs slower (~15 tok/s), and needs ~3.5 GB of GPU
-  memory.
+- Model accuracy is not guaranteed: with recall-first quiz answering, Qwen3.5
+  4B scored 30/30 on both 30-question benchmarks and Qwen3 4B scored 30/30 on
+  the science quiz but 27/30 on the harder mixed benchmark; Qwen3 1.7B scored
+  24/30 on the science quiz and can be wrong on general knowledge (for example,
+  it named the Yodo River or Thames for a river through Tokyo). These are
+  sample results, not a 99% guarantee on unseen questions. Qwen3.5 4B is the
+  slowest (~6.5–7.4 tok/s) and both 4B-class models need roughly 4 GB of GPU
+  memory. With the older options prompt, 4B scored 26/30 on the science quiz
+  (misses Q1, Q6, Q24, Q30).
 - Ask routing is heuristic; ambiguous questions can be routed to the wrong
   side. The popup does not expose a manual route override.
 - Long pages are capped at 8,000 characters, not chunked.
-- Two models are selectable: `Qwen3-4B-q4f16_1-MLC` (default) and
-  `Qwen3-1.7B-q4f16_1-MLC` (lighter fallback).
-- `storage` is used for the `modelId` and `modelSource` settings; thread
-  history still uses the offscreen document's `localStorage`.
-- A bundled build carries both models (~3.1 GB in `dist/`, 4B: 77 files /
-  2,169.2 MB, 1.7B: 33 files / 934.2 MB) and copies each model into Brave's
-  cache the first time it loads (~2.17 GB for 4B, ~934 MB for 1.7B). A
-  download-once build is ~26 MB (both wasm runtimes) but needs network access
-  for the first load of each model.
+- Three models are selectable: `Qwen3.5-4B-q4f16_1-MLC` (default, best
+  accuracy), `Qwen3-4B-q4f16_1-MLC` (faster), and `Qwen3-1.7B-q4f16_1-MLC`
+  (lightweight).
+- Model/source settings are persisted in the offscreen document's
+  `localStorage` (`pageNotes.settings.v1`) and mirrored to
+  `chrome.storage.local` (`modelId`, `modelSource`); thread history uses
+  offscreen `localStorage` (`pageNotes.threads.v1`).
+- A bundled build carries all three models (~5.4 GB in `dist/`: Qwen3.5 4B 81
+  files / 2,269.9 MB, Qwen3 4B 77 files / 2,169.2 MB, Qwen3 1.7B 33 files /
+  934.2 MB) and three wasm runtimes; each model is copied into Brave's cache
+  the first time it loads (~2.27 GB / ~2.17 GB / ~934 MB). A download-once
+  build is ~33 MB (all three wasm runtimes) but needs network access for the
+  first load of each model.
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test`. For a bundled build, populate `models/`
-   with `npm run model:download -- all` (both models: 4B ~2.17 GB, 1.7B
-   ~934 MB) or a single model ID; then run `npm run build`. For a smaller
-   download-once build use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build`.
+1. Run `npm install` and `npm test` (73 tests). For a bundled build, populate
+   `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
+   ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
+   run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
+   build use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (~33 MB).
 2. Open `brave://extensions`, enable Developer mode, load `dist/` unpacked (or
    click Reload if already loaded), and pin Page Notes. After a rebuild, click
    Reload and reopen the popup.
 3. Open a normal page (for example `https://example.com/`) and optionally
    select a paragraph. Click the pinned icon and confirm the toolbar-anchored
    popup opens, reads the selection or page, and shows `Selection · N chars`,
-   `Page · N chars`, or `Part of page · 8,000 of N chars`. Confirm the **Model**
-   row shows **Qwen3 4B** selected by default and, when bundled, the **Source**
-   row shows **Bundled** selected.
+   `Page · N chars`, or `Part of page · 8,000 of N chars`. Confirm the header
+   model button shows **Qwen3.5 4B**, and clicking it opens the model panel with
+   **Qwen3.5 4B** selected by default and, when bundled, **Bundled** selected
+   in the Source row.
 4. Ask a page question and a general question. Confirm page answers are short
    and grounded, missing page facts return `Not in the page.`, and general
    questions such as `What is 2 + 2?` are still answered.
@@ -366,13 +478,17 @@ Normal-profile Brave install/reload (2026-12-22):
    is removed.
 9. Open a `chrome://` page and confirm `Can't read this page.`, MCQ/Auto are
    disabled, and general questions still work.
-10. Switch **Model** between **Qwen3 1.7B** and **Qwen3 4B**, and **Source**
-    between **Bundled** and **Download once** while the model is idle; confirm
-    the model reloads, the choice is remembered after reopening the popup, and
-    the page thread stays intact. In a download-once build the Source row is
-    hidden and the Model row remains.
-11. Check light and dark mode and the 360 px popup layout (including both
-    model/source rows).
+10. Open the model panel and switch between **Qwen3.5 4B**, **Qwen3 4B**, and
+    **Qwen3 1.7B**, and switch **Source** between **Bundled** and **Download
+    once** while the model is idle; confirm the model reloads, the panel
+    closes after a model switch, choices are remembered after reopening the
+    popup, and the page thread stays intact. In a download-once build the
+    Source row is hidden and all three model choices remain.
+11. Check light and dark mode and the 360 px popup layout, including the model
+    panel open with chat present (composer stays visible).
+12. On a Google Forms quiz, click **MCQ** and confirm clean numbered answers
+    (recall-first); on a page with no facts outside the questions, confirm
+    answers come from model knowledge with no “the text says” framing.
 
 No raw browser profiles, logs, screenshots, or performance captures are
 committed.

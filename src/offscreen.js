@@ -2,6 +2,7 @@ import { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 import {
   cleanQuestionAnswer,
   formatQuestionLine,
+  matchRecallOption,
   stripEmptyThinkingBlock,
 } from './answer.js';
 import {
@@ -20,6 +21,7 @@ import { MAX_PAGE_CHARS } from './page-capture.js';
 import {
   buildChatMessages,
   buildQuestionChatMessages,
+  buildQuizRecallMessages,
   userMessageForMode,
 } from './prompt.js';
 import {
@@ -44,6 +46,7 @@ import {
 } from './threads.js';
 
 const PORT_NAME = 'page-notes';
+const SETTINGS_STORAGE_KEY = 'pageNotes.settings.v1';
 const ports = new Set();
 let worker = null;
 let engine = null;
@@ -71,6 +74,35 @@ function createModelState(status) {
       phase: status === 'loading' ? 'preparing' : '',
     },
   };
+}
+
+// Offscreen documents can only use chrome.runtime, so the engine persists its
+// own model choice beside the thread store in localStorage. The popup mirrors
+// the choice into chrome.storage for extension pages and tests.
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (error) {
+    console.warn('[Page Notes] Could not read the model settings.', error);
+    return {};
+  }
+}
+
+function persistSettings() {
+  try {
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        [MODEL_ID_KEY]: selectedModelId,
+        [MODEL_SOURCE_KEY]: preferredModelSource,
+      }),
+    );
+  } catch (error) {
+    console.warn('[Page Notes] Could not save the model settings.', error);
+  }
 }
 
 function loadThreads() {
@@ -268,59 +300,38 @@ async function generate(run, { question, page, historyBefore }) {
     referenceText = extractQuestionContext(page.text).referenceText;
     if (structured.length) {
       referenceText = stripStructuredQuestions(referenceText, structured);
-      quizFallback = !hasReferenceFacts(referenceText);
     }
+    quizFallback = !hasReferenceFacts(referenceText);
   }
 
   const effectivePage =
     run.mode === 'ask' && page && run.route === 'general' ? null : page;
   genStart = performance.now();
 
+  const streamAnswer = async (messages, maxTokens, onDelta) => {
+    let text = '';
+    const stream = await engine.chat.completions.create({
+      messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      temperature: 0,
+      max_tokens: maxTokens,
+      extra_body: { enable_thinking: false },
+    });
+    for await (const chunk of stream) {
+      const delta = chunk.choices?.[0]?.delta?.content;
+      if (delta) {
+        text += delta;
+        if (onDelta && current === run) onDelta(text);
+      }
+      collectUsage(chunk.usage);
+    }
+    return text;
+  };
+
   if (run.mode !== 'ask') {
     const answers = [];
-    for (let index = 0; index < questions.length; index += 1) {
-      if (current !== run || run.stopRequested) break;
-      const item = questions[index];
-      let part = '';
-      try {
-        const stream = await engine.chat.completions.create({
-          messages: buildQuestionChatMessages(item, quizFallback ? '' : referenceText, {
-            partial: Boolean(page.truncated),
-            quiz: quizFallback,
-          }),
-          stream: true,
-          stream_options: { include_usage: true },
-          temperature: 0,
-          max_tokens: item.kind === 'open' ? 96 : 160,
-          extra_body: { enable_thinking: false },
-        });
-        for await (const chunk of stream) {
-          const delta = chunk.choices?.[0]?.delta?.content;
-          if (delta) {
-            part += delta;
-            if (current === run) {
-              const partial = cleanQuestionAnswer(part, item);
-              const lines = [...answers];
-              if (partial) lines.push(`${index + 1}. ${partial}`);
-              run.text = lines.join('\n');
-              raw = run.text;
-              broadcast({
-                type: 'delta',
-                pageKey: run.pageKey,
-                requestId: run.id,
-                text: run.text,
-              });
-            }
-          }
-          collectUsage(chunk.usage);
-        }
-      } catch (error) {
-        failure = error;
-        break;
-      }
-      if (current !== run) return;
-      if (run.stopRequested) break;
-      answers.push(formatQuestionLine(part, index, item));
+    const publish = () => {
       run.text = answers.join('\n');
       raw = run.text;
       broadcast({
@@ -329,6 +340,51 @@ async function generate(run, { question, page, historyBefore }) {
         requestId: run.id,
         text: run.text,
       });
+    };
+    for (let index = 0; index < questions.length; index += 1) {
+      if (current !== run || run.stopRequested) break;
+      const item = questions[index];
+      try {
+        let line = null;
+        if (quizFallback && item.kind === 'mcq') {
+          // Recall the answer first without showing the options; fall back to
+          // the options prompt only when the recall does not map to an option.
+          const recallText = await streamAnswer(buildQuizRecallMessages(item), 24, null);
+          if (current !== run) return;
+          if (run.stopRequested) break;
+          const matched = matchRecallOption(recallText, item);
+          if (matched) line = formatQuestionLine(matched.text, index, item);
+        }
+        if (!line) {
+          const part = await streamAnswer(
+            buildQuestionChatMessages(item, quizFallback ? '' : referenceText, {
+              partial: Boolean(page.truncated),
+              quiz: quizFallback,
+            }),
+            item.kind === 'open' ? 96 : 160,
+            (partialRaw) => {
+              const partial = cleanQuestionAnswer(partialRaw, item);
+              if (!partial) return;
+              run.text = [...answers, `${index + 1}. ${partial}`].join('\n');
+              raw = run.text;
+              broadcast({
+                type: 'delta',
+                pageKey: run.pageKey,
+                requestId: run.id,
+                text: run.text,
+              });
+            },
+          );
+          if (current !== run) return;
+          if (run.stopRequested) break;
+          line = formatQuestionLine(part, index, item);
+        }
+        answers.push(line);
+        publish();
+      } catch (error) {
+        failure = error;
+        break;
+      }
     }
   } else if (!run.stopRequested) {
     try {
@@ -498,15 +554,6 @@ function handleMessage(port, message) {
       safePost(port, { type: 'state', ...publicState() });
       return;
     }
-    try {
-      chrome.storage.local
-        .set({ [MODEL_ID_KEY]: next })
-        .catch((error) =>
-          console.warn('[Page Notes] Could not save the selected model.', error),
-        );
-    } catch (error) {
-      console.warn('[Page Notes] Could not save the selected model.', error);
-    }
     if (next === selectedModelId && model.status !== 'error') {
       broadcastState();
       return;
@@ -516,6 +563,7 @@ function handleMessage(port, message) {
       preferredModelSource,
       bundledModels.has(selectedModelId),
     );
+    persistSettings();
     reloadModel();
     return;
   }
@@ -534,15 +582,7 @@ function handleMessage(port, message) {
       return;
     }
     preferredModelSource = requested;
-    try {
-      chrome.storage.local
-        .set({ [MODEL_SOURCE_KEY]: requested })
-        .catch((error) =>
-          console.warn('[Page Notes] Could not save the model source.', error),
-        );
-    } catch (error) {
-      console.warn('[Page Notes] Could not save the model source.', error);
-    }
+    persistSettings();
     if (next === modelSource && model.status !== 'error') {
       broadcastState();
       return;
@@ -791,25 +831,10 @@ async function init() {
     }
   }
 
-  let requestedSource;
-  let requestedModel;
-  try {
-    const stored = await chrome.storage.local.get([
-      MODEL_SOURCE_KEY,
-      MODEL_ID_KEY,
-    ]);
-    if (typeof stored[MODEL_SOURCE_KEY] === 'string') {
-      requestedSource = stored[MODEL_SOURCE_KEY];
-    }
-    if (typeof stored[MODEL_ID_KEY] === 'string') {
-      requestedModel = stored[MODEL_ID_KEY];
-    }
-  } catch (error) {
-    console.warn('[Page Notes] Could not read the model settings.', error);
-  }
-  selectedModelId = resolveModelId(requestedModel);
+  const stored = loadSettings();
+  selectedModelId = resolveModelId(stored[MODEL_ID_KEY]);
   preferredModelSource =
-    requestedSource === MODEL_SOURCES.REMOTE
+    stored[MODEL_SOURCE_KEY] === MODEL_SOURCES.REMOTE
       ? MODEL_SOURCES.REMOTE
       : MODEL_SOURCES.BUNDLED;
   modelSource = resolveModelSource(

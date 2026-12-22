@@ -57,7 +57,11 @@ after each phase and wait for the user's result.
   if none are found, the offscreen engine replies `No MCQs found on this page.`
   without calling the model. On a quiz-only page with no reference facts, MCQ
   answers from the model's own knowledge instead of pretending the page
-  supplied the answer.
+  supplied the answer. For each quiz-only MCQ item it uses **recall first**:
+  ask the model for the answer without showing the options (24 tokens; True/False
+  and Yes/No questions get only those choices, others a 1–5 word answer), map
+  the recalled text back to an option (`matchRecallOption`), and fall back to
+  the options-based prompt (160 tokens) only when mapping fails.
 - **Auto:** a small mode pill that answers all questions found on the page
   (multiple-choice, fill-in-the-blank, short-answer) briefly, using page facts,
   with "Unsure" instead of guessing. Runs on click and can be rerun with
@@ -78,18 +82,27 @@ after each phase and wait for the user's result.
   pages, 24 messages per page, and 4,000 characters per stored message are kept.
   The model is reloaded automatically only if the offscreen document is
   recreated or after a model error and **Retry**.
-- **Model and source:** A bundled build includes model files for each
-  available model in `dist/models/<modelId>/` (each with its own `bundle.json`).
-  The popup shows a compact **Model** row (`Qwen3 4B` / `Qwen3 1.7B`; default
-  `Qwen3 4B`) and, when the selected model is bundled, a **Source** row
-  (`Bundled` / `Download once`). Choices are stored in
-  `chrome.storage.local` under `modelId` and `modelSource`. Bundled is the
-  default source when available and copies that model's files into Brave's
-  local cache once without network access; Download once skips the bundled copy
-  and lets WebLLM fetch/cache from Hugging Face. Switching either setting
-  reloads the model and is disabled while an answer is generating.
-  Download-once builds hide the Source row but keep the Model row. Changing
-  models does not clear per-page chat history.
+- **Model and source:** Three selectable models: `Qwen3.5-4B-q4f16_1-MLC`
+  (default, **Qwen3.5 4B**, “Best accuracy”), `Qwen3-4B-q4f16_1-MLC`
+  (**Qwen3 4B**, “Faster”), and `Qwen3-1.7B-q4f16_1-MLC` (**Qwen3 1.7B**,
+  “Lightweight”). A bundled build includes model files for each available model
+  in `dist/models/<modelId>/` (each with its own `bundle.json`). The popup header
+  has a compact `#model-button` showing the current model label and a chevron;
+  clicking it expands/collapses a collapsible `#model-panel` with the three
+  radio rows (`name="model-choice"`) and, when the selected model is bundled, a
+  **Source** row (`Bundled` / `Download once`, `#model-source-row`). Source is
+  hidden in download-once builds and for a model without bundled files. Choices
+  are persisted by the offscreen document in its `localStorage` under
+  `pageNotes.settings.v1` (the offscreen document cannot use
+  `chrome.storage.local`); the popup mirrors them to `chrome.storage.local`
+  under `modelId` and `modelSource` for extension-page/bookkeeping visibility.
+  Bundled is the default source when available and copies that model's files
+  into Brave's local cache once without network access; Download once skips
+  the bundled copy and lets WebLLM fetch/cache from Hugging Face. Switching
+  either setting reloads the model and is disabled while an answer is
+  generating. Changing models does not clear per-page chat history. The popup
+  chat max-height shrinks while the model panel is open (296 px closed, 92 px
+  open) so the composer stays visible in the 360 px popup.
 - **Summarize:** short bullets. For long pages, summarize chunks, then combine
   them. (Prompt guidance exists; chunking is not implemented yet.)
 - Show download progress, loading, ready, working, stopped, and error states.
@@ -128,36 +141,46 @@ after each phase and wait for the user's result.
 - Offscreen document access is limited to `chrome.runtime`: the offscreen
   document owns engine/model state, generation, Stop, and per-page threads
   (`src/threads.js`, stored under `pageNotes.threads.v1` in `localStorage`),
+  plus model/source settings (`pageNotes.settings.v1` in `localStorage`),
   while page capture, tab access, and all DOM rendering stay in the popup.
+  The popup mirrors model/source choices into `chrome.storage.local` via
+  `mirrorModelChoice()`, and retries `chrome.tabs.query` (`queryActiveTab`,
+  5 attempts at 60 ms, then `lastFocusedWindow`/`active:true`) and adopts the
+  resolved tab URL key (`pageKey`) during capture.
 - Popup protocol: `hello` -> `snapshot`; `run` -> `ack`; `stop`; `clear`;
   `retry`; `set-model`; `set-model-source`; offscreen broadcasts `state`,
   `thread`, and streaming `delta`. State includes `modelId`, `modelSource`,
   `bundledModels`, and the engine status. The popup creates/reuses the offscreen
   document with `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`,
   reports model progress, and reconnects with a short backoff if the port drops
-  while open.
+  while open. The offscreen streaming helper is `streamAnswer(messages,
+  maxTokens, onDelta)`; MCQ/Auto runs use it with `onDelta = null`.
 - The extension-page CSP allows `'wasm-unsafe-eval'` for WebGPU wasm. It must
   not allow `'unsafe-eval'` or `'unsafe-inline'`.
-- Models: default `Qwen3-4B-q4f16_1-MLC`; the only other selectable model is
-  `Qwen3-1.7B-q4f16_1-MLC` (lighter, faster fallback). Do not add other models.
-  Both are verified against `prebuiltAppConfig` in the installed WebLLM package.
+- Models: default `Qwen3.5-4B-q4f16_1-MLC` (**Qwen3.5 4B**); the other
+  selectable models are `Qwen3-4B-q4f16_1-MLC` (**Qwen3 4B**, faster) and
+  `Qwen3-1.7B-q4f16_1-MLC` (**Qwen3 1.7B**, lightweight). Changing the lineup
+  requires user approval. All three are verified against `prebuiltAppConfig` in
+  the installed WebLLM package.
 - Turn Qwen3 thinking mode off with
-  `extra_body: { enable_thinking: false }`.
+  `extra_body: { enable_thinking: false }`. (Thinking-on was tested on Qwen3.5
+  4B and produced only blank output for 768 tokens in 108 s; keep it off.)
 - Model weights can be bundled or downloaded once. `scripts/build.mjs` pins a
-  local WebAssembly runtime for each model, copies every complete model folder
-  from gitignored `models/<modelId>/` to `dist/models/<modelId>/`, and writes
-  `dist/models/<modelId>/bundle.json` (`PAGE_NOTES_BUNDLE_MODEL=0` forces a
-  download-once build; `=1` requires every model folder). Because WebLLM's
-  default Cache API backend rejects `chrome-extension:` cache keys, the offscreen
-  document seeds `webllm/config` and `webllm/model` under WebLLM's normal
-  Hugging Face URLs from the bundled files before loading. Download-once builds
-  let WebLLM fetch from Hugging Face on first use; both paths then load from the
-  same persistent browser cache. `scripts/fetch-model.mjs` (`npm run
+  local WebAssembly runtime for each of the three models, copies every complete
+  model folder from gitignored `models/<modelId>/` to `dist/models/<modelId>/`,
+  and writes `dist/models/<modelId>/bundle.json` (`PAGE_NOTES_BUNDLE_MODEL=0`
+  forces a download-once build; `=1` requires every model folder). Because
+  WebLLM's default Cache API backend rejects `chrome-extension:` cache keys, the
+  offscreen document seeds `webllm/config` and `webllm/model` under WebLLM's
+  normal Hugging Face URLs from the bundled files before loading. Download-once
+  builds let WebLLM fetch from Hugging Face on first use; both paths then load
+  from the same persistent browser cache. `scripts/fetch-model.mjs` (`npm run
   model:download`) populates `models/<modelId>/` for developers; it accepts a
-  model ID or `all` and defaults to the default 4B model. The executable
-  WebAssembly runtime libraries are pinned, downloaded once at build time into
-  the gitignored `vendor/` directory, verified by SHA-256, and copied into
-  `dist/wasm/`. This keeps runtime code local and avoids remote executable code.
+  model ID or `all` and defaults to the default model (`Qwen3.5-4B-q4f16_1-MLC`).
+  The executable WebAssembly runtime libraries are pinned, downloaded once at
+  build time into the gitignored `vendor/` directory, verified by SHA-256, and
+  copied into `dist/wasm/`. This keeps runtime code local and avoids remote
+  executable code.
 - The model library version comes from WebLLM 0.2.89:
   `v0_2_87/base`. Verify model IDs and URLs against
   `node_modules/@mlc-ai/web-llm/lib/index.js` before changing them.
@@ -174,20 +197,26 @@ after each phase and wait for the user's result.
   when the page does not support an answer. `QUIZ_MCQ_SYSTEM_PROMPT` and
   `QUIZ_OPEN_SYSTEM_PROMPT` answer from the model's own knowledge when a
   quiz-only page has no reference facts, without claiming the page supplied
-  the answer. `buildQuestionChatMessages` builds a single-question request from
-  the reference text (question blocks removed); `buildChatMessages` handles Ask
+  the answer. `QUIZ_RECALL_SYSTEM_PROMPT`,
+  `QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT`, and
+  `QUIZ_RECALL_YES_NO_SYSTEM_PROMPT` with `quizRecallKind` and
+  `buildQuizRecallMessages` implement the recall-first quiz strategy.
+  `buildQuestionChatMessages` builds a single-question request from the
+  reference text (question blocks removed); `buildChatMessages` handles Ask
   and selects page vs general prompt plus route-scoped history. Ask mode
   includes up to 3 complete non-error Ask pairs with the same route, trimmed to
   320 characters each; MCQ/Auto run without chat history. `max_tokens` is 384
-  for Ask and 96 (open) / 160 (MCQ) per extracted question; temperature is 0
-  and thinking is off.
+  for Ask, 24 for quiz recall, and 96 (open) / 160 (MCQ) per extracted
+  question; temperature is 0 and thinking is off.
 - `src/questions.js` extracts numbered question blocks and lettered options
   from page text, normalizes ARIA radio/checkbox question groups captured from
   the DOM, merges/dedupes them, and removes question blocks from the reference
   text. `src/page-capture.js` collects those groups inside the tab.
-  `src/router.js` routes Ask questions; `src/answer.js` hides the empty
-  thinking block, maps an MCQ's chosen option text back to its letter, strips
-  false page-reference framing from quiz reasons, and formats/normalizes
+  `src/router.js` routes Ask questions (`PAGE_NOUNS` includes
+  `quiz|form|survey|worksheet`); `src/answer.js` hides the empty thinking
+  block, maps an MCQ's chosen option text back to its letter, maps recalled
+  quiz answers back to an option (`matchRecallOption`), strips false
+  page-reference framing from quiz reasons, and formats/normalizes
   per-question answers.
 
 ## Project layout
@@ -204,19 +233,19 @@ package-lock.json       Locked dependency tree
 scripts/build.mjs       esbuild bundle + static assets + wasm + optional model bundle
 scripts/fetch-model.mjs Optional helper to download model files into models/
 src/manifest.json       MV3 manifest (action.default_popup, no background)
-src/popup.html          Native toolbar popup markup (modes, chat, composer)
-src/popup.js            Popup UI, active-tab capture, offscreen port client
+src/popup.html          Native toolbar popup markup (modes, collapsible model panel, chat, composer)
+src/popup.js            Popup UI, active-tab capture, offscreen port client, settings mirror
 src/offscreen.html      Hidden extension document that hosts the engine
-src/offscreen.js        WebLLM worker owner, generation state, thread store
+src/offscreen.js        WebLLM worker owner, generation state, thread/settings store
 src/threads.js          Pure per-page thread/usage localStorage helpers
-src/page-capture.js     Selection/body/Google Docs capture, normalize, truncate
-src/prompt.js           Page/general/single-question prompts, history selection
+src/page-capture.js     Selection/body/Google Docs capture, ARIA groups, normalize, truncate
+src/prompt.js           Page/general/quiz/recall prompts, history selection
 src/router.js           Deterministic page-vs-general Ask routing
 src/questions.js        Deterministic question/option extraction for MCQ/Auto
-src/answer.js           Thinking-block stripping, answer line formatting
+src/answer.js           Thinking-block stripping, option/recall mapping, answer formatting
 src/worker.js           WebLLM worker handler and local model config
-src/models.js           Pinned model metadata, per-model bundle manifest, model/source choices
-src/styles.css          Minimal light/dark popup UI
+src/models.js           Pinned metadata for 3 models, per-model bundle manifest, model/source choices
+src/styles.css          Minimal monochrome light/dark popup UI
 src/icons/              Placeholder monochrome icons (phase 5 replaces)
 test/                   Node unit tests
 models/                 Optional per-model model files (models/<modelId>/, gitignored)
@@ -228,25 +257,26 @@ dist/                   Loadable extension output (gitignored)
 
 ```sh
 npm install
-npm run model:download                 # populate models/Qwen3-4B-q4f16_1-MLC (~2.17 GB)
-npm run model:download -- all          # populate both models (~3.1 GB)
+npm run model:download                 # populate models/Qwen3.5-4B-q4f16_1-MLC (~2.27 GB)
+npm run model:download -- all          # populate all three models (~5.3 GB)
 npm run build
 npm test
 ```
 
 `npm run build` deletes and recreates `dist/`. On the first build it downloads
-the pinned wasm runtimes for both models into `vendor/` (about 6.3 MB and
-6.6 MB) and verifies their SHA-256. It then bundles `popup.js`, `offscreen.js`,
-and `worker.js`, copies the manifest, `popup.html`, `offscreen.html`,
-`styles.css`, and icons, and copies both wasm files into `dist/wasm/`. For each
-model folder present under `models/<modelId>/`, it validates the shards against
-that model's `tensor-cache.json`, copies the files into
-`dist/models/<modelId>/`, and writes `dist/models/<modelId>/bundle.json`; a
+the pinned wasm runtimes for all three models into `vendor/` (about 7.7 MB,
+6.9 MB, and 6.6 MB) and verifies their SHA-256. It then bundles `popup.js`,
+`offscreen.js`, and `worker.js`, copies the manifest, `popup.html`,
+`offscreen.html`, `styles.css`, and icons, and copies all three wasm files into
+`dist/wasm/`. For each model folder present under `models/<modelId>/`, it
+validates the shards against that model's `tensor-cache.json`, copies the files
+into `dist/models/<modelId>/`, and writes `dist/models/<modelId>/bundle.json`; a
 missing folder is skipped in auto mode, leaving that model download-once. Use
 `PAGE_NOTES_BUNDLE_MODEL=0` to force download-once mode (no `dist/models/`,
-about 26 MB with both wasms) or `=1` to fail if any model folder is missing.
-With both models bundled, `dist/` grows by ~3.1 GB (4B: 77 files, 2,169.2 MB;
-1.7B: 33 files, 934.2 MB).
+about 33 MB with all three wasms) or `=1` to fail if any model folder is
+missing. With all three models bundled, `dist/` is ~5.4 GB (Qwen3.5 4B: 81
+files, 2,269.9 MB; Qwen3 4B: 77 files, 2,169.2 MB; Qwen3 1.7B: 33 files,
+934.2 MB).
 
 To load the extension in Brave:
 
@@ -255,17 +285,20 @@ To load the extension in Brave:
 3. Choose **Load unpacked** and select `dist/`.
 4. Click the Page Notes toolbar icon.
 
-There is no automated browser harness in the repository yet. Unit tests cover
-manifest invariants (including the `offscreen` permission), CSP, icon files,
-model IDs, per-model bundled manifest validation and model/source choices,
-local wasm overrides,
-page capture URL/normalization/truncation and
-Google Docs classification, page/general/single-question prompts and history
-selection, deterministic question extraction and Ask routing, thinking-block
-stripping and answer-line formatting, `textContent`-only output, thread
-persistence helpers, and popup/offscreen protocol wiring. Browser behavior must
-be tested in Brave and recorded in `docs/PROGRESS.md`. An isolated Brave profile
-may be used for testing; never use or modify the user's normal profile.
+There is no automated browser harness in the repository yet. The **73** Node
+unit tests cover manifest invariants (including the `offscreen` permission),
+CSP, icon files, the 3-model lineup/IDs, per-model bundled manifest validation
+and model/source choices, local wasm overrides, page capture
+URL/normalization/truncation and Google Docs classification,
+page/general/quiz/recall prompts and history selection, recall-option mapping
+and answer cleanup, deterministic question extraction and Ask routing
+(including quiz/form nouns), thinking-block stripping and answer-line
+formatting, `textContent`-only output, thread persistence helpers, and
+popup/offscreen protocol wiring. Browser behavior must be tested in Brave and
+recorded in `docs/PROGRESS.md`. An isolated Brave profile may be used for
+testing; never use or modify the user's normal profile without approval (the
+popup was not opened after the final reload in normal Brave to avoid seeding a
+new model into the normal profile cache).
 
 ## Git workflow
 

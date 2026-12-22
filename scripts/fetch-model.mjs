@@ -9,7 +9,7 @@ import { DEFAULT_MODEL, MODELS, getModel } from '../src/models.js';
 // Developer helper: populate models/<modelId>/ so `npm run build` can bundle a
 // copy of the model into dist/ for offline use. Normal download-once builds do
 // not need this script. Pass a model ID, `all`, or set PAGE_NOTES_MODEL_ID to
-// fetch a specific model; the default is the default model (Qwen3-4B).
+// fetch a specific model; the default is the default model (Qwen3.5-4B).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const requestedModel =
   process.argv[2] || process.env.PAGE_NOTES_MODEL_ID || DEFAULT_MODEL.id;

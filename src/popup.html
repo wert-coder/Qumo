@@ -46,82 +46,115 @@
         </span>
       </div>
 
-      <div class="model-row" role="radiogroup" aria-label="Model">
-        <span class="model-label">Model</span>
-        <label
-          class="model-option"
-          title="Qwen3 4B — more accurate; needs about 3.5 GB of GPU memory"
+      <div class="toolbar">
+        <div class="mode-row" role="group" aria-label="Answer mode">
+          <button
+            id="mode-ask"
+            class="mode-button"
+            type="button"
+            data-mode="ask"
+            aria-pressed="true"
+            title="Type a question about this page"
+          >
+            Ask
+          </button>
+          <button
+            id="mode-mcq"
+            class="mode-button"
+            type="button"
+            data-mode="mcq"
+            aria-pressed="false"
+            title="Answer the multiple-choice questions on this page"
+          >
+            MCQ
+          </button>
+          <button
+            id="mode-auto"
+            class="mode-button"
+            type="button"
+            data-mode="auto"
+            aria-pressed="false"
+            title="Answer the questions on this page automatically"
+          >
+            Auto
+          </button>
+        </div>
+        <button
+          id="model-button"
+          class="model-button"
+          type="button"
+          aria-expanded="false"
+          aria-controls="model-panel"
+          title="Change model"
         >
-          <input
-            type="radio"
-            name="model-choice"
-            value="Qwen3-4B-q4f16_1-MLC"
-          />
-          <span>Qwen3 4B</span>
-        </label>
-        <label
-          class="model-option"
-          title="Qwen3 1.7B — lighter and faster; needs about 1.4 GB of GPU memory"
-        >
-          <input
-            type="radio"
-            name="model-choice"
-            value="Qwen3-1.7B-q4f16_1-MLC"
-          />
-          <span>Qwen3 1.7B</span>
-        </label>
+          <span id="model-button-label" class="model-button-label">Qwen3.5 4B</span>
+          <span class="model-button-chevron" aria-hidden="true">▾</span>
+        </button>
       </div>
 
-      <div id="model-row" class="model-row" role="radiogroup" aria-label="Model source" hidden>
-        <span class="model-label">Source</span>
-        <label
-          class="model-option"
-          title="Use the model files included in this extension. No download."
-        >
-          <input type="radio" name="model-source" value="bundled" />
-          <span>Bundled</span>
-        </label>
-        <label
-          class="model-option"
-          title="Download the model once from Hugging Face, then load it from Brave's cache."
-        >
-          <input type="radio" name="model-source" value="remote" />
-          <span>Download once</span>
-        </label>
-      </div>
+      <section id="model-panel" class="model-panel" aria-label="Model settings" hidden>
+        <div class="setting">
+          <span id="model-label" class="setting-label">Model</span>
+          <div class="model-options" role="radiogroup" aria-labelledby="model-label">
+            <label
+              class="model-option"
+              title="Qwen3.5 4B — most accurate; needs about 3.9 GB of GPU memory"
+            >
+              <input
+                type="radio"
+                name="model-choice"
+                value="Qwen3.5-4B-q4f16_1-MLC"
+              />
+              <span class="model-option-name">Qwen3.5 4B</span>
+              <span class="model-option-note">Best accuracy</span>
+            </label>
+            <label
+              class="model-option"
+              title="Qwen3 4B — faster answers; needs about 3.4 GB of GPU memory"
+            >
+              <input
+                type="radio"
+                name="model-choice"
+                value="Qwen3-4B-q4f16_1-MLC"
+              />
+              <span class="model-option-name">Qwen3 4B</span>
+              <span class="model-option-note">Faster</span>
+            </label>
+            <label
+              class="model-option"
+              title="Qwen3 1.7B — lightest and fastest; needs about 2 GB of GPU memory"
+            >
+              <input
+                type="radio"
+                name="model-choice"
+                value="Qwen3-1.7B-q4f16_1-MLC"
+              />
+              <span class="model-option-name">Qwen3 1.7B</span>
+              <span class="model-option-note">Lightweight</span>
+            </label>
+          </div>
+        </div>
 
-      <div class="mode-row" role="group" aria-label="Answer mode">
-        <button
-          id="mode-ask"
-          class="mode-button"
-          type="button"
-          data-mode="ask"
-          aria-pressed="true"
-          title="Type a question about this page"
-        >
-          Ask
-        </button>
-        <button
-          id="mode-mcq"
-          class="mode-button"
-          type="button"
-          data-mode="mcq"
-          aria-pressed="false"
-          title="Answer the multiple-choice questions on this page"
-        >
-          MCQ
-        </button>
-        <button
-          id="mode-auto"
-          class="mode-button"
-          type="button"
-          data-mode="auto"
-          aria-pressed="false"
-          title="Answer the questions on this page automatically"
-        >
-          Auto
-        </button>
-      </div>
+        <div id="model-source-row" class="setting setting-source" hidden>
+          <span id="source-label" class="setting-label">Source</span>
+          <div class="source-options" role="radiogroup" aria-labelledby="source-label">
+            <label
+              class="source-option"
+              title="Use the model files included in this extension. No download."
+            >
+              <input type="radio" name="model-source" value="bundled" />
+              <span>Bundled</span>
+            </label>
+            <label
+              class="source-option"
+              title="Download the model once from Hugging Face, then load it from Brave's cache."
+            >
+              <input type="radio" name="model-source" value="remote" />
+              <span>Download once</span>
+            </label>
+          </div>
+        </div>
+      </section>
 
       <p id="notice" class="notice" role="alert" hidden></p>
 

@@ -52,10 +52,15 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /id="chat"/);
   assert.match(html, /id="messages"/);
   assert.match(html, /id="notice"/);
+  assert.match(html, /id="model-button"/);
+  assert.match(html, /id="model-panel"/);
+  assert.match(html, /id="model-button-label"/);
+  assert.match(html, /aria-controls="model-panel"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
-  assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);
+  assert.match(html, /value="Qwen3\.5-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);
+  assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.equal((html.match(/<script\b/gi) || []).length, 1);
@@ -122,6 +127,7 @@ test('declared dist files exist after a build', async () => {
     'worker.js',
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
     'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+    'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
   ]) {
     assert.ok((await stat(path.join(ROOT, 'dist', file))).size > 0, file);
   }

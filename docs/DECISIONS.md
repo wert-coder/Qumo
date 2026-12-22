@@ -494,3 +494,92 @@ decisions.
   fetched at runtime); trying to prompt 4B harder to fix its remaining errors (a
   stricter "check every statement" variant left the score at 26/30 with the
   same four misses; reverted).
+
+## 2026-12-22 — Three-model lineup with Qwen3.5 4B as default
+
+- **Decision:** Ship three selectable models: `Qwen3.5-4B-q4f16_1-MLC`
+  (default, **Qwen3.5 4B**, “Best accuracy”), `Qwen3-4B-q4f16_1-MLC`
+  (**Qwen3 4B**, “Faster”), and `Qwen3-1.7B-q4f16_1-MLC` (**Qwen3 1.7B**,
+  “Lightweight”). Each keeps its own bundle folder/manifest
+  (`dist/models/<modelId>/bundle.json`), pinned wasm runtime and SHA-256, and
+  normal WebLLM cache namespace. Qwen3.5 4B is 81 files / 2,269.9 MB; the full
+  bundle is ~5.4 GB with three wasm runtimes. Changing the lineup requires user
+  approval. A Qwen3.5 2B trial was evaluated (24/30 science, 22/30 hard bench)
+  and dropped.
+- **Reason:** With recall-first quiz answering, Qwen3.5 4B scored 30/30 on the
+  30-question science quiz (84.5 s, 6.5 tok/s) and 30/30 on a harder mixed
+  benchmark (67.3 s, 7.4 tok/s), while Qwen3 4B scored 30/30 on the science
+  quiz (65.4 s, 15.8 tok/s) but 27/30 on the harder benchmark. Qwen3.5 4B
+  offers the best accuracy for users who accept slower decode; Qwen3 4B stays
+  as a faster near-4B option; 1.7B remains for lower memory. They are test
+  results on fixed benchmarks, not a 99% guarantee on unseen questions.
+- **Alternatives rejected:** Making Qwen3.5 4B the only model (drops faster and
+  lightweight options); keeping Qwen3 4B as default (lower hard-benchmark
+  score); keeping Qwen3.5 2B (not better than Qwen3 4B in tests and another
+  ~1.7 GB bundle); thinking mode on (blank output for 768 tokens in 108 s).
+
+## 2026-12-22 — Recall-first quiz answering on quiz-only MCQ items
+
+- **Decision:** For quiz-only MCQ items (no real reference facts), first ask
+  the model for an open recall with options hidden: `buildQuizRecallMessages`
+  with a 24-token budget; `quizRecallKind` detects True/False and Yes/No
+  questions and uses constrained recall prompts for those, otherwise asks for a
+  1–5 word answer. `matchRecallOption` in `src/answer.js` maps the recalled
+  text back to an option; only if no unique option matches does the engine
+  call the options-based `QUIZ_MCQ` prompt (160 tokens). Page-grounded MCQs
+  keep the existing reference-text options prompt. All requests stay at
+  temperature 0 with thinking off.
+- **Reason:** Small models are distracted by plausible option text when the
+  options are shown; hiding options first removed every knowledge miss on the
+  30-question science quiz for Qwen3.5 4B and for Qwen3 4B (both 30/30), where
+  options-only Qwen3 4B had scored 26/30. Recall answers are short, so the
+  fallback stays available without slowing accurate answers.
+- **Alternatives rejected:** Options-only prompt (26/30 for 4B); thinking mode
+  on (blank output, 108 s for 768 tokens); larger 2B overhead (worse scores
+  and added bundle size); multiple recalls or self-consistency voting (adds
+  latency and complexity for no demonstrated test gain).
+
+## 2026-12-22 — Persist model/source settings in the offscreen document, mirror to chrome.storage
+
+- **Decision:** Authoritative model/source settings are stored by the offscreen
+  document in `localStorage` under `pageNotes.settings.v1` as
+  `{modelId, modelSource}`. The popup mirrors every change to
+  `chrome.storage.local` under `modelId` and `modelSource` via
+  `mirrorModelChoice()` so the values remain inspectable from extension
+  contexts. The popup also retries active-tab lookup (`queryActiveTab`, 5× at
+  60 ms, then `lastFocusedWindow`/`active:true`), and capture adopts the
+  resolved tab URL as the page key (re-sending `hello` when the initial reading
+  was the generic `page` key).
+- **Reason:** Chrome offscreen documents do not expose `chrome.storage`, so
+  settings persistence in the engine had to live in `localStorage` alongside
+  threads. The popup mirror keeps the documented `chrome.storage.local` keys
+  and gives the settings page/inspection a stable view. The tab/query retries
+  fix real failures where a freshly opened popup briefly saw no active tab or
+  keyed a thread under `page`.
+- **Alternatives rejected:** Moving settings ownership to the popup and
+  passing them in `hello` on every connection (more protocol state and racy
+  across popup closes); keeping only `chrome.storage.local` from the popup
+  (offscreen restarts then lose the selected model/source); storing settings
+  inside the threads store (mixes unrelated data and eviction concerns).
+
+## 2026-12-22 — Minimal UI with a collapsible model panel
+
+- **Decision:** Replace the always-visible Model/Source rows with a compact
+  header button (`#model-button`) that shows the current model label and a
+  chevron and toggles a collapsible `#model-panel` (`aria-expanded`,
+  `aria-controls`). The panel lists three radio rows with name + sublabel and a
+  Source row shown only when the selected model is bundled (hidden in
+  download-once builds). The mode control is a segmented Ask/MCQ/Auto switch;
+  styling is monochrome light/dark; chat max-height is 296 px with the panel
+  closed and 92 px with it open so the composer stays in the 360 px popup.
+  Router `PAGE_NOUNS` includes quiz/form/survey/worksheet.
+- **Reason:** User feedback asked for better, less cluttered UI with a small
+  but readable, minimal, proper interface. The compact panel keeps the
+  frequently used chat/composer area visible and hides rarely changed model
+  settings until needed; the quiz nouns stop “What is the title of this quiz?”
+  from being routed as a general question.
+- **Alternatives rejected:** Permanently visible settings rows (clutter in a
+  360 px popup); a separate settings window or page (extra permission/surface
+  and breaks the compact workflow); native select dropdowns (less readable
+  labels without sublabels); letting the chat push the composer below the fold
+  while the panel is open.

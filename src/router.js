@@ -5,7 +5,7 @@
 // keep the route of the previous Ask answer.
 
 const PAGE_NOUNS =
-  'page|article|site|website|webpage|post|document|passage|text|paper|report|study|domain|url|tab|blog|essay|chapter|book|story|video|author|writer|publisher|creator|company|organization|product|service|project|repo|repository';
+  'page|article|site|website|webpage|post|document|passage|text|paper|report|study|domain|url|tab|blog|essay|chapter|book|story|video|author|writer|publisher|creator|company|organization|product|service|project|repo|repository|quiz|form|survey|worksheet';
 
 const PAGE_SIGNAL_RE = new RegExp(
   `\\b(?:this|the|that)\\s+(?:${PAGE_NOUNS})\\b|` +

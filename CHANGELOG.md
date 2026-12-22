@@ -2,6 +2,36 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
+
+- Added **Qwen3.5 4B** (`Qwen3.5-4B-q4f16_1-MLC`, 81 files, 2,269.9 MB) as the
+  default model for best accuracy. The lineup is now **Qwen3.5 4B** (Best
+  accuracy), **Qwen3 4B** (Faster), and **Qwen3 1.7B** (Lightweight); all three
+  are bundled when present, with pinned wasm runtimes and per-model manifests.
+- Quiz-only MCQ items now use **recall first**: the model answers with the
+  options hidden (True/False and Yes/No questions are constrained to those
+  choices; others get a 1–5 word answer budget), the recall is mapped back to an
+  option, and the options prompt is used only as a fallback. On the 30-question
+  Google Forms science quiz, recall-first scored **30/30** with Qwen3.5 4B in
+  84.5 s and **30/30** with Qwen3 4B in 65.4 s (Qwen3 1.7B: 24/30 in 29.9 s).
+  Qwen3.5 4B also scored **30/30** on a harder mixed 30-question benchmark
+  (Qwen3 4B: 27/30). A Qwen3.5 2B trial was dropped. These are test results,
+  not a 99% accuracy guarantee on unseen questions.
+- Redesigned the popup to be less cluttered and more readable: a compact header
+  shows the current model with a chevron; clicking it opens a collapsible model
+  panel with radio rows and sublabels, instead of a permanent settings block.
+  The Ask/MCQ/Auto control is segmented, styling is monochrome light/dark, and
+  the chat height shrinks while the model panel is open so the composer stays
+  in view.
+- The offscreen document now persists `{modelId, modelSource}` in its own
+  `localStorage` (`pageNotes.settings.v1`); the popup mirrors choices to
+  `chrome.storage.local`. Model/source choice is restored across offscreen
+  restarts.
+- Hardened popup active-tab lookup (retries and fallback query) and made page
+  capture adopt the resolved tab URL key when the initial lookup fell back to
+  the generic `page` key. Ask routing now treats quiz/form/survey/worksheet as
+  page nouns.
+
 ## Unreleased — Qwen3 4B default and in-popup model choice (`phase-1-4b`)
 
 - Added **Qwen3 4B** (`Qwen3-4B-q4f16_1-MLC`) as the default model and kept
