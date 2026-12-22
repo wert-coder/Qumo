@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const manifest = JSON.parse(
+  await readFile(path.join(ROOT, 'src/manifest.json'), 'utf8'),
+);
+const packageJson = JSON.parse(
+  await readFile(path.join(ROOT, 'package.json'), 'utf8'),
+);
+
+function pngSize(buffer) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.ok(buffer.subarray(0, 8).equals(signature), 'not a PNG');
+  return {
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+  };
+}
+
+test('manifest is MV3 with exactly the three allowed permissions', () => {
+  assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.name, 'Page Notes');
+  assert.equal(manifest.version, packageJson.version);
+  assert.deepEqual([...manifest.permissions].sort(), [
+    'activeTab',
+    'scripting',
+    'storage',
+  ]);
+  assert.equal(manifest.host_permissions, undefined);
+  assert.equal(manifest.optional_permissions, undefined);
+});
+
+test('manifest opens a separate window from the toolbar action', () => {
+  assert.equal(manifest.action.default_popup, undefined);
+  assert.equal(manifest.background.service_worker, 'background.js');
+  assert.equal(manifest.background.type, undefined);
+});
+
+test('CSP allows wasm compilation, blocks inline/eval, and limits network to Hugging Face', () => {
+  const csp = manifest.content_security_policy.extension_pages;
+  assert.match(csp, /'wasm-unsafe-eval'/);
+  assert.doesNotMatch(csp, /(^|[;\s])'unsafe-eval'/);
+  assert.doesNotMatch(csp, /'unsafe-inline'/);
+  assert.doesNotMatch(csp, /raw\.githubusercontent\.com/);
+  assert.doesNotMatch(csp, /<all_urls>/);
+  const connectSrc = csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('connect-src '));
+  assert.ok(connectSrc, 'connect-src missing');
+  const allowedConnectHosts = new Set([
+    "'self'",
+    'https://huggingface.co',
+    'https://*.huggingface.co',
+    'https://*.hf.co',
+  ]);
+  assert.deepEqual(
+    connectSrc.split(/\s+/).slice(1).sort(),
+    [...allowedConnectHosts].sort(),
+  );
+});
+
+test('icons exist at 16, 32, 48, and 128 px', async () => {
+  for (const size of [16, 32, 48, 128]) {
+    const relative = `src/icons/icon-${size}.png`;
+    assert.equal(manifest.icons[String(size)], `icons/icon-${size}.png`);
+    assert.equal(manifest.action.default_icon[String(size)], `icons/icon-${size}.png`);
+    const buffer = await readFile(path.join(ROOT, relative));
+    assert.deepEqual(pngSize(buffer), { width: size, height: size });
+    assert.ok((await stat(path.join(ROOT, relative))).size > 40);
+  }
+});
+
+test('declared dist files exist after a build', async () => {
+  const distIndex = await readFile(path.join(ROOT, 'dist/manifest.json'), 'utf8').catch(
+    () => null,
+  );
+  if (distIndex === null) {
+    // A clean checkout has no dist/ until `npm run build`. Do not fail unit tests.
+    return;
+  }
+  for (const file of [
+    'manifest.json',
+    'background.js',
+    'window.js',
+    'window.html',
+    'styles.css',
+    'worker.js',
+    'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
+  ]) {
+    assert.ok((await stat(path.join(ROOT, 'dist', file))).size > 0, file);
+  }
+});
