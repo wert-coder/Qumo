@@ -21,6 +21,8 @@ const contextText = document.querySelector('#context-text');
 const retryButton = document.querySelector('#retry-button');
 const clearButton = document.querySelector('#clear-button');
 const recaptureButton = document.querySelector('#recapture-button');
+const modelRow = document.querySelector('#model-row');
+const modelSourceInputs = [...document.querySelectorAll('input[name="model-source"]')];
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
 const chatEl = document.querySelector('#chat');
@@ -50,6 +52,8 @@ let offscreenCreating = null;
 
 let modelState = createConnectingModel();
 let modelStats = '';
+let modelSource = 'remote';
+let bundledAvailable = false;
 let engineInitialized = false;
 let current = null;
 let outcome = null;
@@ -159,9 +163,16 @@ function renderStatus() {
     state = 'loading';
     const percent = Math.max(0, Math.min(100, Math.round(modelState.progress.value || 0)));
     const phase = modelState.progress.phase;
-    if (phase === 'preparing') {
+    if (phase === 'bundling') {
+      text = `Preparing model ${percent}%`;
+      detail =
+        modelState.progress.detail ||
+        'Copying the bundled model into local browser storage.';
+    } else if (phase === 'preparing') {
       text = 'Preparing model…';
-      detail = 'The first run downloads model weights. Later runs load from the local cache.';
+      detail =
+        modelState.progress.detail ||
+        'The first run downloads model weights. Later runs load from the local cache.';
     } else {
       text = phase === 'loading' ? `Loading ${percent}%` : `Downloading ${percent}%`;
       detail = modelState.progress.detail;
@@ -220,6 +231,15 @@ function renderContext() {
   } else {
     contextText.textContent = `${display} · ${formatCount(ctx.text.length)} chars`;
     contextText.title = contextText.textContent;
+  }
+}
+
+function renderModelSource() {
+  modelRow.hidden = !bundledAvailable;
+  const disabled = !isConnected() || Boolean(current) || sending;
+  for (const input of modelSourceInputs) {
+    input.checked = input.value === modelSource;
+    input.disabled = disabled;
   }
 }
 
@@ -375,6 +395,7 @@ function updateControls() {
   clearButton.disabled = busy || sendBusy || !connected;
   retryButton.hidden = !(connectionError || modelState.status === 'error');
   retryButton.disabled = connecting || modelState.status === 'loading';
+  renderModelSource();
   statsEl.textContent = modelStats;
 }
 
@@ -469,6 +490,12 @@ function applyEngineState(message, { snapshot = false } = {}) {
   const previousStatus = modelState.status;
   const wasInitialized = engineInitialized;
   if (snapshot) engineInitialized = true;
+  if (typeof message.bundledAvailable === 'boolean') {
+    bundledAvailable = message.bundledAvailable;
+  }
+  if (message.modelSource === 'bundled' || message.modelSource === 'remote') {
+    modelSource = message.modelSource;
+  }
   modelState = normalizeModel(message.model);
   current = message.current ?? null;
   outcome = message.outcome === 'stopped' ? 'stopped' : null;
@@ -670,6 +697,35 @@ async function connectEngine() {
   }
 }
 
+function changeModelSource(nextSource) {
+  if (!port || connectionError || current || sending) {
+    renderModelSource();
+    return;
+  }
+  const previous = modelSource;
+  if (nextSource === previous) {
+    renderModelSource();
+    return;
+  }
+  modelSource = nextSource;
+  modelState = {
+    status: 'loading',
+    error: '',
+    loadedInSeconds: null,
+    progress: { value: 0, detail: '', phase: 'preparing' },
+  };
+  modelStats = '';
+  refresh();
+  try {
+    port.postMessage({ type: 'set-model-source', source: nextSource });
+  } catch (error) {
+    console.warn('[Page Notes] Could not change the model source.', error);
+    modelSource = previous;
+    showNotice('Could not change the model source. Try again.');
+    refresh();
+  }
+}
+
 async function handleRetry() {
   if (connecting) return;
   hideNotice();
@@ -717,6 +773,7 @@ function buildRunPayload(runMode, question) {
         text: pageContext.text,
         totalChars: pageContext.totalChars,
         truncated: Boolean(pageContext.truncated),
+        questions: Array.isArray(pageContext.questions) ? pageContext.questions : [],
       }
     : null;
   clientSeq += 1;
@@ -834,6 +891,12 @@ questionInput.addEventListener('keydown', (event) => {
 for (const button of modeButtons) {
   button.addEventListener('click', () => {
     chooseMode(button.dataset.mode);
+  });
+}
+
+for (const input of modelSourceInputs) {
+  input.addEventListener('change', () => {
+    if (input.checked) changeModelSource(input.value);
   });
 }
 

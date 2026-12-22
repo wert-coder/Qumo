@@ -50,18 +50,21 @@ after each phase and wait for the user's result.
   trimmed to 320 characters; MCQ/Auto messages never enter Ask prompt history.
 - **MCQ:** a small mode pill next to Ask. Clicking it switches to MCQ mode and
   answers the multiple-choice questions on the page automatically: question
-  number, chosen option, and a one-line reason from the page, or "Unsure" when
-  the page does not support an answer. Afterward an **Answer** button can rerun
-  it. Needs readable page text. Questions are extracted deterministically
-  (`src/questions.js`); if none are found, the offscreen engine replies
-  `No MCQs found on this page.` without calling the model.
+  number, chosen option, and a short reason, or "Unsure" when the page does not
+  support an answer. Afterward an **Answer** button can rerun it. Needs readable
+  page text. Questions are extracted deterministically (`src/questions.js`)
+  from numbered blocks and from ARIA radio/checkbox groups (Google Forms-style);
+  if none are found, the offscreen engine replies `No MCQs found on this page.`
+  without calling the model. On a quiz-only page with no reference facts, MCQ
+  answers from the model's own knowledge instead of pretending the page
+  supplied the answer.
 - **Auto:** a small mode pill that answers all questions found on the page
   (multiple-choice, fill-in-the-blank, short-answer) briefly, using page facts,
   with "Unsure" instead of guessing. Runs on click and can be rerun with
-  **Answer**. Needs readable page text. Uses the same extractor; if none are
-  found it replies `No questions found on this page.` without calling the
-  model. Each extracted question is answered in its own model call, then
-  renumbered in page order (`1. ...`, `2. ...`).
+  **Answer**. Needs readable page text. Uses the same extractor and quiz
+  fallback; if none are found it replies `No questions found on this page.`
+  without calling the model. Each extracted question is answered in its own
+  model call, then renumbered in page order (`1. ...`, `2. ...`).
 - **Modes share one thread per page.** Clicking MCQ/Auto while the model is
   still loading queues the request until the model is ready and the page is
   readable; unreadable pages disable MCQ/Auto. Mode changes are disabled while
@@ -75,6 +78,12 @@ after each phase and wait for the user's result.
   pages, 24 messages per page, and 4,000 characters per stored message are kept.
   The model is reloaded automatically only if the offscreen document is
   recreated or after a model error and **Retry**.
+- **Model source:** A bundled build includes model files in `dist/models/` and
+  shows a compact **Model** row (`Bundled` / `Download once`) in the popup.
+  Bundled is the default when available and copies files into Brave's local
+  cache once without network access; Download once skips the bundled copy and
+  lets WebLLM fetch/cache from Hugging Face. The choice is stored in
+  `chrome.storage.local` under `modelSource`. Download-once builds omit the row.
 - **Summarize:** short bullets. For long pages, summarize chunks, then combine
   them. (Prompt guidance exists; chunking is not implemented yet.)
 - Show download progress, loading, ready, working, stopped, and error states.
@@ -126,11 +135,19 @@ after each phase and wait for the user's result.
   `Qwen3-4B-q4f16_1-MLC` (settings, phase 5). Do not add other models.
 - Turn Qwen3 thinking mode off with
   `extra_body: { enable_thinking: false }`.
-- Model weights download from Hugging Face on first use and are cached by the
-  browser. The executable WebAssembly runtime library is pinned, downloaded
-  once at build time into the gitignored `vendor/` directory, verified by
-  SHA-256, and copied into `dist/`. This keeps runtime code local and avoids
-  remote executable code.
+- Model weights can be bundled or downloaded once. `scripts/build.mjs` copies
+  the complete model from gitignored `models/` to `dist/models/` and writes
+  `dist/model-bundle.json` when present (`PAGE_NOTES_BUNDLE_MODEL=0` forces a
+  download-once build; `=1` requires the bundle). Because WebLLM's default
+  Cache API backend rejects `chrome-extension:` cache keys, the offscreen
+  document seeds `webllm/config` and `webllm/model` under WebLLM's normal
+  Hugging Face URLs from the bundled files before loading. Download-once builds
+  let WebLLM fetch from Hugging Face on first use; both paths then load from the
+  same persistent browser cache. `scripts/fetch-model.mjs` (`npm run
+  model:download`) populates `models/` for developers. The executable
+  WebAssembly runtime library is pinned, downloaded once at build time into the
+  gitignored `vendor/` directory, verified by SHA-256, and copied into `dist/`.
+  This keeps runtime code local and avoids remote executable code.
 - The model library version comes from WebLLM 0.2.89:
   `v0_2_87/base`. Verify model IDs and URLs against
   `node_modules/@mlc-ai/web-llm/lib/index.js` before changing them.
@@ -144,17 +161,24 @@ after each phase and wait for the user's result.
   treated as untrusted; `PAGE_SYSTEM_PROMPT` and `GENERAL_SYSTEM_PROMPT` keep
   answers concise and grounded; `MCQ_SYSTEM_PROMPT` and `OPEN_SYSTEM_PROMPT`
   each answer one extracted question from reference facts, returning "Unsure"
-  when the page does not support an answer. `buildQuestionChatMessages` builds
-  a single-question request from the reference text (question blocks removed);
-  `buildChatMessages` handles Ask and selects page vs general prompt plus
-  route-scoped history. Ask mode includes up to 3 complete non-error Ask pairs
-  with the same route, trimmed to 320 characters each; MCQ/Auto run without
-  chat history. `max_tokens` is 384 for Ask and 96 (open) / 160 (MCQ) per
-  extracted question; temperature is 0 and thinking is off.
+  when the page does not support an answer. `QUIZ_MCQ_SYSTEM_PROMPT` and
+  `QUIZ_OPEN_SYSTEM_PROMPT` answer from the model's own knowledge when a
+  quiz-only page has no reference facts, without claiming the page supplied
+  the answer. `buildQuestionChatMessages` builds a single-question request from
+  the reference text (question blocks removed); `buildChatMessages` handles Ask
+  and selects page vs general prompt plus route-scoped history. Ask mode
+  includes up to 3 complete non-error Ask pairs with the same route, trimmed to
+  320 characters each; MCQ/Auto run without chat history. `max_tokens` is 384
+  for Ask and 96 (open) / 160 (MCQ) per extracted question; temperature is 0
+  and thinking is off.
 - `src/questions.js` extracts numbered question blocks and lettered options
-  from page text and removes those blocks from the reference text.
+  from page text, normalizes ARIA radio/checkbox question groups captured from
+  the DOM, merges/dedupes them, and removes question blocks from the reference
+  text. `src/page-capture.js` collects those groups inside the tab.
   `src/router.js` routes Ask questions; `src/answer.js` hides the empty
-  thinking block and formats/normalizes per-question answers.
+  thinking block, maps an MCQ's chosen option text back to its letter, strips
+  false page-reference framing from quiz reasons, and formats/normalizes
+  per-question answers.
 
 ## Project layout
 
@@ -167,7 +191,8 @@ docs/PROGRESS.md        Done, in progress, next, known bugs, test log
 docs/DECISIONS.md       Date, decision, reason, alternatives rejected
 package.json            Scripts and pinned dependencies
 package-lock.json       Locked dependency tree
-scripts/build.mjs       esbuild bundle + static assets + wasm copy
+scripts/build.mjs       esbuild bundle + static assets + wasm + optional model bundle
+scripts/fetch-model.mjs Optional helper to download model files into models/
 src/manifest.json       MV3 manifest (action.default_popup, no background)
 src/popup.html          Native toolbar popup markup (modes, chat, composer)
 src/popup.js            Popup UI, active-tab capture, offscreen port client
@@ -180,10 +205,11 @@ src/router.js           Deterministic page-vs-general Ask routing
 src/questions.js        Deterministic question/option extraction for MCQ/Auto
 src/answer.js           Thinking-block stripping, answer line formatting
 src/worker.js           WebLLM worker handler and local model config
-src/models.js           Pinned model metadata
+src/models.js           Pinned model metadata, bundle manifest, source setting
 src/styles.css          Minimal light/dark popup UI
 src/icons/              Placeholder monochrome icons (phase 5 replaces)
 test/                   Node unit tests
+models/                 Optional model files for bundled builds (gitignored)
 vendor/                 Build-time wasm cache (gitignored)
 dist/                   Loadable extension output (gitignored)
 ```
@@ -192,6 +218,7 @@ dist/                   Loadable extension output (gitignored)
 
 ```sh
 npm install
+npm run model:download   # optional: populate models/ (~938 MB) for bundled builds
 npm run build
 npm test
 ```
@@ -200,7 +227,11 @@ npm test
 the pinned wasm runtime into `vendor/` (about 6.3 MB) and verifies its SHA-256.
 It then bundles `popup.js`, `offscreen.js`, and `worker.js`, copies the
 manifest, `popup.html`, `offscreen.html`, `styles.css`, and icons, and copies
-the wasm into `dist/wasm/`.
+the wasm into `dist/wasm/`. When `models/` is present it validates the shards
+against `tensor-cache.json`, copies the 33 model files into `dist/models/`, and
+writes `dist/model-bundle.json`; otherwise it builds download-once mode. Use
+`PAGE_NOTES_BUNDLE_MODEL=0` to force download-once mode or `=1` to fail if the
+model files are missing. `dist/` grows by ~934 MB in bundled mode.
 
 To load the extension in Brave:
 
@@ -211,7 +242,8 @@ To load the extension in Brave:
 
 There is no automated browser harness in the repository yet. Unit tests cover
 manifest invariants (including the `offscreen` permission), CSP, icon files,
-model IDs, local wasm override, page capture URL/normalization/truncation and
+model IDs, bundled manifest validation and source choice, local wasm override,
+page capture URL/normalization/truncation and
 Google Docs classification, page/general/single-question prompts and history
 selection, deterministic question extraction and Ask routing, thinking-block
 stripping and answer-line formatting, `textContent`-only output, thread

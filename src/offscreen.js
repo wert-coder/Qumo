@@ -4,14 +4,28 @@ import {
   formatQuestionLine,
   stripEmptyThinkingBlock,
 } from './answer.js';
-import { DEFAULT_MODEL_ID } from './models.js';
+import {
+  DEFAULT_MODEL_ID,
+  MODEL_BUNDLE_MANIFEST,
+  MODEL_SOURCE_KEY,
+  MODEL_SOURCES,
+  normalizeBundleManifest,
+  resolveModelSource,
+} from './models.js';
 import { MAX_PAGE_CHARS } from './page-capture.js';
 import {
   buildChatMessages,
   buildQuestionChatMessages,
   userMessageForMode,
 } from './prompt.js';
-import { extractQuestionContext, selectQuestionsForMode } from './questions.js';
+import {
+  extractQuestionContext,
+  hasReferenceFacts,
+  normalizeStructuredQuestions,
+  selectQuestionsForPage,
+  selectStructuredQuestionsForMode,
+  stripStructuredQuestions,
+} from './questions.js';
 import { routeAskQuestion } from './router.js';
 import {
   MAX_STORED_CHARS,
@@ -36,6 +50,9 @@ let messageSeq = 0;
 let runSeq = 0;
 let loadSeq = 0;
 let model = createModelState('loading');
+let modelSource = MODEL_SOURCES.REMOTE;
+let bundledAvailable = false;
+let bundleManifest = null;
 
 function createModelState(status) {
   return {
@@ -87,6 +104,8 @@ function publicState() {
       loadedInSeconds: model.loadedInSeconds,
       progress: { ...model.progress },
     },
+    modelSource,
+    bundledAvailable,
     current: current
       ? {
           id: current.id,
@@ -138,11 +157,14 @@ function broadcastThread(pageKey) {
 function cleanPage(raw) {
   if (!raw || typeof raw.text !== 'string' || !raw.text) return null;
   const text = raw.text.slice(0, MAX_PAGE_CHARS);
+  const kind = raw.kind === 'selection' ? 'selection' : 'page';
   return {
-    kind: raw.kind === 'selection' ? 'selection' : 'page',
+    kind,
     text,
     totalChars: Number.isFinite(raw.totalChars) ? raw.totalChars : raw.text.length,
     truncated: Boolean(raw.truncated),
+    questions:
+      kind === 'page' ? normalizeStructuredQuestions(raw.questions) : [],
   };
 }
 
@@ -182,6 +204,7 @@ async function generate(run, { question, page, historyBefore }) {
   let failure = null;
   let questions = null;
   let referenceText = '';
+  let quizFallback = false;
   let genStart = 0;
   let decodeWeighted = 0;
   let decodeTokens = 0;
@@ -220,7 +243,8 @@ async function generate(run, { question, page, historyBefore }) {
   };
 
   if (run.mode !== 'ask') {
-    questions = selectQuestionsForMode(page.text, run.mode);
+    const structured = selectStructuredQuestionsForMode(page.questions, run.mode);
+    questions = selectQuestionsForPage(page, run.mode);
     if (questions.length === 0) {
       appendAssistantMessage(run, {
         content:
@@ -234,6 +258,10 @@ async function generate(run, { question, page, historyBefore }) {
       return;
     }
     referenceText = extractQuestionContext(page.text).referenceText;
+    if (structured.length) {
+      referenceText = stripStructuredQuestions(referenceText, structured);
+      quizFallback = !hasReferenceFacts(referenceText);
+    }
   }
 
   const effectivePage =
@@ -248,8 +276,9 @@ async function generate(run, { question, page, historyBefore }) {
       let part = '';
       try {
         const stream = await engine.chat.completions.create({
-          messages: buildQuestionChatMessages(item, referenceText, {
+          messages: buildQuestionChatMessages(item, quizFallback ? '' : referenceText, {
             partial: Boolean(page.truncated),
+            quiz: quizFallback,
           }),
           stream: true,
           stream_options: { include_usage: true },
@@ -454,21 +483,37 @@ function handleMessage(port, message) {
     return;
   }
 
+  if (message.type === 'set-model-source') {
+    const requested =
+      message.source === MODEL_SOURCES.BUNDLED
+        ? MODEL_SOURCES.BUNDLED
+        : MODEL_SOURCES.REMOTE;
+    const next = resolveModelSource(requested, bundledAvailable);
+    if (current) {
+      safePost(port, { type: 'state', ...publicState() });
+      return;
+    }
+    try {
+      chrome.storage.local
+        .set({ [MODEL_SOURCE_KEY]: next })
+        .catch((error) =>
+          console.warn('[Page Notes] Could not save the model source.', error),
+        );
+    } catch (error) {
+      console.warn('[Page Notes] Could not save the model source.', error);
+    }
+    if (next === modelSource && model.status !== 'error') {
+      broadcastState();
+      return;
+    }
+    modelSource = next;
+    reloadModel();
+    return;
+  }
+
   if (message.type === 'retry') {
     if (model.status === 'loading') return;
-    loadSeq += 1;
-    if (worker) {
-      try {
-        worker.terminate();
-      } catch {
-        // A fresh worker replaces it below.
-      }
-    }
-    worker = null;
-    engine = null;
-    current = null;
-    outcome = null;
-    void loadModel();
+    reloadModel();
   }
 }
 
@@ -487,6 +532,134 @@ function handleConnect(port) {
   });
 }
 
+async function loadBundleManifest() {
+  try {
+    const response = await fetch(chrome.runtime.getURL(MODEL_BUNDLE_MANIFEST), {
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const manifest = normalizeBundleManifest(await response.json(), DEFAULT_MODEL_ID);
+    if (!manifest) {
+      console.warn('[Page Notes] Ignoring an invalid bundled model manifest.');
+      return null;
+    }
+    return manifest;
+  } catch {
+    // A build without models/ has no manifest; that is the download-once mode.
+    return null;
+  }
+}
+
+async function prepareBundledModel(seq) {
+  if (!bundleManifest) {
+    throw new Error('The bundled model files are missing from this build.');
+  }
+
+  const manifest = bundleManifest;
+  const cachesByScope = new Map();
+  const getCacheInfo = async (scope) => {
+    if (!cachesByScope.has(scope)) {
+      const cache = await caches.open(scope);
+      const keys = new Set((await cache.keys()).map((request) => request.url));
+      cachesByScope.set(scope, { cache, keys });
+    }
+    return cachesByScope.get(scope);
+  };
+
+  let doneBytes = 0;
+  const report = (detail) => {
+    if (seq !== loadSeq) return;
+    const value = Math.min(
+      99,
+      Math.round((doneBytes / manifest.totalBytes) * 100),
+    );
+    model.progress = { value, detail, phase: 'bundling' };
+    broadcastState();
+  };
+
+  report(`Preparing bundled model… 0/${manifest.files.length} files`);
+  for (let index = 0; index < manifest.files.length; index += 1) {
+    if (seq !== loadSeq) return false;
+    const file = manifest.files[index];
+    const { cache, keys } = await getCacheInfo(file.cache);
+
+    if (keys.has(file.url)) {
+      // Verify an existing cache entry instead of trusting its key; replace a
+      // truncated or stale entry so WebLLM never loads a corrupt shard.
+      const existing = await cache.match(file.url);
+      const existingBytes = existing ? (await existing.blob()).size : -1;
+      if (existingBytes !== file.bytes) {
+        await cache.delete(file.url);
+        keys.delete(file.url);
+      }
+    }
+
+    if (!keys.has(file.url)) {
+      const localUrl = chrome.runtime.getURL(`models/${file.path}`);
+      let response;
+      try {
+        response = await fetch(localUrl, { cache: 'no-store' });
+      } catch (error) {
+        throw new Error(
+          `Could not read bundled model file ${file.path}: ${normalizeError(error)}`,
+        );
+      }
+      if (!response.ok) {
+        throw new Error(
+          `Bundled model file ${file.path} is missing (HTTP ${response.status}).`,
+        );
+      }
+      if (seq !== loadSeq) return false;
+
+      try {
+        await cache.put(file.url, response);
+      } catch (error) {
+        throw new Error(
+          `Could not copy bundled model file ${file.path}: ${normalizeError(error)}`,
+        );
+      }
+      keys.add(file.url);
+
+      const stored = await cache.match(file.url);
+      const storedBytes = stored ? (await stored.blob()).size : -1;
+      if (storedBytes !== file.bytes) {
+        await cache.delete(file.url);
+        keys.delete(file.url);
+        throw new Error(
+          `Bundled model file ${file.path} copied ${storedBytes} of ${file.bytes} bytes.`,
+        );
+      }
+    }
+
+    doneBytes += file.bytes;
+    report(
+      `Preparing bundled model… ${index + 1}/${manifest.files.length} files`,
+    );
+  }
+
+  if (seq !== loadSeq) return false;
+  console.info(
+    `[Page Notes] Bundled model ready in the browser cache (${manifest.files.length} files).`,
+  );
+  return true;
+}
+
+function reloadModel() {
+  loadSeq += 1;
+  if (worker) {
+    try {
+      worker.terminate();
+    } catch {
+      // A fresh worker replaces it below.
+    }
+  }
+  worker = null;
+  engine = null;
+  current = null;
+  outcome = null;
+  void loadModel();
+}
+
 async function loadModel() {
   if (!navigator.gpu) {
     model = createModelState('error');
@@ -498,11 +671,17 @@ async function loadModel() {
 
   loadSeq += 1;
   const seq = loadSeq;
+  modelSource = resolveModelSource(modelSource, bundledAvailable);
   model = createModelState('loading');
   broadcastState();
-  const started = performance.now();
 
   try {
+    if (modelSource === MODEL_SOURCES.BUNDLED) {
+      const isCurrent = await prepareBundledModel(seq);
+      if (!isCurrent || seq !== loadSeq) return;
+    }
+
+    const started = performance.now();
     const nextWorker = new Worker(chrome.runtime.getURL('worker.js'));
     worker = nextWorker;
     nextWorker.addEventListener('error', (event) => {
@@ -557,6 +736,23 @@ async function loadModel() {
   }
 }
 
+async function init() {
+  loadThreads();
+  bundleManifest = await loadBundleManifest();
+  bundledAvailable = Boolean(bundleManifest);
+
+  let requested;
+  try {
+    const stored = await chrome.storage.local.get(MODEL_SOURCE_KEY);
+    if (typeof stored[MODEL_SOURCE_KEY] === 'string') {
+      requested = stored[MODEL_SOURCE_KEY];
+    }
+  } catch (error) {
+    console.warn('[Page Notes] Could not read the model source setting.', error);
+  }
+  modelSource = resolveModelSource(requested, bundledAvailable);
+  await loadModel();
+}
+
 chrome.runtime.onConnect.addListener(handleConnect);
-loadThreads();
-void loadModel();
+void init();

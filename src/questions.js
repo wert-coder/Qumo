@@ -4,7 +4,7 @@
 // Question blocks are also removed from the reference text so answer choices
 // are never mistaken for page facts.
 
-const MAX_QUESTIONS = 20;
+const MAX_QUESTIONS = 40;
 const MAX_TEXT_CHARS = 500;
 const MAX_OPTIONS = 6;
 
@@ -205,4 +205,141 @@ export function formatQuestionsForPrompt(questions) {
       return `${header}\n${options}`;
     })
     .join('\n\n');
+}
+
+const STRUCTURED_MAX_QUESTIONS = 40;
+const STRUCTURED_MAX_OPTIONS = 6;
+const STRUCTURED_MAX_CHARS = 500;
+
+function cleanStructured(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, STRUCTURED_MAX_CHARS);
+}
+
+function questionKey(text) {
+  return cleanStructured(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+// Validate question objects captured from page DOM controls (for example
+// Google Forms radio groups, which have no "1." numbering in the page text).
+export function normalizeStructuredQuestions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (out.length >= STRUCTURED_MAX_QUESTIONS) break;
+    if (!item || typeof item !== 'object') continue;
+    const text = cleanStructured(item.text);
+    if (text.length < 2) continue;
+    const kind = item.kind === 'open' ? 'open' : 'mcq';
+    const options = [];
+    if (kind === 'mcq') {
+      if (!Array.isArray(item.options)) continue;
+      for (const option of item.options) {
+        if (options.length >= STRUCTURED_MAX_OPTIONS) break;
+        const optionText = cleanStructured(
+          typeof option === 'string' ? option : option?.text,
+        );
+        if (!optionText) continue;
+        const letter = String.fromCharCode(65 + options.length);
+        if (options.some((existing) => existing.text.toLowerCase() === optionText.toLowerCase())) {
+          continue;
+        }
+        options.push({ letter, text: optionText });
+      }
+      if (options.length < 2) continue;
+    } else if (Array.isArray(item.options) && item.options.length) {
+      continue;
+    }
+    const key = questionKey(text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind, text, options });
+  }
+  return out;
+}
+
+export function selectStructuredQuestionsForMode(rawQuestions, mode) {
+  const questions = normalizeStructuredQuestions(rawQuestions);
+  if (mode === 'mcq') return questions.filter((question) => question.kind === 'mcq');
+  if (mode === 'auto') return questions;
+  return [];
+}
+
+export function mergeQuestions(primary, secondary) {
+  const out = [];
+  const seen = new Set();
+  for (const list of [primary, secondary]) {
+    if (!Array.isArray(list)) continue;
+    for (const question of list) {
+      if (out.length >= MAX_QUESTIONS) return out;
+      const key = questionKey(question?.text);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(question);
+    }
+  }
+  return out;
+}
+
+// Choose DOM-captured questions first, then fall back to numbered blocks in
+// page text. Both kinds of pages are supported, with duplicates removed.
+export function selectQuestionsForPage(page, mode) {
+  if (mode !== 'mcq' && mode !== 'auto') return [];
+  const structured = selectStructuredQuestionsForMode(page?.questions, mode);
+  const extracted = selectQuestionsForMode(page?.text ?? '', mode);
+  return mergeQuestions(structured, extracted);
+}
+
+// Remove lines that belong to DOM-captured questions (question text, option
+// labels, and Google Forms "N point(s)" markers) from reference prose.
+export function stripStructuredQuestions(text, questions) {
+  const raw = String(text ?? '');
+  if (!Array.isArray(questions) || !questions.length) return raw.trim();
+  const drop = new Set();
+  for (const question of questions) {
+    const textKey = questionKey(question?.text);
+    if (textKey) drop.add(textKey);
+    for (const option of question?.options ?? []) {
+      const optionKey = questionKey(
+        typeof option === 'string' ? option : option?.text,
+      );
+      if (optionKey) drop.add(optionKey);
+    }
+  }
+  const lines = raw.split('\n');
+  const kept = lines.filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return true;
+    if (/^\d+\s+points?$/i.test(trimmed)) return false;
+    return !drop.has(questionKey(trimmed));
+  });
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Decide whether stripped reference text contains real prose facts or only
+// page chrome (form title, instructions, sign-in notices, buttons). Quiz pages
+// with no facts use the model's own knowledge instead of guessing from chrome.
+export function hasReferenceFacts(text) {
+  const chrome = [
+    /^sign in to google/i,
+    /^never submit passwords/i,
+    /^this form was created/i,
+    /^does this form look suspicious/i,
+    /^see how many you get right/i,
+    /^(submit|clear form|forms|help and feedback|your answer|name|required|page \d+)$/i,
+    /^all responses will be/i,
+  ];
+  const kept = String(text ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter((line) => !chrome.some((pattern) => pattern.test(line)));
+  const words = kept.join(' ').match(/[A-Za-z0-9][A-Za-z0-9'’.-]*/g) ?? [];
+  return words.length >= 12;
 }

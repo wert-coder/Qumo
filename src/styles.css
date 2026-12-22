@@ -170,6 +170,48 @@ progress {
   gap: 8px;
 }
 
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.model-label {
+  color: var(--faint);
+}
+
+.model-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.model-option input {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.model-option input:disabled {
+  cursor: default;
+}
+
+.model-option input:disabled + span {
+  opacity: 0.5;
+}
+
+.model-option input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
 .link-button {
   flex: none;
   padding: 0;

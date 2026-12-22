@@ -46,6 +46,24 @@
         </span>
       </div>
 
+      <div id="model-row" class="model-row" role="radiogroup" aria-label="Model source" hidden>
+        <span class="model-label">Model</span>
+        <label
+          class="model-option"
+          title="Use the model files included in this extension. No download."
+        >
+          <input type="radio" name="model-source" value="bundled" />
+          <span>Bundled</span>
+        </label>
+        <label
+          class="model-option"
+          title="Download the model once from Hugging Face, then load it from Brave's cache."
+        >
+          <input type="radio" name="model-source" value="remote" />
+          <span>Download once</span>
+        </label>
+      </div>
+
       <div class="mode-row" role="group" aria-label="Answer mode">
         <button
           id="mode-ask"

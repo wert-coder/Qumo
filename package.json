@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "model:download": "node scripts/fetch-model.mjs",
     "test": "node --test"
   },
   "dependencies": {

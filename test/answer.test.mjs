@@ -4,6 +4,7 @@ import {
   EMPTY_THINKING_BLOCK,
   cleanQuestionAnswer,
   formatQuestionLine,
+  normalizeMcqAnswer,
   stripEmptyThinkingBlock,
 } from '../src/answer.js';
 
@@ -58,4 +59,87 @@ test('formatQuestionLine renumbers deterministically and falls back to Unsure', 
   assert.equal(formatQuestionLine('', 1, mcq), '2. Unsure');
   assert.equal(formatQuestionLine('Unsure.', 0, mcq), '1. Unsure');
   assert.equal(formatQuestionLine('   ', 0, open), '1. Unsure');
+});
+
+test('normalizeMcqAnswer maps option text back to its letter', () => {
+  const question = {
+    kind: 'mcq',
+    text: 'What are female elephants called?',
+    options: [
+      { letter: 'A', text: 'Nelly' },
+      { letter: 'B', text: 'Cows' },
+      { letter: 'C', text: 'Horses' },
+    ],
+  };
+  assert.equal(normalizeMcqAnswer('Cows — the term for female elephants', question), 'B. Cows — the term for female elephants');
+  assert.equal(normalizeMcqAnswer('B. Cows — the term for female elephants', question), 'B. Cows — the term for female elephants');
+  assert.equal(normalizeMcqAnswer('Cows: the term for female elephants', question), 'B. Cows — the term for female elephants');
+  assert.equal(normalizeMcqAnswer('Cows', question), 'B. Cows');
+  assert.equal(normalizeMcqAnswer('Unsure', question), 'Unsure');
+  assert.equal(normalizeMcqAnswer('Something else', question), 'Something else');
+  assert.equal(normalizeMcqAnswer('B. Cows — reason', { kind: 'mcq', options: [] }), 'B. Cows — reason');
+});
+
+test('formatQuestionLine adds the matched option letter for MCQ text answers', () => {
+  const question = {
+    kind: 'mcq',
+    options: [
+      { letter: 'A', text: 'Earth' },
+      { letter: 'B', text: 'Mars' },
+    ],
+  };
+  assert.equal(
+    formatQuestionLine('Mars — the Red Planet', 0, question),
+    '1. B. Mars — the Red Planet',
+  );
+  assert.equal(
+    formatQuestionLine('B. Mars — the Red Planet', 1, question),
+    '2. B. Mars — the Red Planet',
+  );
+  assert.equal(formatQuestionLine('Unsure', 2, question), '3. Unsure');
+});
+
+test('normalizeMcqAnswer handles letter-first dash replies and prompt placeholders', () => {
+  const question = {
+    kind: 'mcq',
+    options: [
+      { letter: 'A', text: 'True' },
+      { letter: 'B', text: 'False' },
+    ],
+  };
+  assert.equal(normalizeMcqAnswer('B — False', question), 'B. False');
+  assert.equal(
+    normalizeMcqAnswer('B — False — the statement is wrong', question),
+    'B. False — the statement is wrong',
+  );
+  assert.equal(
+    normalizeMcqAnswer('B — the statement is wrong', question),
+    'B. False — the statement is wrong',
+  );
+  assert.equal(
+    cleanQuestionAnswer('A. Rhino — <3-8 word reason> Rhinos are large.', question),
+    'A. Rhino — Rhinos are large.',
+  );
+});
+
+test('normalizeMcqAnswer strips false page-reference framing from reasons', () => {
+  const question = {
+    kind: 'mcq',
+    options: [
+      { letter: 'A', text: 'Bamboo' },
+      { letter: 'B', text: 'Fish' },
+    ],
+  };
+  assert.equal(
+    normalizeMcqAnswer('A. Bamboo — The text states that pandas mostly eat bamboo', question),
+    'A. Bamboo — pandas mostly eat bamboo',
+  );
+  assert.equal(
+    normalizeMcqAnswer('Bamboo — According to the page, pandas mostly eat bamboo', question),
+    'A. Bamboo — pandas mostly eat bamboo',
+  );
+  assert.equal(
+    normalizeMcqAnswer('A — The text says pandas mostly eat bamboo', question),
+    'A. Bamboo — pandas mostly eat bamboo',
+  );
 });

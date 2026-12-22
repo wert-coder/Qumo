@@ -4,7 +4,11 @@ import {
   extractQuestionContext,
   extractQuestions,
   formatQuestionsForPrompt,
+  hasReferenceFacts,
+  normalizeStructuredQuestions,
   selectQuestionsForMode,
+  selectQuestionsForPage,
+  stripStructuredQuestions,
 } from '../src/questions.js';
 
 const quizText = `Solar System Quiz
@@ -176,4 +180,122 @@ D. Mercury`,
     formatQuestionsForPrompt([{ kind: 'open', text: 'What is condensation?', options: [] }]),
     '1. What is condensation?',
   );
+});
+
+test('structured DOM questions work without numbered text (Google Forms style)', () => {
+  const questions = normalizeStructuredQuestions([
+    {
+      kind: 'mcq',
+      text: 'Rabbits are born blind.',
+      options: ['True', 'False'],
+    },
+    {
+      text: 'What makes up nearly all (99%) of a Giant Panda Diet?',
+      options: [{ text: 'Bamboo' }, { text: 'Strawberries' }, { text: 'Bananas' }],
+    },
+    {
+      text: 'Rabbits are born blind.',
+      options: ['Duplicate', 'Ignored'],
+    },
+    { text: 'Only one option', options: ['Yes'] },
+    { text: '', options: ['A', 'B'] },
+    null,
+    'not an object',
+  ]);
+  assert.deepEqual(questions, [
+    {
+      kind: 'mcq',
+      text: 'Rabbits are born blind.',
+      options: [
+        { letter: 'A', text: 'True' },
+        { letter: 'B', text: 'False' },
+      ],
+    },
+    {
+      kind: 'mcq',
+      text: 'What makes up nearly all (99%) of a Giant Panda Diet?',
+      options: [
+        { letter: 'A', text: 'Bamboo' },
+        { letter: 'B', text: 'Strawberries' },
+        { letter: 'C', text: 'Bananas' },
+      ],
+    },
+  ]);
+  assert.deepEqual(normalizeStructuredQuestions(null), []);
+});
+
+test('selectQuestionsForPage prefers structured questions and dedupes text blocks', () => {
+  const page = {
+    text: `Quiz
+
+1. Which planet is known as the Red Planet?
+A. Earth
+B. Mars
+
+2. What is the largest planet?
+A. Jupiter
+B. Earth`,
+    questions: [
+      { text: 'Which planet is known as the Red Planet?', options: ['Earth', 'Mars'] },
+      { text: 'What is the largest planet?', options: ['Jupiter', 'Earth'] },
+    ],
+  };
+  const mcqs = selectQuestionsForPage(page, 'mcq');
+  assert.equal(mcqs.length, 2);
+  assert.deepEqual(
+    mcqs[0].options.map((option) => `${option.letter}:${option.text}`),
+    ['A:Earth', 'B:Mars'],
+  );
+  assert.deepEqual(selectQuestionsForPage(page, 'ask'), []);
+  assert.equal(selectQuestionsForPage({ text: page.text, questions: [] }, 'mcq').length, 2);
+});
+
+test('stripStructuredQuestions removes form questions, options, and point markers', () => {
+  const text = `Science Quiz
+See how many you get right!
+Rabbits are born blind.
+1 point
+True
+False
+Science fact: rabbits are born blind.
+What makes up nearly all (99%) of a Giant Panda Diet?
+1 point
+Bamboo
+Strawberries
+Bananas
+Pandas mostly eat bamboo.`;
+  const questions = [
+    { text: 'Rabbits are born blind.', options: ['True', 'False'] },
+    {
+      text: 'What makes up nearly all (99%) of a Giant Panda Diet?',
+      options: ['Bamboo', 'Strawberries', 'Bananas'],
+    },
+  ];
+  assert.equal(
+    stripStructuredQuestions(text, questions),
+    'Science Quiz\nSee how many you get right!\nScience fact: rabbits are born blind.\nPandas mostly eat bamboo.',
+  );
+  assert.equal(stripStructuredQuestions(text, []), text.trim());
+});
+
+test('hasReferenceFacts ignores form chrome but keeps real prose', () => {
+  assert.equal(
+    hasReferenceFacts(`Science Quiz
+See how many you get right!
+Sign in to Google to save your progress. Learn more
+Name
+Your answer
+Submit
+Clear form
+Never submit passwords through Google Forms.
+This form was created inside of Example School.`),
+    false,
+  );
+  assert.equal(
+    hasReferenceFacts(
+      'The Sun is a star at the center of the solar system. Earth is the third planet from the Sun.',
+    ),
+    true,
+  );
+  assert.equal(hasReferenceFacts(''), false);
 });

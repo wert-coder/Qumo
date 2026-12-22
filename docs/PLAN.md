@@ -76,10 +76,10 @@ Acceptance checks:
       page questions stay grounded and fall back to `Not in the page.`
       (Deterministic router + probes: Tokyo, Paris, Hamlet, 100, `4.`, page
       answers, absent facts, and follow-ups.)
-- [x] Runtime JS and wasm come from `dist/`; the only first-use network
-      downloads are model files from Hugging Face. (Build output, unit test for
-      local wasm override, and observed first-use weight download with the
-      popup build; no full network trace recorded.)
+- [x] Runtime JS and wasm come from `dist/`; in download-once builds the only
+      first-use network downloads are model files from Hugging Face; bundled
+      builds seed the same files locally without network. (Build output, unit
+      tests, and isolated browser checks.)
 - [x] No page injection, overlays, notifications, sounds, or badges; output via
       `textContent`; permissions are exactly `activeTab`, `offscreen`,
       `scripting`, `storage`. (Unit tests and code review.)
@@ -89,6 +89,50 @@ Acceptance checks:
       attempt failed at 9% on a failing WARP exit, then resumed from the
       persistent cache and loaded in 30 m 26 s.)
 - [ ] Physical toolbar click and human visual pass.
+
+## Follow-up — optional bundled model source (2026-12-22)
+
+Requested by the user during normal-Brave setup because the one-time Hugging
+Face download was slow on their connection.
+
+Acceptance checks:
+
+- [x] `models/` can be bundled into `dist/models/` with a validated manifest;
+      `npm run model:download` populates `models/` from Hugging Face.
+- [x] Builds without `models/` stay download-once; `PAGE_NOTES_BUNDLE_MODEL=0`
+      forces download-once and `=1` requires the bundle. (Build checks.)
+- [x] Bundled profile seeds WebLLM's cache keys with 33 local files and loads
+      with no Hugging Face requests; popup Ready in 4.57 s, engine 2.1 s.
+- [x] Bundled builds show a compact **Model** row (`Bundled` / `Download
+      once`); switching reloads from cache in 1.7–1.9 s and the setting
+      persists.
+- [x] Download-once builds hide the row and fall back to the remote source.
+      (Unit tests; browser check of the download-once-only `dist/` not run.)
+- [x] Real normal-profile Brave extension reload from `dist/`: popup showed
+      `Ready`, **Bundled** selected, and the model cache held the 33 seeded
+      files (~934 MiB); engine loaded in 1.8 s.
+- [ ] Human visual pass in normal Brave and a physical toolbar click.
+
+## Follow-up — Google Forms and quiz-only pages (2026-12-22)
+
+Requested after a Google Forms science quiz returned
+`No MCQs found on this page.` even though the page was readable.
+
+Acceptance checks:
+
+- [x] Page capture reads ARIA radio/checkbox groups (question heading plus
+      option labels), and questions.js normalizes/merges them with numbered
+      text blocks. (Unit tests; isolated Brave check on a 30-question form.)
+- [x] Google Forms quiz captured 30 questions and answered all 30 in 36.5–40.5 s
+      with clean `number. letter. option` output.
+- [x] Quiz-only pages with no reference facts use separate `QUIZ_*` prompts
+      that answer from model knowledge and never claim the page supplied the
+      answer; page-grounded quizzes keep the existing grounded prompts.
+- [x] MCQ replies ask for option text and map it back to the option letter
+      deterministically, avoiding letter/option mismatches. (Unit tests.)
+- [ ] Accuracy pass with a larger model; the 1.7B model still gets some quiz
+      facts wrong. Native HTML radio groups without ARIA roles and questions
+      inside iframes are not captured yet.
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 

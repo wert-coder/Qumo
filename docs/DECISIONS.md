@@ -417,3 +417,53 @@ decisions.
 - **Alternatives rejected:** Leaving temperature at 0.1 (more format drift);
   `max_tokens: 512` for each sub-call (unnecessary); showing only the last
   sub-call's usage (misleading totals).
+
+## 2026-12-22 — Optional bundled model, seeded into WebLLM's normal cache keys
+
+- **Decision:** Support two build modes from one codebase. When `models/`
+  contains the 33 model files, `scripts/build.mjs` validates the shards against
+  `tensor-cache.json`, copies them to `dist/models/`, and writes a
+  `dist/model-bundle.json` manifest. Otherwise the build stays download-once.
+  `PAGE_NOTES_BUNDLE_MODEL=0` forces download-once; `=1` requires the bundle.
+  The offscreen document reads the manifest, exposes a compact **Model** row
+  (`Bundled` / `Download once`) when available, stores the choice in
+  `chrome.storage.local` (`modelSource`), and reloads the model when it
+  changes. For **Bundled**, before WebLLM reloads, the offscreen document
+  copies the local files with the Cache API under WebLLM's normal Hugging Face
+  URLs (`webllm/config` and `webllm/model`). Once present, WebLLM finds all
+  keys in cache and never contacts the network.
+- **Reason:** WebLLM 0.2.89's default Cache API backend calls `Cache.add()` on
+  model URLs; Chromium rejects `chrome-extension:` requests with `Request
+  scheme 'chrome-extension' is unsupported`, so pointing the model record
+  directly at `dist/models/` fails. Seeding under the normal remote URLs keeps
+  WebLLM unmodified and lets bundled and download-once modes share one cache.
+  The user asked for the model bundled while still letting other users choose
+  download-once.
+- **Alternatives rejected:** Patching or monkey-patching Cache API/WebLLM to
+  read `chrome-extension:` URLs (brittle); shipping two separate model URLs and
+  cache namespaces (duplicates 934 MB and prevents switching from reusing the
+  same cache); committing the ~934 MB model into Git (repository bloat; model
+  is reproducible with `npm run model:download`); a local server (forbidden).
+
+## 2026-12-22 — Read Google Forms groups and answer quiz-only pages from model knowledge
+
+- **Decision:** `extractPageFromTab` also captures ARIA radio/checkbox groups
+  (`role="radiogroup"` / `role="group"`) with their question heading and option
+  labels. `src/questions.js` normalizes and merges them with numbered text
+  blocks. MCQ/Auto strip those questions from the reference text; if the
+  remaining text has no real facts (only form chrome), they use separate
+  `QUIZ_*` prompts that answer from the model's own knowledge. The model is
+  asked for the exact option text, and `src/answer.js` maps it back to the
+  option letter.
+- **Reason:** Google Forms quizzes have no `1.` numbering in `innerText`, so
+  the text extractor returned `No MCQs found on this page.` even though the DOM
+  had complete question and option labels. On a quiz page there are no page
+  facts to ground answers; the user is using an MCQ/Auto mode to solve the
+  quiz, so refusing every question with `Unsure` is not useful. Asking for
+  option text avoids the 1.7B model printing a correct option next to the
+  wrong letter.
+- **Alternatives rejected:** Requiring numbered questions only (misses Google
+  Forms and similar widgets); treating every question as page-grounded
+  (produces hallucinated "the text says" reasons); letting the model choose a
+  letter without validation (letter/option mismatches); adding a larger model
+  now (out of scope for phase 1).

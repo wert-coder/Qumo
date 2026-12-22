@@ -4,7 +4,17 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prebuiltAppConfig } from '@mlc-ai/web-llm';
-import { DEFAULT_MODEL, DEFAULT_MODEL_ID, MODELS, getModel } from '../src/models.js';
+import {
+  DEFAULT_MODEL,
+  DEFAULT_MODEL_ID,
+  MODEL_BUNDLE_MANIFEST,
+  MODEL_SOURCE_KEY,
+  MODEL_SOURCES,
+  MODELS,
+  getModel,
+  normalizeBundleManifest,
+  resolveModelSource,
+} from '../src/models.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (file) => readFile(path.join(ROOT, 'src', file), 'utf8');
@@ -16,6 +26,11 @@ test('default model id exists in the installed WebLLM package', () => {
   );
   assert.ok(record, 'default model missing from prebuiltAppConfig');
   assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(DEFAULT_MODEL.remoteUrl, record.model);
+  assert.equal(
+    DEFAULT_MODEL.cacheBaseUrl,
+    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
+  );
   assert.equal(
     record.model_lib,
     'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
@@ -27,6 +42,69 @@ test('only the default model is selectable in phase 1', () => {
   assert.equal(DEFAULT_MODEL.id, DEFAULT_MODEL_ID);
   assert.equal(getModel(DEFAULT_MODEL_ID), DEFAULT_MODEL);
   assert.throws(() => getModel('Qwen3-4B-q4f16_1-MLC'), /Unknown model/);
+});
+
+test('model source defaults to bundled when available and falls back to remote', () => {
+  assert.equal(MODEL_SOURCE_KEY, 'modelSource');
+  assert.equal(MODEL_BUNDLE_MANIFEST, 'model-bundle.json');
+  assert.equal(resolveModelSource(undefined, true), MODEL_SOURCES.BUNDLED);
+  assert.equal(resolveModelSource(MODEL_SOURCES.BUNDLED, true), MODEL_SOURCES.BUNDLED);
+  assert.equal(resolveModelSource(MODEL_SOURCES.BUNDLED, false), MODEL_SOURCES.REMOTE);
+  assert.equal(resolveModelSource(MODEL_SOURCES.REMOTE, true), MODEL_SOURCES.REMOTE);
+  assert.equal(resolveModelSource('other', true), MODEL_SOURCES.REMOTE);
+});
+
+test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', () => {
+  const manifest = normalizeBundleManifest({
+    version: 1,
+    modelId: DEFAULT_MODEL_ID,
+    baseUrl: DEFAULT_MODEL.cacheBaseUrl,
+    files: [
+      { path: 'mlc-chat-config.json', cache: 'webllm/config', bytes: 2075 },
+      { path: 'params_shard_0.bin', cache: 'webllm/model', bytes: 100 },
+    ],
+  });
+  assert.ok(manifest);
+  assert.equal(manifest.totalBytes, 2175);
+  assert.equal(
+    manifest.files[0].url,
+    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
+  );
+  assert.equal(manifest.files[1].cache, 'webllm/model');
+
+  const base = {
+    version: 1,
+    modelId: DEFAULT_MODEL_ID,
+    baseUrl: DEFAULT_MODEL.cacheBaseUrl,
+    files: [{ path: 'a.bin', cache: 'webllm/model', bytes: 1 }],
+  };
+  assert.equal(normalizeBundleManifest({ ...base, version: 2 }), null);
+  assert.equal(normalizeBundleManifest({ ...base, modelId: 'other' }), null);
+  assert.equal(
+    normalizeBundleManifest({ ...base, baseUrl: 'https://example.com/' }),
+    null,
+  );
+  assert.equal(
+    normalizeBundleManifest({
+      ...base,
+      files: [{ path: '../secret', cache: 'webllm/model', bytes: 1 }],
+    }),
+    null,
+  );
+  assert.equal(
+    normalizeBundleManifest({
+      ...base,
+      files: [{ path: 'a.bin', cache: 'other', bytes: 1 }],
+    }),
+    null,
+  );
+  assert.equal(
+    normalizeBundleManifest({
+      ...base,
+      files: [{ path: 'a.bin', cache: 'webllm/model', bytes: 0 }],
+    }),
+    null,
+  );
 });
 
 test('worker replaces remote model_lib with the local bundled wasm', async () => {
@@ -47,6 +125,12 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /chrome\.runtime\.connect\(\{\s*name:\s*PORT_NAME\s*\}\)/);
   assert.match(source, /const PORT_NAME = 'page-notes'/);
   assert.match(source, /type:\s*'hello'/);
+  assert.match(source, /type:\s*'set-model-source'/);
+  assert.match(source, /input\.value === modelSource/);
+  assert.match(
+    source,
+    /questions: Array\.isArray\(pageContext\.questions\) \? pageContext\.questions : \[\]/,
+  );
   assert.doesNotMatch(source, /from '@mlc-ai\/web-llm'/);
   assert.doesNotMatch(source, /new WebWorkerMLCEngine/);
   assert.match(source, /\.textContent\s*=/);
@@ -59,7 +143,13 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /new WebWorkerMLCEngine\(nextWorker, \{/);
   assert.match(source, /nextEngine\.reload\(DEFAULT_MODEL_ID\)/);
   assert.match(source, /extra_body:\s*\{\s*enable_thinking:\s*false\s*\}/);
-  assert.match(source, /buildQuestionChatMessages\(item, referenceText, \{/);
+  assert.match(
+    source,
+    /buildQuestionChatMessages\(item, quizFallback \? '' : referenceText, \{/,
+  );
+  assert.match(source, /hasReferenceFacts\(referenceText\)/);
+  assert.match(source, /normalizeStructuredQuestions\(raw\.questions\)/);
+  assert.match(source, /selectQuestionsForPage\(page, run\.mode\)/);
   assert.match(source, /formatQuestionLine\(part, index, item\)/);
   assert.match(source, /extractQuestionContext\(page\.text\)\.referenceText/);
   assert.match(source, /routeAskQuestion\(question, page, historyBefore\)/);
@@ -74,5 +164,11 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /engine\.interruptGenerate\(\)/);
   assert.match(source, /worker !== nextWorker \|\| seq !== loadSeq/);
   assert.match(source, /localStorage\.setItem\(STORAGE_KEY/);
+  assert.match(source, /prepareBundledModel\(seq\)/);
+  assert.match(source, /caches\.open\(scope\)/);
+  assert.match(source, /cache\.match\(file\.url\)/);
+  assert.match(source, /existingBytes !== file\.bytes/);
+  assert.match(source, /message\.type === 'set-model-source'/);
+  assert.match(source, /MODEL_BUNDLE_MANIFEST/);
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });

@@ -65,6 +65,7 @@ test('buildPageContext keeps short pages and selections intact', () => {
     text: 'selected words',
     totalChars: 18,
     truncated: false,
+    questions: [],
   });
 
   const empty = buildPageContext({ kind: 'page', text: '   ', totalChars: 3 });
@@ -102,6 +103,7 @@ test('extractPageFromTab falls back to body.innerText', () => {
       kind: 'page',
       text: 'page ',
       totalChars: 14,
+      questions: [],
     });
   } finally {
     delete globalThis.window;
@@ -186,4 +188,34 @@ test('classifyGoogleDocsResult reports sign-in and error pages', () => {
     classifyGoogleDocsResult({ error: 'network down' }).message,
     /Could not export/,
   );
+});
+
+test('buildPageContext keeps captured structured questions for pages only', () => {
+  const built = buildPageContext({
+    kind: 'page',
+    text: 'Quiz\nRabbits are born blind.\n1 point\nTrue\nFalse',
+    totalChars: 50,
+    questions: [
+      { kind: 'mcq', text: 'Rabbits are born blind.', options: ['True', 'False'] },
+      { text: 'Broken', options: ['One'] },
+    ],
+  });
+  assert.deepEqual(built.questions, [
+    {
+      kind: 'mcq',
+      text: 'Rabbits are born blind.',
+      options: [
+        { letter: 'A', text: 'True' },
+        { letter: 'B', text: 'False' },
+      ],
+    },
+  ]);
+
+  const selection = buildPageContext({
+    kind: 'selection',
+    text: 'picked',
+    totalChars: 6,
+    questions: [{ text: 'Ignored', options: ['A', 'B'] }],
+  });
+  assert.deepEqual(selection.questions, []);
 });

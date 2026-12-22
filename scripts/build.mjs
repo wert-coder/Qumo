@@ -1,13 +1,16 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_MODEL, MODEL_BUNDLE_MANIFEST } from '../src/models.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'src');
 const DIST = path.join(ROOT, 'dist');
 const VENDOR = path.join(ROOT, 'vendor');
+const MODEL_SRC = path.join(ROOT, 'models');
+const MODEL_DIST = path.join(DIST, 'models');
 
 // Pinned WebAssembly runtime libraries from @mlc-ai/web-llm 0.2.89's
 // prebuiltAppConfig (modelVersion "v0_2_87/base"). They are copied into dist/
@@ -68,6 +71,115 @@ async function copyRuntimeLibs() {
   }
 }
 
+function safeModelPath(filePath) {
+  return (
+    typeof filePath === 'string' &&
+    filePath.length > 0 &&
+    !filePath.includes('/') &&
+    !filePath.includes('\\') &&
+    !filePath.includes('..')
+  );
+}
+
+/**
+ * Copy the optional model files from models/ into dist/models/ and write a
+ * manifest the offscreen document uses to seed WebLLM's browser cache. The
+ * extension still uses WebLLM's normal Hugging Face URLs as cache keys, so the
+ * same engine code works for bundled and download-once builds.
+ */
+async function bundleModel() {
+  const setting = String(process.env.PAGE_NOTES_BUNDLE_MODEL || 'auto').toLowerCase();
+  if (setting === '0' || setting === 'false' || setting === 'off') {
+    console.log('[build] Model bundle disabled; building download-once mode.');
+    return null;
+  }
+
+  let tensorCacheSource;
+  try {
+    tensorCacheSource = await readFile(path.join(MODEL_SRC, 'tensor-cache.json'), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    if (setting === '1' || setting === 'true' || setting === 'on') {
+      throw new Error(
+        'PAGE_NOTES_BUNDLE_MODEL is enabled but models/tensor-cache.json is missing.',
+      );
+    }
+    console.log('[build] No models/ folder; building download-once mode.');
+    return null;
+  }
+
+  const tensorCache = JSON.parse(tensorCacheSource);
+  if (!Array.isArray(tensorCache.records) || tensorCache.records.length === 0) {
+    throw new Error('models/tensor-cache.json has no parameter shard records.');
+  }
+
+  const files = [
+    { path: 'mlc-chat-config.json', cache: 'webllm/config' },
+    { path: 'tokenizer.json', cache: 'webllm/model' },
+    { path: 'tensor-cache.json', cache: 'webllm/model' },
+  ];
+  const seen = new Set(files.map((file) => file.path));
+  for (const record of tensorCache.records) {
+    if (!safeModelPath(record.dataPath)) {
+      throw new Error(`Unsafe model shard path: ${record.dataPath}`);
+    }
+    if (seen.has(record.dataPath)) continue;
+    seen.add(record.dataPath);
+    files.push({
+      path: record.dataPath,
+      cache: 'webllm/model',
+      expectedBytes: record.nbytes,
+    });
+  }
+
+  await mkdir(MODEL_DIST, { recursive: true });
+  const entries = [];
+  let totalBytes = 0;
+  for (const file of files) {
+    const source = path.join(MODEL_SRC, file.path);
+    const info = await stat(source).catch((error) => {
+      if (error.code === 'ENOENT') {
+        throw new Error(
+          `models/${file.path} is missing. Add the complete model bundle or build with PAGE_NOTES_BUNDLE_MODEL=0.`,
+        );
+      }
+      throw error;
+    });
+    if (!info.isFile()) {
+      throw new Error(`models/${file.path} is not a file.`);
+    }
+    if (file.expectedBytes !== undefined && info.size !== file.expectedBytes) {
+      throw new Error(
+        `models/${file.path} is ${info.size} bytes; tensor-cache.json expects ${file.expectedBytes}.`,
+      );
+    }
+    await copyFile(source, path.join(MODEL_DIST, file.path));
+    entries.push({
+      path: file.path,
+      cache: file.cache,
+      bytes: info.size,
+    });
+    totalBytes += info.size;
+  }
+
+  const manifest = {
+    version: 1,
+    modelId: DEFAULT_MODEL.id,
+    baseUrl: DEFAULT_MODEL.cacheBaseUrl,
+    files: entries,
+    totalBytes,
+  };
+  await writeFile(
+    path.join(DIST, MODEL_BUNDLE_MANIFEST),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+  const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+  console.log(
+    `[build] Bundled model ${DEFAULT_MODEL.id}: ${entries.length} files, ${mb} MB.`,
+  );
+  return manifest;
+}
+
 async function bundleScripts() {
   await build({
     absWorkingDir: ROOT,
@@ -91,6 +203,7 @@ async function main() {
   await mkdir(DIST, { recursive: true });
   await copyStaticFiles();
   await copyRuntimeLibs();
+  const bundle = await bundleModel();
   await bundleScripts();
 
   for (const file of [
@@ -106,7 +219,9 @@ async function main() {
     const kb = (buffer.length / 1024).toFixed(1);
     console.log(`[build] dist/${file} (${kb} kB)`);
   }
-  console.log('[build] Done. Load dist/ as an unpacked extension in Brave.');
+  console.log(
+    `[build] Done (${bundle ? 'bundled model' : 'download-once model'}). Load dist/ as an unpacked extension in Brave.`,
+  );
 }
 
 main().catch((error) => {

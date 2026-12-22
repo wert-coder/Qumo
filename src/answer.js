@@ -28,6 +28,8 @@ export function cleanQuestionAnswer(raw, question) {
       .find(Boolean) ?? '';
   let line = firstLine
     .replace(/^\s*(?:Q(?:uestion)?\s*)?1\s*[.)\]:]\s*/i, '')
+    .replace(/<3-8 word reason>\s*/gi, '')
+    .replace(/^3-8 word reason\s*/i, '')
     .trim();
   if (/^unsure\.?$/i.test(line)) return 'Unsure';
   if (question?.kind === 'open') {
@@ -37,7 +39,111 @@ export function cleanQuestionAnswer(raw, question) {
   return line;
 }
 
+function optionKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function splitReason(line) {
+  const match = String(line).match(/^(.+?)\s+[—–-]\s+(.+)$/);
+  if (!match) return { head: String(line).trim(), reason: '' };
+  return { head: match[1].trim(), reason: match[2].trim() };
+}
+
+// Quiz answers come from the model's own knowledge, but small models still
+// sometimes frame the reason as "the text states...". Keep the fact, drop the
+// false claim that the page supplied it.
+function cleanReason(reason) {
+  let text = String(reason ?? '').trim();
+  text = text
+    .replace(
+      /^(?:the|this)\s+(?:page|text|passage|article)\s+(?:states|says|shows|explains|mentions|indicates)\s+(?:that\s+)?/i,
+      '',
+    )
+    .replace(/^according to (?:the|this)\s+(?:page|text|passage|article)\s*,?\s*/i, '')
+    .replace(/^based on (?:the|this)\s+(?:page|text|passage|article)\s*,?\s*/i, '')
+    .trim();
+  return text;
+}
+
+// The model is asked for the option text, not a letter, because small models
+// often reason to the right option and then print the wrong letter. Map the
+// text back to the option list and add the letter deterministically.
+export function normalizeMcqAnswer(line, question) {
+  const text = String(line ?? '').trim();
+  const options = Array.isArray(question?.options) ? question.options : [];
+  if (!text || text === 'Unsure' || options.length === 0) return text;
+
+  // Some replies look like "B — False — reason" or "B — reason" instead of
+  // "False — reason". Handle the letter-first dash form too.
+  const dashLetter = text.match(/^\(?([A-Fa-f])\)?\s*[—–-]\s*(.+)$/);
+  if (dashLetter) {
+    const letter = dashLetter[1].toUpperCase();
+    const rest = dashLetter[2].trim();
+    const restKey = optionKey(rest);
+    const fromText = options.find((option) => {
+      const key = optionKey(option.text);
+      return key && restKey.startsWith(key);
+    });
+    if (fromText) {
+      const after = cleanReason(rest.slice(fromText.text.length).replace(/^[\s—–:-]+/, ''));
+      return `${fromText.letter}. ${fromText.text}${after ? ` — ${after}` : ''}`;
+    }
+    const fromLetter = options.find((option) => option.letter === letter);
+    if (fromLetter) {
+      const cleaned = cleanReason(rest);
+      return `${fromLetter.letter}. ${fromLetter.text}${cleaned ? ` — ${cleaned}` : ''}`;
+    }
+  }
+
+  const { head, reason } = splitReason(text);
+  let letter = '';
+  let body = head;
+  const letterMatch = body.match(/^\(?([A-Fa-f])\)?\s*[.)\]:]\s+(.+)$/);
+  if (letterMatch) {
+    letter = letterMatch[1].toUpperCase();
+    body = letterMatch[2].trim();
+  }
+
+  const bodyKey = optionKey(body);
+  let match = options.find((option) => optionKey(option.text) === bodyKey);
+  if (!match) {
+    match = options.find((option) => {
+      const key = optionKey(option.text);
+      return key && bodyKey.startsWith(key);
+    });
+  }
+  if (!match && letter) {
+    match = options.find((option) => option.letter === letter);
+  }
+  if (!match) {
+    // A reason sometimes names the correct option while the head names
+    // another one; prefer the option text that actually appears in the head.
+    match = options.find((option) => {
+      const key = optionKey(option.text);
+      return key && bodyKey.includes(key);
+    });
+  }
+  if (!match) return text;
+
+  let rest = body;
+  const matchKey = optionKey(match.text);
+  if (matchKey && optionKey(rest).startsWith(matchKey)) {
+    // The option text is at the start of the head; keep whatever follows it.
+    rest = rest.slice(match.text.length).replace(/^[\s—–:-]+/, '').trim();
+  } else {
+    rest = '';
+  }
+  const detail = cleanReason(reason || rest);
+  return `${match.letter}. ${match.text}${detail ? ` — ${detail}` : ''}`;
+}
+
 export function formatQuestionLine(raw, index, question) {
-  const line = cleanQuestionAnswer(raw, question) || 'Unsure';
+  let line = cleanQuestionAnswer(raw, question) || 'Unsure';
+  if (question?.kind === 'mcq') {
+    line = normalizeMcqAnswer(line, question);
+  }
   return `${index + 1}. ${line}`;
 }

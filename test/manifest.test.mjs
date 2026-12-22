@@ -51,6 +51,7 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /id="chat"/);
   assert.match(html, /id="messages"/);
   assert.match(html, /id="notice"/);
+  assert.match(html, /name="model-source"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.equal((html.match(/<script\b/gi) || []).length, 1);
@@ -118,5 +119,24 @@ test('declared dist files exist after a build', async () => {
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
   ]) {
     assert.ok((await stat(path.join(ROOT, 'dist', file))).size > 0, file);
+  }
+});
+
+test('a bundled dist model manifest lists files that exist', async () => {
+  const manifestSource = await readFile(
+    path.join(ROOT, 'dist/model-bundle.json'),
+    'utf8',
+  ).catch(() => null);
+  if (manifestSource === null) {
+    // Download-once builds have no bundled model manifest.
+    return;
+  }
+  const manifest = JSON.parse(manifestSource);
+  assert.equal(manifest.version, 1);
+  assert.equal(manifest.modelId, 'Qwen3-1.7B-q4f16_1-MLC');
+  assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
+  for (const file of manifest.files) {
+    const info = await stat(path.join(ROOT, 'dist/models', file.path));
+    assert.equal(info.size, file.bytes, file.path);
   }
 });

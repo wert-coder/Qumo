@@ -1,6 +1,8 @@
 // Page capture helpers. The two functions passed to chrome.scripting.executeScript
 // must stay self-contained: they are serialized and run inside the page.
 
+import { normalizeStructuredQuestions } from './questions.js';
+
 export const MAX_PAGE_CHARS = 8000;
 export const MAX_RAW_PAGE_CHARS = 60000;
 
@@ -34,7 +36,7 @@ export function buildPageContext(raw, maxChars = MAX_PAGE_CHARS) {
   const reportedTotal = Number.isFinite(raw?.totalChars) ? raw.totalChars : rawText.length;
   const totalChars = Math.max(reportedTotal, rawText.length);
   if (!normalized) {
-    return { kind, text: '', totalChars: 0, truncated: false };
+    return { kind, text: '', totalChars: 0, truncated: false, questions: [] };
   }
   const textClipped = normalized.length > maxChars;
   const rawClipped = totalChars > rawText.length;
@@ -44,6 +46,7 @@ export function buildPageContext(raw, maxChars = MAX_PAGE_CHARS) {
     text: clipped,
     totalChars: Math.max(totalChars, clipped.length),
     truncated: textClipped || rawClipped,
+    questions: kind === 'page' ? normalizeStructuredQuestions(raw?.questions) : [],
   };
 }
 
@@ -101,10 +104,94 @@ export function extractPageFromTab(maxRaw) {
   }
   const body = document.body ? document.body.innerText : '';
   const text = String(body || '');
+
+  // Collect structured question groups (Google Forms radio/checkbox groups and
+  // similar ARIA widgets) because their page text has no "1." numbering.
+  const questions = [];
+  try {
+    if (typeof document.querySelectorAll === 'function') {
+      const seen = new Set();
+      const groups = [
+        ...document.querySelectorAll('[role="radiogroup"]'),
+        ...document.querySelectorAll('[role="group"]'),
+      ];
+      for (const group of groups) {
+        if (questions.length >= 40) break;
+        if (group.getAttribute('role') === 'group') {
+          if (group.querySelector('[role="radiogroup"], [role="group"]')) continue;
+          if (!group.querySelector('[role="checkbox"]')) continue;
+        }
+        const optionNodes = group.querySelectorAll('[role="radio"], [role="checkbox"]');
+        if (!optionNodes.length) continue;
+
+        let prompt = '';
+        const labelledby = group.getAttribute('aria-labelledby') || '';
+        for (const id of labelledby.split(/\s+/)) {
+          if (!id) continue;
+          const node = document.getElementById ? document.getElementById(id) : null;
+          if (node && node.getAttribute('role') === 'heading') {
+            prompt = String(node.innerText || node.textContent || '').trim();
+            if (prompt) break;
+          }
+        }
+        if (!prompt) {
+          prompt = String(group.getAttribute('aria-label') || '').trim();
+        }
+        if (!prompt) {
+          const container = group.closest
+            ? group.closest('[role="listitem"], fieldset, li')
+            : null;
+          const heading =
+            container &&
+            container.querySelector('[role="heading"], legend, h1, h2, h3, h4');
+          if (heading) {
+            prompt = String(heading.innerText || heading.textContent || '').trim();
+          }
+        }
+        prompt = prompt.replace(/\s+/g, ' ').trim();
+        if (prompt.length < 2) continue;
+
+        const options = [];
+        const seenOptions = new Set();
+        for (const node of optionNodes) {
+          if (options.length >= 6) break;
+          let label = String(
+            node.getAttribute('aria-label') || node.getAttribute('data-value') || '',
+          ).trim();
+          if (!label) {
+            const wrapping = node.closest ? node.closest('label') : null;
+            if (wrapping) {
+              label = String(wrapping.innerText || wrapping.textContent || '').trim();
+            }
+          }
+          if (!label) {
+            label = String(node.innerText || node.textContent || '').trim();
+          }
+          label = label.replace(/\s+/g, ' ').trim();
+          if (!label || label.length > 500) continue;
+          const key = label.toLowerCase();
+          if (seenOptions.has(key)) continue;
+          seenOptions.add(key);
+          options.push(label);
+        }
+        if (options.length < 2) continue;
+        const promptKey = prompt.toLowerCase();
+        if (seen.has(promptKey)) continue;
+        seen.add(promptKey);
+        questions.push({
+          kind: 'mcq',
+          text: prompt.slice(0, 500),
+          options,
+        });
+      }
+    }
+  } catch {}
+
   return {
     kind: 'page',
     text: text.slice(0, maxRaw),
     totalChars: text.length,
+    questions,
   };
 }
 

@@ -2,6 +2,38 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Google Forms quizzes and cleaner MCQ answers
+
+- MCQ and Auto now read ARIA radio/checkbox question groups, including Google
+  Forms quizzes that have no `1.` numbering. Up to 40 questions are captured.
+- When a quiz page contains questions but no reference facts, MCQ/Auto answer
+  from the model's own knowledge instead of pretending the page supplied the
+  answer; reasons that say "the text says/states" or "according to the page"
+  are cleaned up. Page-grounded quizzes keep the existing page-only behavior.
+- MCQ answers now ask the model for the option text and map it back to the
+  option letter deterministically, which avoids letter/option mismatches.
+  The fictional prompt example that occasionally leaked into answers was
+  removed.
+
+## Unreleased — optional bundled model (`phase-1-model`)
+
+- Page Notes can now be built with the model bundled in the extension
+  (`dist/models/`). The first load copies the 33 bundled files (~934 MB) into
+  Brave's local cache without contacting Hugging Face, then loads from that
+  cache; later launches stay offline.
+- A bundled build shows a compact **Model** row in the popup with **Bundled**
+  and **Download once** choices. Bundled is the default when available.
+  Switching reloads the model; the choice is saved in `chrome.storage.local`
+  and restored on the next popup open. Download-once builds hide the row.
+- Results are shared through WebLLM's normal Hugging Face cache keys, so once
+  the bundled files are cached, both choices load from the same local cache.
+- Added `npm run model:download` to populate gitignored `models/` for bundled
+  builds, and `PAGE_NOTES_BUNDLE_MODEL=0` / `=1` to force download-once or
+  require the bundle. Builds without `models/` keep working as download-once
+  builds.
+- The popup progress line now distinguishes preparing/copying the bundled model
+  from downloading and loading.
+
 ## Unreleased — smoother popup workflow (`phase-1-model`)
 
 - The local model now lives in an extension offscreen document and **stays

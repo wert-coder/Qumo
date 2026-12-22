@@ -8,8 +8,11 @@ Updated: 2026-12-22
 engine: complete on `phase-1-model`, verified in isolated headless Brave on
 2026-12-22, and merged to `main` per the user's authorization.** The popup is a
 360 px native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
-persistent local model, and per-page chat history. 58 unit tests pass and the
-build succeeds. Tag `v0.1` awaits user confirmation.
+persistent local model, and per-page chat history. An optional bundled-model
+mode adds a **Bundled / Download once** selector. MCQ/Auto also read ARIA
+radio/checkbox groups (Google Forms) and answer quiz-only pages from model
+knowledge. 71 unit tests pass and the build succeeds in both modes. Tag `v0.1`
+awaits user confirmation.
 
 ## Done
 
@@ -68,17 +71,42 @@ build succeeds. Tag `v0.1` awaits user confirmation.
   stats, status/progress area, Read again, Answer, Stop, Clear, and a textarea
   only in Ask mode. Output is rendered only with `textContent`.
 - Kept the local wasm runtime bundled and SHA-256-verified at build time.
-- Updated README, AGENTS, CHANGELOG, DECISIONS, PLAN, and this file to match the
-  final behavior.
+- Added optional bundled-model builds:
+  - `scripts/build.mjs` validates `models/` against `tensor-cache.json`, copies
+    the 33 model files into `dist/models/`, and writes `dist/model-bundle.json`;
+    builds without `models/` stay download-once. `PAGE_NOTES_BUNDLE_MODEL=0`
+    forces download-once and `=1` requires the bundle.
+  - `scripts/fetch-model.mjs` (`npm run model:download`) populates `models/`
+    for developers, with size checks against `tensor-cache.json`.
+  - `src/models.js` adds bundle manifest validation, model source constants,
+    and `resolveModelSource` (bundled by default when available).
+  - `src/offscreen.js` loads the manifest, seeds the Cache API under WebLLM's
+    normal Hugging Face URLs (`webllm/config`, `webllm/model`) from local files
+    when **Bundled** is selected, reports `bundling` progress, and handles
+    `set-model-source` by saving to `chrome.storage.local` and reloading the
+    model. No WebLLM or Cache API monkey-patching is used.
+  - `src/popup.html`, `src/popup.js`, and `src/styles.css` add a compact
+    **Model** row (`Bundled` / `Download once`) shown only in bundled builds;
+    it is disabled while an answer is generating.
+  - Verified the Cache API rejects `chrome-extension:` request URLs
+    (`Request scheme 'chrome-extension' is unsupported`) in Brave, confirming
+    why local files are seeded under the normal Hugging Face cache keys.
+- Updated README, AGENTS, CHANGELOG, DECISIONS, PLAN, and this file to match
+  the final behavior.
 
 ## Tested
 
 Unit and build:
 
-- `npm test` — **58 tests passed, 0 failed**.
-- `npm run build` — passed; `dist/` contains `popup.js`, `offscreen.js`,
-  `worker.js`, `popup.html`, `offscreen.html`, `styles.css`, `manifest.json`,
-  icons, and the local wasm runtime.
+- `npm test` — **71 tests passed, 0 failed**.
+- `npm run build` — passed; bundled `dist/` contains `popup.js`,
+  `offscreen.js`, `worker.js`, `popup.html`, `offscreen.html`, `styles.css`,
+  `manifest.json`, icons, the local wasm runtime, `models/` (33 files,
+  934.2 MB), and `model-bundle.json`; `dist/` is about 968 MB.
+- `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` — passed; no `dist/models/` or
+  `dist/model-bundle.json`.
+- `npm run model:download` — with `models/` already populated, verified all 33
+  files were recognized by size and skipped.
 
 Isolated headless Brave (Apple Silicon, WebGPU, warm model cache, final build):
 
@@ -138,6 +166,60 @@ Fresh model download:
   downloading ~41 minutes at roughly 200–450 KB/s on a slow link). No raw logs
   or profiles are committed.
 
+Bundled model source (isolated headless Brave, fresh profile, bundled `dist/`):
+
+- First popup on `example.com`: **Ready in 4,571 ms** from toolbar trigger,
+  including seeding all 33 bundled files (979,594,496 bytes total in Cache
+  Storage) into `webllm/config` (1 entry) and `webllm/model` (32 entries);
+  engine reported `loaded in 2.1 s`.
+- No Hugging Face resource URLs appeared in the offscreen document's resource
+  timings during seeding/loading; a general question (`What is 2 + 2?`) answered
+  `4.` with stats `3 tokens · 17.4 tok/s · 1.4 s`.
+- **Model** row was visible at 360 px width with **Bundled** checked; switching
+  to **Download once** reloaded from the same cache in **1.7 s**; switching
+  back to **Bundled** reloaded in **1.9 s**.
+- Reopening the popup kept the offscreen model warm (`model warm`, source
+  persisted); the test harness's cross-reopen chat assertion was skipped
+  because active-tab capture in this headless run stored the earlier thread
+  under the fallback page key, though the offscreen `localStorage` still held
+  the two messages.
+- Dark-mode screenshot of the 360 × 254 popup reviewed; the **Model** row fits
+  on one line.
+- Not browser-tested: download-once-only `dist/` in a fresh profile (the
+  download path was already verified before bundling, and the source-switch
+  path was verified in the bundled build); switching model source during an
+  error/Retry state; forcing a seeding failure (quota/missing file).
+
+Google Forms quiz (isolated headless Brave, fresh profile, bundled `dist/`):
+
+- A public Google Forms science quiz with 30 ARIA radio questions was read as
+  `Page · 2,293 chars`. Before this fix, MCQ replied
+  `No MCQs found on this page.` because the form text has no `1.` numbering.
+- After the fix, MCQ captured all 30 radio groups (question heading plus option
+  labels), answered all 30 in **36.5 s** (`425 tokens · 29.7 tok/s`), and
+  renumbered them `1.`–`30.` with clean `letter. option` lines. Earlier runs
+  with the same extraction took 37.5–40.5 s.
+- The page had no reference facts outside the questions, so the quiz fallback
+  used the model's own knowledge. The final run emitted no "the text says" or
+  "the text states" framing after the reason cleanup.
+  Answers were mixed: many science facts were correct (bamboo, arachnophobia,
+  tiger, cheetah, deer, pride, elephant, gorilla, mare, kid, giraffe), while
+  others were wrong (rabbit blindness, bats, owls, spider legs, crocodile
+  age). This is a 1.7B model-quality limit, recorded rather than hidden.
+- `npm test` — **71 tests passed, 0 failed**, including structured-question
+  normalization/merging, form-chrome detection, quiz prompts, option-text
+  to letter mapping, and stripping false page-reference reasons.
+
+Normal-profile Brave install/reload (2026-12-22):
+
+- Page Notes was installed unpacked from `dist/`, enabled, and pinned in the
+  user's normal Brave. Reloading the extension produced the toolbar popup with
+  **Bundled** selected, `Ready`, `Page · 917 chars`, and engine `loaded in
+  1.8 s`; the WebLLM cache held the 33 seeded files (~934 MiB) and the
+  extension details page reported 953 MB. The extension was reloaded again
+  after the final code changes. A human visual pass and physical toolbar click
+  are still pending.
+
 ## Not yet tested / limitations
 
 - The toolbar action was triggered via CDP, not by a physical mouse click on
@@ -160,12 +242,18 @@ Fresh model download:
 - Long pages are capped at 8,000 characters, not chunked.
 - Only `Qwen3-1.7B-q4f16_1-MLC` is selectable; the 4B model remains a later
   phase.
-- `storage` remains in the permission list although thread history uses the
-  offscreen document's `localStorage`.
+- `storage` is used for the `modelSource` setting (`Bundled` / `Download
+  once`); thread history still uses the offscreen document's `localStorage`.
+- A bundled build carries ~934 MB in `dist/` and copies the same data (~934 MB)
+  into Brave's cache on first use; a download-once build is ~19 MB but needs
+  network access for its first model load.
 
 ## How to test Phase 1 manually
 
-1. Run `npm install`, `npm run build`, and `npm test`.
+1. Run `npm install`, `npm run build`, and `npm test`. For a bundled build,
+   first populate `models/` with `npm run model:download` (or reuse an exported
+   copy); for a smaller download-once build use
+   `PAGE_NOTES_BUNDLE_MODEL=0 npm run build`.
 2. Open `brave://extensions`, enable Developer mode, load `dist/` unpacked (or
    click Reload if already loaded), and pin Page Notes.
 3. Open a normal page (for example `https://example.com/`) and optionally
