@@ -227,7 +227,7 @@ Acceptance checks:
 
 - [x] Renamed the extension, package, prompts, logs, port (`qumo`), storage
       keys (`qumo.settings.v1`, `qumo.threads.v1`), and build variables
-      (`QUMO_*`) to Qumo. GitHub repo renamed to `wert-coder/qumo` with a new
+      (`QUMO_*`) to Qumo. GitHub repo renamed to `wert-coder/Qumo` with a new
       description and topics.
 - [x] New monochrome Q monogram icon at 16, 32, 48, and 128 px.
 - [x] README overhaul with light/dark banner, badges, real light/dark
@@ -237,6 +237,51 @@ Acceptance checks:
       `dist/` 5.4 GB), and isolated headless Brave checks pass after the
       rename.
 - [x] Merge to `main` (merged 2026-12-23 after branch checks passed).
+
+## Follow-up — Icon-only compact MCQ mode (2026-12-23, `compact-mode`)
+
+**Status:** Implemented on `compact-mode`, verified in isolated headless Brave,
+83/83 unit tests and full build; merged to `main` after branch checks passed.
+
+Requested: answer quiz pages without opening a popup or right-click menu, with
+previous/next controls in the same tab, the option shown by the changing icon
+and the question position by the badge.
+
+Acceptance checks:
+
+- [x] **Toolbar → Icon only** in the popup model panel (or `Alt+Shift+Q` /
+      `⌥⇧Q`) disables the toolbar popup through
+      `chrome.action.setPopup({popup:''})`, so clicking the Qumo icon fires
+      `chrome.action.onClicked`; switching back restores the normal popup.
+      (Isolated headless Brave; shortcut verified as registered command plus
+      storage-toggle path. Physical keypress in normal Brave pending.)
+- [x] An icon click on an MCQ page captures the active tab, runs the offscreen
+      WebLLM MCQ pipeline, and paints per-tab toolbar state without opening
+      any window: `…` while loading/working, option letter icon (`A`–`F`, `?`
+      for `Unsure` / `Not in the page.`) with the question number badge, and
+      the full short answer + reason in the tooltip. No-MCQ pages show `0`;
+      unreadable/empty/failed pages show a red `!`. (Headless Brave: cold
+      3-question run in ~8 s with no `popup.html` target; zero worker errors.)
+- [x] Previous/next without UI: clicking the icon advances (wrapping), and
+      `[` / `]` in the page move previous/next; keys are ignored in editable
+      fields. Each tab keeps its own position, and closing a tab does not
+      affect others. (Headless Brave.)
+- [x] A tab revisiting the same page reuses that page thread's saved MCQ
+      answer instead of re-solving; its position is independent.
+      (Headless Brave: ~112–155 ms vs. cold solve.)
+- [x] No new permissions, no `contextMenus`, no host permissions; the worker
+      only scripts after a toolbar click. The injected key listener is
+      invisible, self-contained, installed top-frame first, and stops
+      intercepting keys when Icon only mode is switched off. (Unit tests +
+      headless Brave: listener `enabled` flips `true → false` on mode off and
+      bracket keys reach the page again un-prevented.)
+- [x] Navigation or closing a tab clears that tab's compact state; switching
+      Icon only mode off clears every tab's badge/icon/title and restores the
+      normal popup. Session state lives in `chrome.storage.session`.
+      (Headless Brave.)
+- [x] `npm test` 83/83, full build with `dist/background.js` and compact icons,
+      README Icon-only section, permissions/privacy text, and settings
+      screenshot `docs/assets/screenshot-compact.png`.
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
