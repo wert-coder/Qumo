@@ -5,6 +5,41 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.3 — 2026-12-23
+
+- **Faster, smarter Cloudflare Workers AI default.** The Cloudflare Workers
+  AI preset now defaults to `@cf/zai-org/glm-4.7-flash` (GLM-4.7 Flash,
+  131,072-token context) instead of the legacy
+  `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (24,000-token context). The popup
+  note now reads `Default is GLM-4.7 Flash; change Model only for another
+  @cf/... model.` Any other `@cf/...` model can still be entered.
+- **Reasoning/thinking is disabled for Cloudflare models that enable it by
+  default.** Requests for `@cf/zai-org/glm-4.7-flash` and
+  `@cf/google/gemma-4-26b-a4b-it` now include
+  `chat_template_kwargs: { enable_thinking: false }`. Both models think by
+  default, but Qumo asks for short grounded answers with small `max_tokens`
+  caps, so hidden reasoning added latency and could consume the budget before
+  any answer text. Other Cloudflare models and non-Cloudflare providers are
+  sent without this field.
+- **Existing saved Cloudflare defaults upgrade once.** Saved API settings
+  still using the old Llama 3.3 70B preset default migrate to GLM-4.7 Flash
+  the first time v0.12.3 starts. Custom models are untouched, and a stored
+  defaults version lets you deliberately re-select the legacy model later.
+- **Numeric and boolean Workers AI stream tokens are preserved.** Some Workers
+  AI OpenAI-compatible streams send tokens such as `{"content":6}` as JSON
+  scalars instead of strings; Qumo now converts them to text instead of
+  silently dropping digits or words from answers.
+- Unit tests are now 168 (`test/api.test.mjs` covers the new Cloudflare
+  default, `enable_thinking` request body, legacy-default migration, and
+  numeric stream tokens; `test/popup.test.mjs` and `test/models.test.mjs`
+  were updated).
+- Verified on macOS: `npm test` 168/168; Cloudflare request body, legacy
+  migration, numeric stream tokens, and the popup note were exercised in
+  isolated headless Chrome for Testing against a local mock endpoint with a
+  temporary test-only host permission (rebuilt clean before packaging). Real
+  Workers AI calls with a real token, normal-profile host permission, and a
+  physical Windows run remain manual checks.
+
 ## v0.12.2 — 2026-12-23
 
 - **WebGPU adapter fallback when the high-performance adapter is unavailable.**

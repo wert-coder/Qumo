@@ -514,8 +514,8 @@ function updateApiDraftUi() {
   const host = apiHostLabel(draftBaseUrl());
   if (cloudflare) {
     apiNote.textContent = host
-      ? `Default is Llama 3.3 70B; change Model only for another @cf/... model. Sent to ${host}.`
-      : 'Default is Llama 3.3 70B; change Model only for another @cf/... model.';
+      ? `Default is GLM-4.7 Flash; change Model only for another @cf/... model. Sent to ${host}.`
+      : 'Default is GLM-4.7 Flash; change Model only for another @cf/... model.';
   } else {
     apiNote.textContent = host
       ? `Page text and questions are sent to ${host}.`

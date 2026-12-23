@@ -1,9 +1,12 @@
 import { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 import {
   API_CONFIG_KEY,
+  API_DEFAULTS_VERSION,
+  API_DEFAULTS_VERSION_KEY,
   apiConfigForStorage,
   getApiProvider,
   isRemoteProvider,
+  migrateApiConfigDefaults,
   publicApiConfig,
   resolveStoredApiConfig,
   streamChatCompletion,
@@ -149,6 +152,7 @@ function persistSettings() {
         [MODEL_ID_KEY]: selectedModelId,
         [MODEL_SOURCE_KEY]: preferredModelSource,
         [API_CONFIG_KEY]: apiConfigForStorage(apiConfig),
+        [API_DEFAULTS_VERSION_KEY]: API_DEFAULTS_VERSION,
       }),
     );
   } catch (error) {
@@ -1444,7 +1448,14 @@ async function init() {
     preferredModelSource,
     bundledModels.has(selectedModelId),
   );
-  apiConfig = await loadApiConfig(stored[API_CONFIG_KEY]);
+  const storedApiRaw = migrateApiConfigDefaults(
+    stored[API_CONFIG_KEY],
+    stored[API_DEFAULTS_VERSION_KEY],
+  );
+  if (storedApiRaw !== stored[API_CONFIG_KEY]) {
+    console.info(`[Qumo] Updated the saved Cloudflare model to ${storedApiRaw.model}.`);
+  }
+  apiConfig = await loadApiConfig(storedApiRaw);
   persistSettings();
   resolveSettingsReady();
   if (isRemoteMode()) {

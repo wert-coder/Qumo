@@ -2,6 +2,13 @@
 // default; a remote provider is only used after the user configures it and
 // grants the extension host access to its endpoint. No remote code is loaded.
 
+export const CLOUDFLARE_DEFAULT_MODEL = '@cf/zai-org/glm-4.7-flash';
+const CLOUDFLARE_LEGACY_DEFAULT_MODELS = new Set([
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+]);
+export const API_DEFAULTS_VERSION_KEY = 'apiDefaultsVersion';
+export const API_DEFAULTS_VERSION = 2;
+
 const PROVIDER_DEFINITIONS = [
   {
     id: 'local',
@@ -25,7 +32,7 @@ const PROVIDER_DEFINITIONS = [
     label: 'Cloudflare Workers AI',
     shortLabel: 'Cloudflare AI',
     baseUrl: '',
-    defaultModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    defaultModel: CLOUDFLARE_DEFAULT_MODEL,
     needsKey: true,
     needsAccountId: true,
     maxTokensField: 'max_tokens',
@@ -276,6 +283,29 @@ export function validateApiConfigWithKeyRetention(raw, previous) {
   return validateApiConfig({ ...input, provider: providerId, apiKey });
 }
 
+/**
+ * One-time upgrade for saved settings that still hold a preset's old default.
+ * A stored defaults version keeps an intentional re-selection of the legacy
+ * model from being rewritten on every restart.
+ */
+export function migrateApiConfigDefaults(raw, storedVersion) {
+  if (
+    Number(storedVersion) >= API_DEFAULTS_VERSION ||
+    !raw ||
+    typeof raw !== 'object'
+  ) {
+    return raw;
+  }
+  if (
+    raw.provider !== 'cloudflare' ||
+    typeof raw.model !== 'string' ||
+    !CLOUDFLARE_LEGACY_DEFAULT_MODELS.has(raw.model.trim().toLowerCase())
+  ) {
+    return raw;
+  }
+  return { ...raw, model: CLOUDFLARE_DEFAULT_MODEL };
+}
+
 export function resolveStoredApiConfig(raw) {
   const result = validateApiConfig(raw, { requireKey: false });
   if (result.ok && isRemoteProvider(result.config.provider)) {
@@ -337,6 +367,15 @@ export function buildChatHeaders(config) {
   return headers;
 }
 
+// Workers AI reasoning models think by default. Qumo asks for short, grounded
+// answers with small max_tokens budgets, so thinking would add latency and can
+// consume the budget before any answer text is emitted. These models document
+// chat_template_kwargs.enable_thinking; leave unknown custom models untouched.
+const CLOUDFLARE_THINKING_MODELS = new Set([
+  '@cf/zai-org/glm-4.7-flash',
+  '@cf/google/gemma-4-26b-a4b-it',
+]);
+
 export function buildChatRequest(config, { messages, maxTokens }) {
   const provider = getApiProvider(config?.provider);
   const body = {
@@ -349,6 +388,12 @@ export function buildChatRequest(config, { messages, maxTokens }) {
     : 384;
   body[provider.maxTokensField || 'max_tokens'] = limit;
   const modelName = String(config?.model || '');
+  if (
+    provider.id === 'cloudflare' &&
+    CLOUDFLARE_THINKING_MODELS.has(modelName.trim().toLowerCase())
+  ) {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
   // Reasoning models on OpenAI reject temperature unless it is the default.
   const openAiReasoning =
     provider.id === 'openai' && /^(o\d|gpt-5)/i.test(modelName);
@@ -407,17 +452,26 @@ export function createSseParser(onData) {
   };
 }
 
+function scalarToText(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'boolean') return String(value);
+  return '';
+}
+
 function contentToText(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  let text = '';
-  for (const part of content) {
-    if (typeof part === 'string') text += part;
-    else if (part && typeof part === 'object' && typeof part.text === 'string') {
-      text += part.text;
+  if (Array.isArray(content)) {
+    let text = '';
+    for (const part of content) {
+      if (part && typeof part === 'object') text += scalarToText(part.text);
+      else text += scalarToText(part);
     }
+    return text;
   }
-  return text;
+  // Some Workers AI OpenAI-compatible streams send number/boolean tokens as
+  // JSON scalars (for example {"content":6}); keep their text instead of
+  // dropping digits from the answer.
+  return scalarToText(content);
 }
 
 /**
@@ -444,8 +498,8 @@ export function readCompletionChunk(payload) {
       content = contentToText(choice.delta.content);
     } else if (choice.message && choice.message.content !== undefined) {
       content = contentToText(choice.message.content);
-    } else if (typeof choice.text === 'string') {
-      content = choice.text;
+    } else if (choice.text !== undefined) {
+      content = scalarToText(choice.text);
     }
   }
   let usage = null;

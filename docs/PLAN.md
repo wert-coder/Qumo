@@ -807,6 +807,50 @@ Reported after v0.12.1 on Windows: `Object has already been disposed` and
       reproduction, a real Windows machine with no compatible GPU, normal-profile
       Brave, real API providers, physical shortcuts/Stop.
 
+## Follow-up — Faster Cloudflare Workers AI preset (2026-12-23, `cf-fast-default`, v0.12.3)
+
+Requested after v0.12.2: Cloudflare Workers AI felt slow and gave weak answers.
+
+- [x] Change the Cloudflare preset default to
+      `@cf/zai-org/glm-4.7-flash`; keep `max_tokens`, `temperature: 0`, and
+      no `stream_options`. Update the popup note to
+      `Default is GLM-4.7 Flash; change Model only for another @cf/... model.`
+- [x] Send `chat_template_kwargs: { enable_thinking: false }` for the two
+      Workers AI models that document the toggle and enable thinking by
+      default (`@cf/zai-org/glm-4.7-flash`,
+      `@cf/google/gemma-4-26b-a4b-it`); leave other models/providers alone.
+- [x] One-time migrate saved Cloudflare configs still using the legacy preset
+      default, guarded by `apiDefaultsVersion` so explicit model choices
+      persist. Keep the saved key working (key store binds provider +
+      endpoint, not model).
+- [x] Preserve numeric/boolean JSON scalar stream tokens from Workers AI
+      instead of dropping them.
+- [x] Unit tests 168/168 (`test/api.test.mjs`, `test/models.test.mjs`,
+      `test/popup.test.mjs`), download-once build/package, README, CHANGELOG
+      (`v0.12.3`), `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/PROGRESS.md`;
+      version `0.12.3`.
+- [x] Stale-branch audit (2026-12-23): deleted merged local branches
+      `api-setup-feedback`, `cf-preset-secure-keys`, `fix-windows-model-reload`,
+      and `fix-windows-gpu-errors`; deleted merged remote branches
+      `fix-windows-model-reload` and `fix-windows-gpu-errors`; ran
+      `git fetch --prune`. All commits remain reachable through `main` and
+      release tags.
+- [x] Download-once build and `release/qumo-v0.12.3-download-once.zip`
+      (31 files, 34,799,670 bytes, SHA-256
+      `5af441877b207f7d5d233b78f55c3a4895330490ccc0f324818248ea65f010ab`);
+      test permission and hooks absent from `dist/`.
+- [x] Verify on macOS in isolated headless Chrome for Testing against a local
+      Cloudflare mock with a temporary test-only host permission: fresh draft
+      showed GLM-4.7 Flash and the new note; connection-test/Ask requests sent
+      `enable_thinking: false` for GLM and Gemma and omitted it for another
+      `@cf/...` model; numeric stream tokens rendered `The price is $125.`; a
+      seeded legacy config with a remembered key migrated once to GLM-4.7
+      Flash, kept sending the same key, and a deliberate Llama 3.3 re-selection
+      stayed after an offscreen reload. Clean rebuild and package followed.
+- [ ] Manual checks: real Cloudflare Workers AI calls with a real token,
+      normal-profile host permission prompt, physical Windows, and other
+      Chromium browsers.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches

@@ -88,7 +88,7 @@ test('Cloudflare preset, remember-key control, and background secret handling ar
   );
   assert.match(
     source,
-    /Default is Llama 3\.3 70B; change Model only for another @cf\/\.\.\. model\./,
+    /Default is GLM-4\.7 Flash; change Model only for another @cf\/\.\.\. model\./,
   );
 });
 

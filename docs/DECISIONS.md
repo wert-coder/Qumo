@@ -1393,3 +1393,51 @@ decisions.
   failure surfaces the short error and Retry. The wrapper only varies
   `powerPreference`; if no adapter is available at all, local mode needs
   hardware acceleration/WebGPU/driver fixes or API mode.
+
+## 2026-12-23 — Faster Cloudflare Workers AI default and reasoning toggle
+
+- **Decision:** Change the Cloudflare Workers AI preset default from
+  `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (24,000-token context,
+  $0.293/$2.253 per M input/output tokens) to `@cf/zai-org/glm-4.7-flash`
+  (131,072-token context, $0.0605/$0.40 per M input/output tokens) and send
+  `chat_template_kwargs: { enable_thinking: false }` for
+  `@cf/zai-org/glm-4.7-flash` and `@cf/google/gemma-4-26b-a4b-it`.
+  - `buildChatRequest` leaves `max_tokens`, `stream: true`, and
+    `temperature: 0` unchanged. It adds the reasoning toggle only for the
+    Cloudflare provider and those two models; other Cloudflare/custom models
+    are not sent fields they may not support.
+  - `migrateApiConfigDefaults(raw, storedVersion)` upgrades a saved Cloudflare
+    config whose model is the old preset default on the first v0.12.3 start.
+    `offscreen.js` stores `apiDefaultsVersion: 2` beside the non-secret
+    settings, so custom models are untouched and intentionally re-selecting
+    Llama 3.3 later is not rewritten on every restart. The key store binds
+    secrets to provider and endpoint, not model, so a migrated config keeps
+    its saved token.
+  - `readCompletionChunk` converts numeric and boolean JSON scalar content
+    tokens to text instead of dropping them; Workers AI's OpenAI-compatible
+    stream has emitted values such as `{"content":6}`.
+  - The popup's Cloudflare note now reads `Default is GLM-4.7 Flash; change
+    Model only for another @cf/... model.`
+- **Reason:** Feedback said Cloudflare replies felt slow and weak. The old
+  default was a legacy 24k-context model costing about 5x more per output
+  token than GLM-4.7 Flash. Both GLM-4.7 Flash and Gemma 4 26B A4B enable
+  reasoning by default; Qumo's prompts ask for very short grounded answers
+  with `max_tokens` as low as 24-384, so hidden reasoning adds time before any
+  visible text and can consume the output cap. Numeric stream scalars can
+  erase figures from otherwise correct replies.
+- **Alternatives rejected:** keeping Llama 3.3 and only tweaking prompts
+  (does not address the older default or default-on reasoning); defaulting to
+  `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (paid-only, unsuitable as a
+  preset default); unconditionally sending Cloudflare-only fields to every
+  provider (custom endpoints may reject unknown fields); rewriting every
+  saved model on startup (breaks explicit user choices). `max_tokens` was
+  kept because existing Workers AI compatibility used it and the model
+  schemas still accept it alongside `max_completion_tokens`; no evidence
+  required changing it for this fix.
+- **Limits:** No real Cloudflare Workers AI calls were made. Request bodies,
+  response parsing, unit behavior, and the popup note were verified with unit
+  tests and isolated headless Chrome for Testing against a local mock endpoint
+  with a temporary test-only host permission. Real model latency, answer
+  quality, token accounting, free-tier availability, and normal-profile host
+  permission behavior remain manual checks; model availability and pricing can
+  change.
