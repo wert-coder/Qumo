@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="159 unit tests passing" src="https://img.shields.io/badge/tests-159_passing-15803d?style=flat-square">
+  <img alt="160 unit tests passing" src="https://img.shields.io/badge/tests-160_passing-15803d?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
@@ -23,23 +23,30 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.12.0`, tested on Apple Silicon macOS with WebGPU in
+> **Status:** early `v0.12.1`, tested on Apple Silicon macOS with WebGPU in
 > Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are
-> not independently verified. API mode — including the Cloudflare Workers AI
-> preset, the background-owned key store, v0.10 key migration, and the
-> post-save connection test — was verified in isolated headless Chrome for
-> Testing against a local mock server with a temporary test-only host
-> permission; connecting a real provider and allowing the optional host
-> permission from a normal browser profile are still manual checks. The `Alt+Shift+P` shortcut is registered
-> in the manifest and opens the popup through `chrome.action.openPopup` in
-> isolated headless browsers; a physical keypress is still a manual check.
-> The Windows release zip, no-Node `install-windows.cmd` (PowerShell, with an
-> explicit consent prompt before any download or write), source-build helper,
-> and zip packager are implemented and their testable parts were exercised on
-> macOS; a run on a physical Windows PC is still pending. Benchmarks below are
-> sample results from fixed test pages, not a guarantee of accuracy on unseen
-> questions. See [Limits](#limits).
+> not independently verified. The v0.12.1 local-model recovery path was
+> verified in isolated headless Brave on macOS with a real cached Qwen3.5 4B
+> WebGPU model and a temporary test-only worker hook that unloaded WebLLM's
+> engine: asking a question showed reloading progress, the offscreen engine
+> replaced the worker, reloaded the model, retried once, and appended the
+> answer without `ModelNotLoadedError` or duplicate messages. A physical
+> Windows GPU-driver reset is still a manual check. API mode — including the
+> Cloudflare Workers AI preset, the background-owned key store, v0.10 key
+> migration, and the post-save connection test — was verified in isolated
+> headless Chrome for Testing against a local mock server with a temporary
+> test-only host permission; connecting a real provider and allowing the
+> optional host permission from a normal browser profile are still manual
+> checks. The `Alt+Shift+P` shortcut is registered in the manifest and opens
+> the popup through `chrome.action.openPopup` in isolated headless browsers; a
+> physical keypress is still a manual check. The Windows release zip, no-Node
+> `install-windows.cmd` (PowerShell, with an explicit consent prompt before
+> any download or write), source-build helper, and zip packager are implemented
+> and their testable parts were exercised on macOS; a run on a physical
+> Windows PC is still pending. Benchmarks below are sample results from fixed
+> test pages, not a guarantee of accuracy on unseen questions. See
+> [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -57,8 +64,9 @@ API mode sends page text and questions only to the endpoint you choose.
 
 - **Native toolbar popup** — compact 360 px popup with a calm monochrome
   light/dark interface, a collapsible settings panel with a **Run on**
-  (**On-device** / **API**) toggle and single-line Model, Source, and Provider
-  rows, and streaming replies. A **Minimal** button in the header switches to
+  (**On-device** / **API**) toggle and single-line Model (plus Source when the
+  selected model is bundled, and Provider only in API mode) rows, and streaming
+  replies. A **Minimal** button in the header switches to
   icon-only mode in one click and closes the popup. Press `Alt+Shift+P`
   (`⌥⇧P` on macOS) to open Qumo from any page; in Minimal mode it leaves
   icon-only mode and opens the popup directly.
@@ -101,6 +109,11 @@ API mode sends page text and questions only to the endpoint you choose.
   builds fetch from Hugging Face once and cache locally.
 - **Stays warm** — the model lives in an extension offscreen document, so it
   stays loaded when the popup closes and answers finish in the background.
+- **Recovers from a dropped local model** — if WebLLM reports the model is not
+  loaded (for example after a Windows WebGPU device loss), Qumo replaces its
+  worker, reloads the cached model, and retries the interrupted question once,
+  showing reload progress instead of failing with `ModelNotLoadedError`. If
+  reloading fails, **Retry** is one click away.
 - **Per-page history** — conversations are saved locally per page. **Clear**
   removes the current page's thread; **Stop** keeps the partial reply.
 - **Easy install (including Windows)** — download the ready-to-load
@@ -651,10 +664,14 @@ flowchart LR
    offscreen document owns a Web Worker running WebLLM 0.2.89 with WebGPU and a
    Qwen model. The WebAssembly runtime is bundled at build time; weights come
    from the bundled copy or are fetched from Hugging Face once and cached by
-   the browser. If you configure API mode, the offscreen document instead skips
-   the local engine and sends an OpenAI-compatible `fetch` request (streaming SSE
-   when the endpoint supports it) directly to the endpoint you saved. Either
-   way the setup stays loaded after the popup closes.
+   the browser. If WebLLM reports that the local model is no longer loaded (for
+   example after a Windows WebGPU device reset), Qumo terminates the stale
+   worker, loads a fresh local engine, verifies it has a loaded model, and
+   retries the interrupted request once. If you configure API mode, the
+   offscreen document instead skips the local engine and sends an
+   OpenAI-compatible `fetch` request (streaming SSE when the endpoint supports
+   it) directly to the endpoint you saved. Either way the setup stays loaded
+   after the popup closes.
 5. **The answer streams back and is saved.** Replies stream into the popup
    with token, speed, and time stats. Per-page chat threads and compact usage
    stats are saved in the offscreen document's `localStorage`. **Stop** keeps
@@ -730,6 +747,12 @@ flowchart LR
   Vivaldi, Opera); Firefox and Safari are not supported. Verified on Apple
   Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
   Edge, Vivaldi, Opera, Windows, and Linux checks are still pending.
+- **Local model recovery:** if WebLLM unloads its pipeline (for example after a
+  Windows WebGPU device reset), Qumo replaces the worker, reloads the cached
+  model, verifies it with `getMessage()`, and retries once. This path was
+  verified in isolated headless Brave on macOS with a temporary test-only
+  worker unload hook, not on a physical Windows GPU-driver reset. If recovery
+  or reload fails, the model shows an error and **Retry** starts a fresh load.
 - **Windows install:** the release zip, no-Node `install-windows.cmd`
   (PowerShell), cross-platform source-build helper, and zip packager are
   implemented. Node unit tests cover the packager, ZIP logic, and installer
@@ -750,7 +773,13 @@ flowchart LR
   a normal profile remains manual. The Minimal button and **Run on** toggle
   were verified in isolated headless Brave on macOS: clicking Minimal saved
   `compactMode`, closed the popup, and kept toolbar clicks in icon-only mode;
-  the On-device/API toggle remembered the chosen API provider.
+  the On-device/API toggle remembered the chosen API provider. The local-model
+  recovery path was verified in isolated headless Brave on macOS with a cached
+  Qwen3.5 4B model and a temporary test-only worker hook that unloaded
+  WebLLM's engine: the question showed `Preparing model…` / `Reloading the
+  model after the browser unloaded it…`, the worker was replaced, the model
+  reloaded, and the answer appeared once; physical Windows GPU-driver resets
+  remain manual.
 
 ## Acceptable use and disclaimer
 
@@ -791,6 +820,15 @@ notice is not legal advice.
   Progress shows in the popup; later opens use the cache. If a cached entry is
   missing, press **Retry** (if **Source** is set to **Download once** and the
   bundled files are available, switch it to **Bundled** first).
+- **`ModelNotLoadedError` or the local model was unloaded:** WebLLM can drop
+  its loaded pipeline (for example after a Windows WebGPU device reset) while
+  the popup still looks ready. Qumo detects the error, shows `Preparing
+  model…` with `Reloading the model after the browser unloaded it…`, reloads
+  the cached model in a fresh worker, and retries your question once; **Stop**
+  stays available during the reload. If reloading fails, Qumo shows a clear
+  error and the model changes to Error — click **Retry** to load it again. If
+  this keeps happening, update your GPU driver or try **Qwen3 1.7B** to use
+  less GPU memory.
 - **The popup looks old or blank after rebuilding:** run `npm run build`, click
   **Reload** for Qumo on your browser's extensions page, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
@@ -904,7 +942,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (159)
+npm test                                        # Node unit tests (160)
 ```
 
 `npm run build` validates each complete model folder against its

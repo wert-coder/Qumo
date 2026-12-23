@@ -24,6 +24,7 @@ import {
   MODEL_SOURCE_KEY,
   MODEL_SOURCES,
   getModel,
+  isModelNotLoadedError,
   modelBundleManifestPath,
   normalizeBundleManifest,
   resolveModelId,
@@ -361,24 +362,49 @@ async function generate(run, { question, page, historyBefore }) {
 
   const streamAnswer = async (messages, maxTokens, onDelta) => {
     if (!isRemoteMode()) {
-      let text = '';
-      const stream = await engine.chat.completions.create({
-        messages,
-        stream: true,
-        stream_options: { include_usage: true },
-        temperature: 0,
-        max_tokens: maxTokens,
-        extra_body: { enable_thinking: false },
-      });
-      for await (const chunk of stream) {
-        const delta = chunk.choices?.[0]?.delta?.content;
-        if (delta) {
-          text += delta;
-          if (onDelta && current === run) onDelta(text);
+      let recovered = false;
+      while (true) {
+        let text = '';
+        const chunkUsages = [];
+        try {
+          const stream = await engine.chat.completions.create({
+            messages,
+            stream: true,
+            stream_options: { include_usage: true },
+            temperature: 0,
+            max_tokens: maxTokens,
+            extra_body: { enable_thinking: false },
+          });
+          for await (const chunk of stream) {
+            const delta = chunk.choices?.[0]?.delta?.content;
+            if (delta) {
+              text += delta;
+              if (onDelta && current === run) onDelta(text);
+            }
+            chunkUsages.push(chunk.usage);
+          }
+          for (const chunkUsage of chunkUsages) collectUsage(chunkUsage);
+          return text;
+        } catch (error) {
+          if (!isModelNotLoadedError(error)) throw error;
+          if (!recovered && !run.stopRequested) {
+            recovered = true;
+            const reloaded = await recoverLocalModel(run);
+            if (reloaded) continue;
+            if (current !== run || run.stopRequested) throw error;
+          }
+          const detail =
+            model.status === 'error' && model.error
+              ? model.error
+              : 'The on-device model was unloaded. Press Retry to reload it.';
+          if (model.status !== 'error') {
+            model = createModelState('error');
+            model.error = detail;
+            broadcastState();
+          }
+          throw new Error(detail);
         }
-        collectUsage(chunk.usage);
       }
-      return text;
     }
 
     const controller = new AbortController();
@@ -1201,7 +1227,55 @@ function reloadModel() {
   void loadModel();
 }
 
-async function loadModel() {
+// WebLLM can resolve reload() with an empty engine when a WebGPU device loss
+// aborts the reload (the abort is swallowed inside WebLLM 0.2.89). Probing
+// getMessage() throws ModelNotLoadedError in that state so the popup never
+// shows a ready model that cannot answer.
+async function verifyLocalModelReady(nextEngine, modelId) {
+  try {
+    await nextEngine.getMessage(modelId);
+  } catch (error) {
+    if (isModelNotLoadedError(error)) {
+      throw new Error(
+        'The on-device model did not finish loading. Press Retry to reload it.',
+      );
+    }
+    throw error;
+  }
+}
+
+// WebLLM unloads its pipelines when the WebGPU device is lost (common on
+// Windows with an integrated GPU or limited VRAM) but the worker and offscreen
+// state can still look ready. Reload a fresh worker, keeping the active run so
+// its request can be retried once instead of showing ModelNotLoadedError.
+async function recoverLocalModel(run) {
+  if (isRemoteMode() || run.stopRequested) return false;
+  console.warn(
+    '[Qumo] The local model was unloaded; reloading it before retrying the request.',
+  );
+  loadSeq += 1;
+  if (worker) {
+    try {
+      worker.terminate();
+    } catch {
+      // A fresh worker replaces it below.
+    }
+  }
+  worker = null;
+  engine = null;
+  await loadModel({
+    detail: 'Reloading the model after the browser unloaded it…',
+  });
+  return (
+    !isRemoteMode() &&
+    current === run &&
+    !run.stopRequested &&
+    model.status === 'ready' &&
+    Boolean(engine)
+  );
+}
+
+async function loadModel({ detail = '' } = {}) {
   if (isRemoteMode()) {
     terminateLocalEngine();
     model = readyModelState();
@@ -1224,6 +1298,7 @@ async function loadModel() {
     bundledModels.has(selectedModelId),
   );
   model = createModelState('loading');
+  if (detail) model.progress.detail = detail;
   broadcastState();
 
   try {
@@ -1265,6 +1340,8 @@ async function loadModel() {
     engine = nextEngine;
 
     await nextEngine.reload(modelDef.id);
+    if (seq !== loadSeq || model.status === 'error') return;
+    await verifyLocalModelReady(nextEngine, modelDef.id);
     if (seq !== loadSeq || model.status === 'error') return;
     const loadedInSeconds = (performance.now() - started) / 1000;
     model = {

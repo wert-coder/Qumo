@@ -61,8 +61,15 @@ Chrome for Testing 159 against a local mock server, merged with tag `v0.11.0`.
 `api-setup-feedback` adds post-save API connection verification, saved-key
 status cues in the panel, and Cloudflare model guidance, verified with 159/159
 unit tests and isolated headless Chrome for Testing against a mock endpoint,
-merged with tag `v0.12.0` (the current release version). The popup remains the
-normal mode: a 360 px
+merged with tag `v0.12.0`. `fix-windows-model-reload` fixes the Windows
+`ModelNotLoadedError` after a local model download: local streaming calls
+detect the error, replace the worker/engine, reload the cached model, retry
+once while keeping the active run and Stop available, commit usage only from
+the successful attempt, and probe `getMessage()` after reload to catch
+WebLLM 0.2.89's empty-pipeline reload. It is verified with 160/160 unit tests
+and isolated headless Brave E2E using a temporary test-only worker unload
+hook, merged with tag `v0.12.1` (the current release version). The popup
+remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the
@@ -72,6 +79,36 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Fixed the Windows local `ModelNotLoadedError` on `fix-windows-model-reload`
+  (v0.12.1): `isModelNotLoadedError` in `src/models.js` recognizes WebLLM's
+  model-not-loaded errors (worker string, `Error`, or message object). In
+  `src/offscreen.js`, local `streamAnswer` catches that error, calls
+  `recoverLocalModel(run)` once (bumps `loadSeq`, terminates the stale worker,
+  clears `engine`, and calls `loadModel()` with detail `Reloading the model
+  after the browser unloaded it…` while keeping `current`), retries the call
+  once, accumulates usage per attempt, and commits only successful-attempt
+  usage. Stop/superseded-run checks skip the retry; recovery/reload failure
+  marks the model `error` and throws the reload error or `The on-device model
+  was unloaded. Press Retry to reload it.` instead of the raw WebLLM text.
+  `verifyLocalModelReady` probes `getMessage()` after `reload()`; a
+  model-not-loaded result becomes `The on-device model did not finish
+  loading. Press Retry to reload it.`. Unit tests 160/160
+  (`test/models.test.mjs` adds error-recognition and source-contract checks);
+  download-once build and `release/qumo-v0.12.1-download-once.zip` packaged
+  (34,793,046 bytes, SHA-256
+  `54557184e09c5924e9a834693b1ce434217c33456a64c5ffd32268707e21eaf3`);
+  README, CHANGELOG, DECISIONS, PLAN, PROGRESS updated; version bumped to
+  `0.12.1`. Verified on macOS in isolated headless Brave (cached Qwen3.5 4B
+  WebGPU model, temporary test-only worker hook that unloaded WebLLM's engine
+  before handling the first streaming request, rebuilt clean before
+  packaging): Ask showed `Preparing model…` / `Reloading the model after the
+  browser unloaded it…` with Stop visible and enabled; offscreen logged
+  `[Qumo] The local model was unloaded; reloading it before retrying the
+  request.`; the worker target ID changed, the model reloaded in 5.16 s, and
+  the answer appeared once without `ModelNotLoadedError` or duplicate
+  messages. Physical Windows GPU-driver reset, normal-profile Brave, and real
+  API providers remain manual.
 
 - Added API setup feedback and connection testing on `api-setup-feedback`
   (v0.12.0): `saveApiSettings` in `src/popup.js` shows `Saving…`, stores the
@@ -529,6 +566,45 @@ reloaded by the agent).
     `dist/background.js` and requires the compact icon assets.
 
 ## Tested
+
+`fix-windows-model-reload` (v0.12.1, 2026-12-23):
+
+- **Unit tests:** `npm test` — **160 tests passed, 0 failed**
+  (`test/models.test.mjs` adds recognition tests for model-not-loaded
+  strings/errors and source-contract assertions for recovery and
+  `getMessage()` readiness verification).
+- **Build/package:** clean download-once `QUMO_BUNDLE_MODEL=0 npm run build`
+  and `npm run package` produced `dist/` with no bundled models and
+  `release/qumo-v0.12.1-download-once.zip` (31 files, 34,793,046 bytes,
+  SHA-256
+  `54557184e09c5924e9a834693b1ce434217c33456a64c5ffd32268707e21eaf3`).
+  The test-only worker hook was rebuilt away before packaging (`dist/worker.js`
+  contains no hook code).
+- **Local model recovery E2E (isolated headless Brave on macOS, cached
+  Qwen3.5 4B WebGPU model, temporary test-only worker hook that unloaded the
+  engine on the first streaming request; an IndexedDB marker prevented a
+  second unload in the replacement worker):**
+  - Before Ask: state `ready`, `loaded in 4.49 s`, one local model worker
+    target.
+  - Ask (`What is this domain for? Answer in one short sentence.`): popup
+    transitioned immediately to `loading` / `Preparing model…` with detail
+    `Reloading the model after the browser unloaded it…` and **Stop** visible
+    and enabled; loading progress then showed cache reads through 100% and
+    shader loading; status returned to `working` and then `ready`.
+  - Offscreen logs: original model load, `[Qumo] The local model was unloaded;
+    reloading it before retrying the request.`, and a fresh `loaded in
+    5.16 s`. The worker target was replaced (new target ID).
+  - Final messages contained exactly one user turn and one assistant answer
+    (`This domain is for documentation examples without needing permission.`)
+    with no `ModelNotLoadedError` and no duplicate message. BroadcastChannel
+    trace: `stream-request {first:true}`, `unloaded {size:0}`, `worker-start`,
+    `stream-request {first:false}`.
+- **Limits:** The E2E simulated the missing pipeline with a test-only hook;
+  a physical Windows GPU-driver reset/device-loss trigger was not reproduced
+  (macOS host), and real API providers, normal-profile Brave, physical
+  shortcuts/Stop, Edge/Vivaldi/Opera/other browsers, and physical Windows
+  checks remain manual. A reload in flight still finishes in the background
+  if Stop is pressed during recovery; the interrupted call is not retried.
 
 `api-setup-feedback` (v0.12.0, 2026-12-23):
 
@@ -1139,6 +1215,14 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     remains. Do the same for a long quiz page with **MCQ**, stopping after the
     first streamed line, and open a page over 60,000 characters to confirm
     `Part of page · N of M chars`.
+21. Windows local model recovery (manual): on a Windows 10/11 PC with WebGPU
+    enabled, ask a question with a local model, then trigger a GPU/driver
+    reset or display/power-mode change (or another WebGPU device-loss
+    scenario) and ask again; confirm the popup shows `Preparing model…` with
+    `Reloading the model after the browser unloaded it…`, **Stop** remains
+    available, the model reloads from cache, and the answer appears once
+    without `ModelNotLoadedError`. Confirm a failed reload shows the model
+    Error state and **Retry** reloads it.
 
 No raw browser profiles, logs, or performance captures are committed. The
 curated README artwork in `docs/assets/` (two banners and five popup captures)

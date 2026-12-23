@@ -735,6 +735,38 @@ cue that settings were saved or valid, and no guidance on what to do next.
       optional host-permission prompt and visual pass in normal-profile Brave,
       physical shortcuts/Stop, physical Windows.
 
+## Follow-up — Recover local model after WebGPU unload / ModelNotLoadedError (2026-12-23, `fix-windows-model-reload`, v0.12.1)
+
+Reported after v0.12.0 on Windows: after a local model download, asking a
+question failed with `ModelNotLoadedError: Model not loaded before trying to
+complete ChatCompletionRequest...`.
+
+- [x] `src/models.js`: export `isModelNotLoadedError` and recognize WebLLM
+      model-not-loaded strings/errors.
+- [x] `src/offscreen.js`: detect model-not-loaded errors in local
+      `streamAnswer`, replace the worker/engine via `recoverLocalModel(run)`
+      while keeping the active run, seed progress detail `Reloading the model
+      after the browser unloaded it…`, retry once, discard failed-attempt
+      usage, and show a clear Retry error if recovery fails. Probe
+      `getMessage()` after `reload()` with `verifyLocalModelReady` to catch
+      WebLLM 0.2.89 reloads that resolve with empty pipelines.
+- [x] `test/models.test.mjs`: add recognition tests and offscreen source
+      contracts; 160/160 unit tests.
+- [x] Download-once build and `release/qumo-v0.12.1-download-once.zip`;
+      README, CHANGELOG (`v0.12.1`), `docs/DECISIONS.md`, `docs/PLAN.md`,
+      `docs/PROGRESS.md` updated; version bumped to `0.12.1`.
+- [x] Verified on macOS in isolated headless Brave with a cached Qwen3.5 4B
+      WebGPU model and a temporary test-only worker hook that unloaded
+      WebLLM's engine after load: Ask showed `Preparing model…` /
+      `Reloading the model after the browser unloaded it…` with Stop visible
+      and enabled, offscreen logged the recovery warning, the worker target
+      was replaced, the model reloaded from cache, and the answer appeared
+      once with no `ModelNotLoadedError`; the test-only hook was rebuilt away
+      before packaging.
+- [ ] Manual checks: physical Windows GPU-driver reset / device-loss
+      reproduction, normal-profile Brave, real API providers, physical
+      shortcuts/Stop.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches

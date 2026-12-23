@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Qumo",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Ask about the current page with a local or API AI model, right from your browser toolbar.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "offscreen", "scripting", "storage"],

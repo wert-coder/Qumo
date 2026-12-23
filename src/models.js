@@ -114,3 +114,22 @@ export function normalizeBundleManifest(raw, modelId = DEFAULT_MODEL_ID) {
     totalBytes,
   };
 }
+
+/**
+ * WebLLM throws a ModelNotLoadedError (as a string from its worker handler)
+ * when the worker's engine has no loaded model, for example after a Windows
+ * WebGPU device loss unloaded it. Treat those messages as recoverable so the
+ * offscreen engine can reload the model once and retry instead of failing the
+ * user's question with the raw WebLLM error.
+ */
+export function isModelNotLoadedError(error) {
+  const text =
+    typeof error === 'string'
+      ? error
+      : error && typeof error === 'object' && typeof error.message === 'string'
+        ? error.message
+        : String(error ?? '');
+  return /ModelNotLoadedError|Model not loaded before trying to complete|is not loaded with a model/i.test(
+    text,
+  );
+}
