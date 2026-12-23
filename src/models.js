@@ -115,6 +115,21 @@ export function normalizeBundleManifest(raw, modelId = DEFAULT_MODEL_ID) {
   };
 }
 
+function errorText(error) {
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && typeof error.message === 'string') {
+    return error.message;
+  }
+  return String(error ?? '');
+}
+
+const MODEL_NOT_LOADED_PATTERN =
+  /ModelNotLoadedError|Model not loaded before trying to complete|is not loaded with a model/i;
+const GPU_RUNTIME_LOST_PATTERN =
+  /Object has already been disposed|Tensor has already been disposed|Asyncify packed function has already been disposed|DeviceLostError|Device was lost|WebGPU device was lost|Device lost, calling Instance\.dispose|did not finish loading/i;
+const NO_COMPATIBLE_GPU_PATTERN =
+  /Unable to find a compatible GPU|WebGPU is not supported in your current environment|Cannot find WebGPU in the environment/i;
+
 /**
  * WebLLM throws a ModelNotLoadedError (as a string from its worker handler)
  * when the worker's engine has no loaded model, for example after a Windows
@@ -123,13 +138,46 @@ export function normalizeBundleManifest(raw, modelId = DEFAULT_MODEL_ID) {
  * user's question with the raw WebLLM error.
  */
 export function isModelNotLoadedError(error) {
-  const text =
-    typeof error === 'string'
-      ? error
-      : error && typeof error === 'object' && typeof error.message === 'string'
-        ? error.message
-        : String(error ?? '');
-  return /ModelNotLoadedError|Model not loaded before trying to complete|is not loaded with a model/i.test(
-    text,
-  );
+  return MODEL_NOT_LOADED_PATTERN.test(errorText(error));
+}
+
+/**
+ * A lost WebGPU device can dispose WebLLM's TVM objects mid-load or mid-reply,
+ * producing "Object has already been disposed" or DeviceLostError instead of
+ * ModelNotLoadedError. Those mean the worker's runtime is unusable and a fresh
+ * worker should load the model again. Also matches Qumo's own incomplete-load
+ * error so the retry path treats a silently aborted reload the same way.
+ */
+export function isGpuRuntimeLostError(error) {
+  return GPU_RUNTIME_LOST_PATTERN.test(errorText(error));
+}
+
+export function isRecoverableLocalModelError(error) {
+  return isModelNotLoadedError(error) || isGpuRuntimeLostError(error);
+}
+
+/**
+ * WebLLM throws this verbose error when navigator.gpu.requestAdapter() returns
+ * null, even though navigator.gpu exists. Translate it into a short message
+ * that tells the user what to check on Windows (hardware acceleration, driver,
+ * browser restart) or that API mode is available.
+ */
+export function isNoCompatibleGpuError(error) {
+  return NO_COMPATIBLE_GPU_PATTERN.test(errorText(error));
+}
+
+export function friendlyLocalModelError(error, browserName = 'your browser') {
+  if (isNoCompatibleGpuError(error)) {
+    return `No compatible GPU found. Check hardware acceleration and your GPU driver, then restart ${browserName} or press Retry. Or switch Run on to API.`;
+  }
+  if (/did not finish loading/i.test(errorText(error))) {
+    return 'The on-device model did not finish loading. Press Retry to reload it.';
+  }
+  if (isModelNotLoadedError(error)) {
+    return 'The on-device model was unloaded. Press Retry to reload it.';
+  }
+  if (isGpuRuntimeLostError(error)) {
+    return 'The GPU reset while loading the model. Press Retry, update your GPU driver, or try Qwen3 1.7B. You can also switch Run on to API.';
+  }
+  return '';
 }

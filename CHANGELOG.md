@@ -5,6 +5,61 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.2 — 2026-12-23
+
+- **WebGPU adapter fallback when the high-performance adapter is unavailable.**
+  WebLLM 0.2.89 always calls `navigator.gpu.requestAdapter({ powerPreference:
+  'high-performance' })`; on some Windows systems that returns null even though
+  another adapter can run WebGPU. `src/webgpu.js` now wraps
+  `navigator.gpu.requestAdapter` in the model worker so it tries the requested
+  options first, then the default request with no `powerPreference`, then
+  `'low-power'`, keeping any other options and returning the first adapter it
+  finds. A fallback use is logged to the console.
+- **Disposed GPU runtimes are recovered instead of surfacing raw TVM errors.**
+  A Windows WebGPU device loss can dispose WebLLM's TVM runtime mid-load or
+  mid-reply, producing `Object has already been disposed` (or `Tensor has
+  already been disposed` / `Asyncify packed function has already been
+  disposed`) or a device-lost error. Qumo now:
+  - treats disposed-object, device-lost, and incomplete-load errors as
+    recoverable local-model errors alongside `ModelNotLoadedError`;
+  - retries a failed local model load once in a fresh worker, terminating the
+    failed worker and showing `The GPU reset while loading the model.
+    Retrying…` while it reloads;
+  - recovers local streaming calls (Ask, MCQ, Auto, chunk summaries) that fail
+    with these errors by replacing the worker, reloading the cached model,
+    retrying once, and keeping **Stop** available;
+  - if recovery still fails, translates the error into a short actionable
+    message (`The GPU reset while loading the model. Press Retry, update your
+    GPU driver, or try Qwen3 1.7B. You can also switch Run on to API.`).
+- **Short, actionable message when no compatible GPU is available.** WebLLM's
+  verbose `Unable to find a compatible GPU...`, `WebGPU is not supported in
+  your current environment`, and `Cannot find WebGPU in the environment`
+  errors are now shown as `No compatible GPU found. Check hardware
+  acceleration and your GPU driver, then restart <browser> or press Retry. Or
+  switch Run on to API.` Failed load workers are terminated, and the
+  no-`navigator.gpu` message now points to hardware acceleration and API mode.
+- Unit tests are now 166 (`test/webgpu.test.mjs` covers adapter fallback
+  options/wrapping; `test/models.test.mjs` adds disposed/device-loss/no-GPU
+  classifier, formatter, and offscreen source-contract tests).
+- Verified on macOS: `npm test` 166/166; download-once build and
+  `release/qumo-v0.12.2-download-once.zip` packaged; isolated headless Brave
+  with a real cached Qwen3.5 4B WebGPU model and temporary test-only worker
+  hooks (rebuilt away before packaging):
+  - adapter fallback: the high-performance request returned null, the wrapper
+    retried the default adapter, and the model loaded Ready and answered;
+  - no compatible GPU: all three adapter requests returned null, the popup
+    showed the short message with **Retry** visible, and no worker remained;
+  - disposed during load: the first worker's `reload()` threw `Object has
+    already been disposed`, offscreen logged the retry, showed `The GPU reset
+    while loading the model. Retrying…`, loaded Ready in a fresh worker, and
+    answered once;
+  - disposed during streaming: the first local streaming call threw `Object
+    has already been disposed`, the worker was replaced, the model reloaded
+    from cache, the call retried once, and the answer appeared once with
+    **Stop** visible and enabled and no raw disposed error or duplicate.
+  A physical Windows GPU-driver reset, a real Windows no-adapter machine,
+  normal-profile Brave, and real API providers remain manual checks.
+
 ## v0.12.1 — 2026-12-23
 
 - **Local model recovers automatically when WebLLM reports it is not loaded.**

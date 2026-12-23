@@ -12,8 +12,12 @@ import {
   MODEL_SOURCE_KEY,
   MODEL_SOURCES,
   MODELS,
+  friendlyLocalModelError,
   getModel,
+  isGpuRuntimeLostError,
   isModelNotLoadedError,
+  isNoCompatibleGpuError,
+  isRecoverableLocalModelError,
   modelBundleManifestPath,
   normalizeBundleManifest,
   resolveModelId,
@@ -178,6 +182,7 @@ test('worker replaces remote model_lib with the local bundled wasm', async () =>
   const source = await readSource('worker.js');
   assert.match(source, /model_lib: new URL\(model\.wasmFile, self\.location\.href\)\.href/);
   assert.match(source, /new WebWorkerMLCEngineHandler\(\)/);
+  assert.match(source, /installAdapterFallback\(globalThis\.navigator\?\.gpu\)/);
   assert.doesNotMatch(source, /raw\.githubusercontent\.com/);
 });
 
@@ -208,6 +213,76 @@ test('WebLLM model-not-loaded errors are recognized for automatic recovery', () 
   assert.equal(isModelNotLoadedError(null), false);
   assert.equal(typeof WebWorkerMLCEngine.prototype.getMessage, 'function');
   assert.equal(typeof WebWorkerMLCEngine.prototype.reload, 'function');
+});
+
+test('GPU runtime disposal and device-loss errors are recognized for recovery', () => {
+  assert.equal(isGpuRuntimeLostError('Error: Object has already been disposed'), true);
+  assert.equal(
+    isGpuRuntimeLostError(new Error('The current Object has already been disposed')),
+    true,
+  );
+  assert.equal(isGpuRuntimeLostError('Tensor has already been disposed'), true);
+  assert.equal(
+    isGpuRuntimeLostError(
+      'DeviceLostError: The WebGPU device was lost while loading the model.',
+    ),
+    true,
+  );
+  assert.equal(
+    isGpuRuntimeLostError(
+      'The on-device model did not finish loading. Press Retry to reload it.',
+    ),
+    true,
+  );
+  assert.equal(
+    isGpuRuntimeLostError('Device was lost. Please try to reload WebLLM.'),
+    true,
+  );
+  assert.equal(isGpuRuntimeLostError('API error 401'), false);
+  assert.equal(
+    isGpuRuntimeLostError('ModelNotLoadedError: Model not loaded before trying to complete ChatCompletionRequest.'),
+    false,
+  );
+  assert.equal(
+    isRecoverableLocalModelError(
+      'ModelNotLoadedError: Model not loaded before trying to complete ChatCompletionRequest.',
+    ),
+    true,
+  );
+  assert.equal(isRecoverableLocalModelError('Error: Object has already been disposed'), true);
+  assert.equal(isRecoverableLocalModelError('Something unrelated'), false);
+});
+
+test('no-compatible-GPU errors become actionable local-model messages', () => {
+  const webllmNoGpu =
+    "Error: Unable to find a compatible GPU. This issue might be because your computer doesn't have a GPU, or your system settings are not configured properly. Please check if your device has a GPU properly set up.";
+  const webllmUnavailable =
+    'WebGPUNotAvailableError: WebGPU is not supported in your current environment, but it is necessary to run the WebLLM engine.';
+  assert.equal(isNoCompatibleGpuError(webllmNoGpu), true);
+  assert.equal(isNoCompatibleGpuError(webllmUnavailable), true);
+  assert.equal(isNoCompatibleGpuError('Cannot find WebGPU in the environment'), true);
+  assert.equal(isNoCompatibleGpuError('Error: Object has already been disposed'), false);
+
+  assert.equal(
+    friendlyLocalModelError(webllmNoGpu, 'Brave'),
+    'No compatible GPU found. Check hardware acceleration and your GPU driver, then restart Brave or press Retry. Or switch Run on to API.',
+  );
+  assert.match(
+    friendlyLocalModelError('Error: Object has already been disposed', 'Chrome'),
+    /^The GPU reset while loading the model\. Press Retry, update your GPU driver, or try Qwen3 1\.7B\./,
+  );
+  assert.equal(
+    friendlyLocalModelError(
+      'The on-device model did not finish loading. Press Retry to reload it.',
+      'Brave',
+    ),
+    'The on-device model did not finish loading. Press Retry to reload it.',
+  );
+  assert.equal(
+    friendlyLocalModelError('ModelNotLoadedError: Model not loaded before trying to complete ChatCompletionRequest.', 'Brave'),
+    'The on-device model was unloaded. Press Retry to reload it.',
+  );
+  assert.equal(friendlyLocalModelError('Some other failure', 'Brave'), '');
 });
 
 test('popup captures the active page and keeps the engine in an offscreen document', async () => {
@@ -299,12 +374,15 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /const PORT_NAME = 'qumo'/);
   assert.match(source, /port\.name !== PORT_NAME/);
   assert.match(source, /engine\.interruptGenerate\(\)/);
-  assert.match(source, /isModelNotLoadedError\(error\)/);
+  assert.match(source, /isRecoverableLocalModelError\(error\)/);
   assert.match(source, /async function verifyLocalModelReady\(nextEngine, modelId\)/);
   assert.match(source, /await nextEngine\.getMessage\(modelId\)/);
   assert.match(source, /async function recoverLocalModel\(run\)/);
   assert.match(source, /const reloaded = await recoverLocalModel\(run\)/);
   assert.match(source, /await verifyLocalModelReady\(nextEngine, modelDef\.id\)/);
+  assert.match(source, /friendlyLocalModelError\(error, currentBrowser\(\)\.name\)/);
+  assert.match(source, /The GPU runtime was reset while loading the model; retrying with a fresh worker\./);
+  assert.match(source, /The GPU reset while loading the model\. Retrying…/);
   assert.match(source, /for \(const chunkUsage of chunkUsages\) collectUsage\(chunkUsage\)/);
   assert.match(
     source,

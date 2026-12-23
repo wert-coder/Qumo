@@ -1,5 +1,9 @@
 import { prebuiltAppConfig, WebWorkerMLCEngineHandler } from '@mlc-ai/web-llm';
 import { MODELS } from './models.js';
+import { installAdapterFallback } from './webgpu.js';
+
+// WebLLM requests only a high-performance adapter by default.
+installAdapterFallback(globalThis.navigator?.gpu);
 
 // The model weights come from Hugging Face on first use. The executable
 // WebAssembly runtime library is copied into dist/ at build time and loaded

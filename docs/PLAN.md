@@ -767,6 +767,46 @@ complete ChatCompletionRequest...`.
       reproduction, normal-profile Brave, real API providers, physical
       shortcuts/Stop.
 
+## Follow-up — Windows no-compatible-GPU and disposed-runtime recovery (2026-12-23, `fix-windows-gpu-errors`, v0.12.2)
+
+Reported after v0.12.1 on Windows: `Object has already been disposed` and
+`Unable to find a compatible GPU. This issue might be because your computer...`.
+
+- [x] `src/webgpu.js` + `src/worker.js`: wrap `navigator.gpu.requestAdapter` in
+      the model worker to try the requested options, then default (no
+      `powerPreference`), then `'low-power'`, returning the first adapter;
+      log fallback use; skip missing GPU and avoid `forceFallbackAdapter`.
+- [x] `src/models.js`: recognize disposed TVM objects (`Object`, `Tensor`,
+      `Asyncify packed function has already been disposed`), device-lost
+      errors, and Qumo's incomplete-load error as recoverable; translate
+      WebLLM's verbose no-compatible-GPU errors into a short message with
+      hardware-acceleration/driver/restart/Retry/API guidance.
+- [x] `src/offscreen.js`: retry a recoverable local model load once in a fresh
+      worker while terminating the failed worker and showing `The GPU reset
+      while loading the model. Retrying…`; extend local streaming recovery to
+      disposed/device-lost errors; translate exhausted failures and terminate
+      failed workers.
+- [x] `test/webgpu.test.mjs` + `test/models.test.mjs`: adapter fallback and
+      error-classifier/formatter/source-contract coverage; 166/166 unit tests.
+- [x] Download-once build and `release/qumo-v0.12.2-download-once.zip`
+      (31 files, 34,798,104 bytes, SHA-256
+      `f7c91da97b6957b748e371b27c995d00d7f99e4b6f14c50a332e548ac7ae5634`);
+      README, CHANGELOG (`v0.12.2`), `docs/DECISIONS.md`, `docs/PLAN.md`,
+      `docs/PROGRESS.md` updated; version bumped to `0.12.2`.
+- [x] Verified on macOS in isolated headless Brave with a cached Qwen3.5 4B
+      WebGPU model and temporary test-only worker hooks (rebuilt clean before
+      packaging): high-performance adapter request returning null fell back to
+      the default adapter and loaded Ready and answered; all adapter requests
+      returning null showed the short no-compatible-GPU message with Retry
+      visible and no worker left; first `reload()` throwing `Object has
+      already been disposed` showed retry progress, loaded Ready in a fresh
+      worker, and answered once; first streaming call throwing the same error
+      replaced the worker, reloaded from cache, retried once, and answered once
+      with Stop visible/enabled and no raw disposed error or duplicate.
+- [ ] Manual checks: physical Windows GPU-driver reset / device-loss
+      reproduction, a real Windows machine with no compatible GPU, normal-profile
+      Brave, real API providers, physical shortcuts/Stop.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
