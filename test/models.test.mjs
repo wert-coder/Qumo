@@ -195,6 +195,10 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'hello'/);
   assert.match(source, /type:\s*'set-model-source'/);
   assert.match(source, /type:\s*'set-model'/);
+  assert.match(source, /type:\s*'set-api-config'/);
+  assert.match(source, /providerSelect\.value = providerDraft/);
+  assert.match(source, /chrome\.permissions\.request\(\{ origins: \[pattern\] \}\)/);
+  assert.match(source, /chrome\.permissions\.contains\(\{ origins: \[pattern\] \}\)/);
   assert.match(source, /modelSourceSelect\.value = modelSource/);
   assert.match(source, /modelSelect\.value = selectedModelId/);
   assert.match(source, /getModel\(selectedModelId\)\.label/);
@@ -243,7 +247,13 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /const SETTINGS_STORAGE_KEY = 'qumo\.settings\.v1'/);
   assert.match(source, /function loadSettings\(\)/);
   assert.match(source, /function persistSettings\(\)/);
-  assert.match(source, /persistSettings\(\);\s*reloadModel\(\)/);
+  assert.match(source, /persistSettings\(\)/);
+  assert.match(source, /reloadModel\(\)/);
+  assert.match(source, /streamChatCompletion\(/);
+  assert.match(source, /type === 'set-api-config'/);
+  assert.match(source, /publicApiConfig\(apiConfig\)/);
+  assert.match(source, /resolveStoredApiConfig\(stored\[API_CONFIG_KEY\]\)/);
+  assert.match(source, /current\.abortController\.abort\(\)/);
   assert.match(source, /const stored = loadSettings\(\)/);
   assert.match(source, /prepareBundledModel\(seq, selectedModelId\)/);
   assert.match(source, /caches\.open\(scope\)/);

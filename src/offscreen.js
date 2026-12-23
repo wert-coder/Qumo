@@ -1,5 +1,13 @@
 import { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 import {
+  API_CONFIG_KEY,
+  isRemoteProvider,
+  publicApiConfig,
+  resolveStoredApiConfig,
+  streamChatCompletion,
+  validateApiConfigWithKeyRetention,
+} from './api.js';
+import {
   cleanQuestionAnswer,
   formatQuestionLine,
   matchRecallOption,
@@ -60,8 +68,22 @@ let model = createModelState('loading');
 let preferredModelSource = MODEL_SOURCES.BUNDLED;
 let modelSource = MODEL_SOURCES.REMOTE;
 let selectedModelId = DEFAULT_MODEL_ID;
+let apiConfig = { provider: 'local', baseUrl: '', model: '', apiKey: '' };
 const bundleManifests = new Map();
 const bundledModels = new Set();
+
+function isRemoteMode() {
+  return isRemoteProvider(apiConfig.provider);
+}
+
+function readyModelState() {
+  return {
+    status: 'ready',
+    error: '',
+    loadedInSeconds: null,
+    progress: { value: 100, detail: '', phase: 'ready' },
+  };
+}
 
 function createModelState(status) {
   return {
@@ -98,6 +120,7 @@ function persistSettings() {
       JSON.stringify({
         [MODEL_ID_KEY]: selectedModelId,
         [MODEL_SOURCE_KEY]: preferredModelSource,
+        [API_CONFIG_KEY]: apiConfig,
       }),
     );
   } catch (error) {
@@ -144,6 +167,7 @@ function publicState() {
     },
     modelSource,
     modelId: selectedModelId,
+    api: publicApiConfig(apiConfig),
     bundledModels: [...bundledModels],
     bundledAvailable: bundledModels.has(selectedModelId),
     current: current
@@ -311,24 +335,44 @@ async function generate(run, { question, page, historyBefore }) {
   genStart = performance.now();
 
   const streamAnswer = async (messages, maxTokens, onDelta) => {
-    let text = '';
-    const stream = await engine.chat.completions.create({
-      messages,
-      stream: true,
-      stream_options: { include_usage: true },
-      temperature: 0,
-      max_tokens: maxTokens,
-      extra_body: { enable_thinking: false },
-    });
-    for await (const chunk of stream) {
-      const delta = chunk.choices?.[0]?.delta?.content;
-      if (delta) {
-        text += delta;
-        if (onDelta && current === run) onDelta(text);
+    if (!isRemoteMode()) {
+      let text = '';
+      const stream = await engine.chat.completions.create({
+        messages,
+        stream: true,
+        stream_options: { include_usage: true },
+        temperature: 0,
+        max_tokens: maxTokens,
+        extra_body: { enable_thinking: false },
+      });
+      for await (const chunk of stream) {
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (delta) {
+          text += delta;
+          if (onDelta && current === run) onDelta(text);
+        }
+        collectUsage(chunk.usage);
       }
-      collectUsage(chunk.usage);
+      return text;
     }
-    return text;
+
+    const controller = new AbortController();
+    run.abortController = controller;
+    try {
+      const result = await streamChatCompletion({
+        config: apiConfig,
+        messages,
+        maxTokens,
+        signal: controller.signal,
+        onDelta: (accumulated) => {
+          if (onDelta && current === run) onDelta(accumulated);
+        },
+      });
+      if (result.usage) collectUsage(result.usage);
+      return result.text;
+    } finally {
+      if (run.abortController === controller) run.abortController = null;
+    }
   };
 
   if (run.mode !== 'ask') {
@@ -392,24 +436,16 @@ async function generate(run, { question, page, historyBefore }) {
     }
   } else if (!run.stopRequested) {
     try {
-      const stream = await engine.chat.completions.create({
-        messages: buildChatMessages(question, effectivePage, {
+      await streamAnswer(
+        buildChatMessages(question, effectivePage, {
           mode: run.mode,
           history: historyBefore,
           route: run.route,
           questions,
         }),
-        stream: true,
-        stream_options: { include_usage: true },
-        temperature: 0,
-        max_tokens: 384,
-        extra_body: { enable_thinking: false },
-      });
-
-      for await (const chunk of stream) {
-        const delta = chunk.choices?.[0]?.delta?.content;
-        if (delta) {
-          raw += delta;
+        384,
+        (partialRaw) => {
+          raw = partialRaw;
           if (current === run) {
             run.text = stripEmptyThinkingBlock(raw);
             broadcast({
@@ -419,9 +455,8 @@ async function generate(run, { question, page, historyBefore }) {
               text: run.text,
             });
           }
-        }
-        collectUsage(chunk.usage);
-      }
+        },
+      );
     } catch (error) {
       failure = error;
     }
@@ -452,7 +487,8 @@ async function generate(run, { question, page, historyBefore }) {
 }
 
 function startRun(message) {
-  if (model.status !== 'ready' || !engine) {
+  const engineReady = isRemoteMode() ? Boolean(apiConfig.model) : Boolean(engine);
+  if (model.status !== 'ready' || !engineReady) {
     return {
       accepted: false,
       reason: model.status === 'error' ? 'model-error' : 'model-loading',
@@ -501,6 +537,7 @@ function startRun(message) {
     startedAt: Date.now(),
     text: '',
     stopRequested: false,
+    abortController: null,
   };
   current = run;
   outcome = null;
@@ -532,13 +569,22 @@ function handleMessage(port, message) {
   }
 
   if (message.type === 'stop') {
-    if (!current || !engine || current.stopRequested) return;
+    if (!current || current.stopRequested) return;
     current.stopRequested = true;
     broadcastState();
-    try {
-      engine.interruptGenerate();
-    } catch (error) {
-      console.error('[Qumo] Could not interrupt generation.', error);
+    if (current.abortController) {
+      try {
+        current.abortController.abort();
+      } catch (error) {
+        console.error('[Qumo] Could not abort the API request.', error);
+      }
+    }
+    if (engine) {
+      try {
+        engine.interruptGenerate();
+      } catch (error) {
+        console.error('[Qumo] Could not interrupt generation.', error);
+      }
     }
     return;
   }
@@ -569,6 +615,10 @@ function handleMessage(port, message) {
       bundledModels.has(selectedModelId),
     );
     persistSettings();
+    if (isRemoteMode()) {
+      broadcastState();
+      return;
+    }
     reloadModel();
     return;
   }
@@ -587,6 +637,12 @@ function handleMessage(port, message) {
       return;
     }
     preferredModelSource = requested;
+    if (isRemoteMode()) {
+      modelSource = next;
+      persistSettings();
+      broadcastState();
+      return;
+    }
     persistSettings();
     if (next === modelSource && model.status !== 'error') {
       broadcastState();
@@ -597,7 +653,26 @@ function handleMessage(port, message) {
     return;
   }
 
+  if (message.type === 'set-api-config') {
+    if (current) {
+      safePost(port, { type: 'state', ...publicState() });
+      return;
+    }
+    const result = validateApiConfigWithKeyRetention(message.config, apiConfig);
+    if (!result.ok) {
+      console.warn('[Qumo] Ignoring an invalid API configuration:', result.error);
+      safePost(port, { type: 'state', ...publicState() });
+      return;
+    }
+    applyApiConfig(result.config);
+    return;
+  }
+
   if (message.type === 'retry') {
+    if (isRemoteMode()) {
+      broadcastState();
+      return;
+    }
     if (model.status === 'loading') return;
     reloadModel();
   }
@@ -730,6 +805,52 @@ async function prepareBundledModel(seq, modelId) {
   return true;
 }
 
+function terminateLocalEngine() {
+  loadSeq += 1;
+  if (worker) {
+    try {
+      worker.terminate();
+    } catch {
+      // A fresh worker replaces it on the next local load.
+    }
+  }
+  worker = null;
+  engine = null;
+}
+
+function applyApiConfig(next) {
+  const previous = apiConfig;
+  const wasRemote = isRemoteProvider(previous.provider);
+  const nowRemote = isRemoteProvider(next.provider);
+  const sameRemote =
+    wasRemote &&
+    nowRemote &&
+    previous.provider === next.provider &&
+    previous.baseUrl === next.baseUrl &&
+    previous.model === next.model &&
+    previous.apiKey === next.apiKey;
+  if (sameRemote || (!wasRemote && !nowRemote)) {
+    apiConfig = next;
+    persistSettings();
+    broadcastState();
+    return;
+  }
+
+  apiConfig = next;
+  persistSettings();
+  outcome = null;
+  if (nowRemote) {
+    terminateLocalEngine();
+    current = null;
+    model = readyModelState();
+    console.info(`[Qumo] Using the ${next.provider} API model ${next.model}.`);
+    broadcastState();
+    return;
+  }
+  console.info('[Qumo] Switching back to the on-device model.');
+  reloadModel();
+}
+
 function reloadModel() {
   loadSeq += 1;
   if (worker) {
@@ -747,6 +868,12 @@ function reloadModel() {
 }
 
 async function loadModel() {
+  if (isRemoteMode()) {
+    terminateLocalEngine();
+    model = readyModelState();
+    broadcastState();
+    return;
+  }
   if (!navigator.gpu) {
     model = createModelState('error');
     model.error =
@@ -846,6 +973,12 @@ async function init() {
     preferredModelSource,
     bundledModels.has(selectedModelId),
   );
+  apiConfig = resolveStoredApiConfig(stored[API_CONFIG_KEY]);
+  if (isRemoteMode()) {
+    model = readyModelState();
+    broadcastState();
+    return;
+  }
   await loadModel();
 }
 

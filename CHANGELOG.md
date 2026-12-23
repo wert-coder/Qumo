@@ -5,6 +5,36 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.4.0 — 2026-12-23
+
+- Added optional **API mode** while keeping the on-device WebGPU model as the
+  default. The settings panel gains a **Provider** dropdown: **On-device**,
+  **OpenAI**, **OpenRouter**, **Groq**, **Ollama (local)**, or **Custom API**
+  (any OpenAI-compatible `/chat/completions` endpoint on `https://` or loopback
+  `http://`). Remote providers show **Model**, an **Endpoint** row for Custom
+  API, an optional/required **API key** field, a host disclosure note, and a
+  **Save** button; switching back to On-device applies immediately.
+- API requests are made directly from the offscreen document with `fetch` and
+  SSE streaming (with plain-JSON fallback), so no remote scripts or SDKs are
+  loaded and the CSP still allows only local extension scripts. Streaming
+  answers, MCQ/Auto, per-page history, **Stop** (aborts the request), error
+  messages (401/403 key hint, 404 model/URL hint, 429 rate-limit hint, network
+  hint), and Icon only mode all work in API mode. Switching to an API provider
+  terminates the local WebGPU worker; switching back reloads it.
+- Added `optional_host_permissions` (`https://*/*`, `http://localhost/*`,
+  `http://127.0.0.1/*`). No host permission is granted at install: Qumo requests
+  access only to the saved endpoint's host when you press **Save**, and removes
+  the previous host's permission when you switch back to On-device or change
+  endpoints. API keys are stored only in the offscreen document's local storage,
+  are never echoed back to the popup (only `hasKey`), and are retained for the
+  same provider and endpoint when the model name changes.
+- Updated the settings copy away from “local engine” to the provider-neutral
+  “Qumo engine”. Added unit tests for provider presets, URL validation, key
+  retention, request/header construction, SSE parsing, mock local HTTP
+  streaming, error mapping, and abort; manifest tests cover the optional host
+  patterns and the updated CSP `connect-src`. README documents API mode,
+  privacy, permissions, limits, and troubleshooting.
+
 ## v0.3.0 — 2026-12-23
 
 - Decluttered the popup settings panel: the three radio lists for model,

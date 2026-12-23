@@ -94,23 +94,84 @@
 
       <section id="model-panel" class="model-panel" aria-label="Qumo settings" hidden>
         <label class="setting-row">
-          <span id="model-label" class="setting-label">Model</span>
-          <select id="model-select" class="setting-select" name="model-choice">
-            <option value="Qwen3.5-4B-q4f16_1-MLC">Qwen3.5 4B · Best accuracy</option>
-            <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B · Faster</option>
-            <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B · Lightweight</option>
+          <span id="provider-label" class="setting-label">Provider</span>
+          <select id="provider-select" class="setting-select" name="provider">
+            <option value="local">On-device</option>
+            <option value="openai">OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="ollama">Ollama (local)</option>
+            <option value="custom">Custom API</option>
           </select>
         </label>
 
-        <label id="model-source-row" class="setting-row" hidden>
-          <span id="source-label" class="setting-label">Source</span>
-          <select id="model-source-select" class="setting-select" name="model-source">
-            <option value="bundled">Bundled</option>
-            <option value="remote">Download once</option>
-          </select>
-        </label>
+        <div id="local-settings" class="setting-group">
+          <label class="setting-row">
+            <span id="model-label" class="setting-label">Model</span>
+            <select id="model-select" class="setting-select" name="model-choice">
+              <option value="Qwen3.5-4B-q4f16_1-MLC">Qwen3.5 4B · Best accuracy</option>
+              <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B · Faster</option>
+              <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B · Lightweight</option>
+            </select>
+          </label>
 
-        <label class="setting-row">
+          <label id="model-source-row" class="setting-row" hidden>
+            <span id="source-label" class="setting-label">Source</span>
+            <select id="model-source-select" class="setting-select" name="model-source">
+              <option value="bundled">Bundled</option>
+              <option value="remote">Download once</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="api-settings" class="setting-group" hidden>
+          <label class="setting-row">
+            <span id="api-model-label" class="setting-label">Model</span>
+            <input
+              id="api-model-input"
+              class="setting-input"
+              type="text"
+              name="api-model"
+              placeholder="Model name"
+              maxlength="160"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <label id="api-base-row" class="setting-row" hidden>
+            <span id="api-base-label" class="setting-label">Endpoint</span>
+            <input
+              id="api-base-input"
+              class="setting-input"
+              type="url"
+              name="api-base"
+              placeholder="https://host/v1"
+              maxlength="500"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <label id="api-key-row" class="setting-row">
+            <span id="api-key-label" class="setting-label">API key</span>
+            <input
+              id="api-key-input"
+              class="setting-input"
+              type="password"
+              name="api-key"
+              placeholder="Paste API key"
+              maxlength="1000"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <div class="api-actions">
+            <span id="api-note" class="setting-note"></span>
+            <button id="api-save-button" class="button primary small" type="button">Save</button>
+          </div>
+          <p id="api-status" class="setting-note setting-error" hidden></p>
+        </div>
+
+        <label class="setting-row setting-row-top">
           <span id="toolbar-label" class="setting-label">Toolbar</span>
           <select id="toolbar-mode-select" class="setting-select" name="toolbar-mode">
             <option value="popup">Popup</option>

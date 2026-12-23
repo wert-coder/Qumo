@@ -1,0 +1,522 @@
+// Optional OpenAI-compatible API providers. On-device WebGPU remains the
+// default; a remote provider is only used after the user configures it and
+// grants the extension host access to its endpoint. No remote code is loaded.
+
+const PROVIDER_DEFINITIONS = [
+  {
+    id: 'local',
+    label: 'On-device',
+    baseUrl: '',
+    defaultModel: '',
+    needsKey: false,
+    local: true,
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    needsKey: true,
+    maxTokensField: 'max_completion_tokens',
+    streamOptions: true,
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+    needsKey: true,
+    maxTokensField: 'max_tokens',
+    streamOptions: true,
+  },
+  {
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'llama-3.3-70b-versatile',
+    needsKey: true,
+    maxTokensField: 'max_tokens',
+    streamOptions: false,
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama (local)',
+    baseUrl: 'http://localhost:11434/v1',
+    defaultModel: 'qwen3:4b',
+    needsKey: false,
+    maxTokensField: 'max_tokens',
+    streamOptions: false,
+  },
+  {
+    id: 'custom',
+    label: 'Custom API',
+    baseUrl: '',
+    defaultModel: '',
+    needsKey: false,
+    maxTokensField: 'max_tokens',
+    streamOptions: false,
+  },
+];
+
+export const API_PROVIDERS = Object.freeze(
+  PROVIDER_DEFINITIONS.map((provider) => Object.freeze(provider)),
+);
+
+const PROVIDER_MAP = new Map(
+  API_PROVIDERS.map((provider) => [provider.id, provider]),
+);
+
+export const LOCAL_PROVIDER_ID = 'local';
+export const API_CONFIG_KEY = 'apiConfig';
+export const MAX_API_KEY_CHARS = 1000;
+export const MAX_API_MODEL_CHARS = 160;
+export const MAX_API_URL_CHARS = 500;
+
+function emptyLocalConfig() {
+  return { provider: LOCAL_PROVIDER_ID, baseUrl: '', model: '', apiKey: '' };
+}
+
+export function getApiProvider(providerId) {
+  return PROVIDER_MAP.get(providerId) || PROVIDER_MAP.get(LOCAL_PROVIDER_ID);
+}
+
+export function isRemoteProvider(providerId) {
+  const provider = PROVIDER_MAP.get(providerId);
+  return Boolean(provider && !provider.local);
+}
+
+export function isLoopbackHostname(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+/**
+ * Normalize an API base URL and reject anything that would send page text or
+ * keys insecurely: only https, or http on loopback for a local server.
+ */
+export function normalizeBaseUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_API_URL_CHARS) return '';
+  let url;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return '';
+  }
+  if (url.username || url.password) return '';
+  if (url.search || url.hash) return '';
+  if (url.protocol !== 'https:') {
+    if (url.protocol !== 'http:' || !isLoopbackHostname(url.hostname)) return '';
+  }
+  if (!url.hostname) return '';
+  const pathname = url.pathname.replace(/\/+$/, '');
+  return `${url.origin}${pathname}`;
+}
+
+export function apiHostLabel(baseUrl) {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (!normalized) return '';
+  return new URL(normalized).host;
+}
+
+export function hostPermissionPattern(baseUrl) {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (!normalized) return '';
+  const url = new URL(normalized);
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
+export function chatCompletionsUrl(baseUrl) {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (!normalized) return '';
+  if (/\/chat\/completions$/i.test(normalized)) return normalized;
+  return `${normalized}/chat/completions`;
+}
+
+function hasControlChars(value) {
+  return /[\u0000-\u001f\u007f]/.test(value);
+}
+
+/**
+ * Validate a provider config. Returns `{ ok: true, config }` with a normalized
+ * base URL/trimmed fields, or `{ ok: false, error }` with a short message.
+ */
+export function validateApiConfig(raw) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  const providerId =
+    typeof input.provider === 'string' && input.provider
+      ? input.provider
+      : LOCAL_PROVIDER_ID;
+  const provider = PROVIDER_MAP.get(providerId);
+  if (!provider) return { ok: false, error: 'Unknown API provider.' };
+  if (provider.local) return { ok: true, config: emptyLocalConfig() };
+
+  const baseUrl =
+    provider.id === 'custom' ? normalizeBaseUrl(input.baseUrl) : provider.baseUrl;
+  if (!baseUrl) {
+    return {
+      ok: false,
+      error: 'Enter a valid API URL (https, or http on localhost).',
+    };
+  }
+
+  const rawModel = typeof input.model === 'string' ? input.model.trim() : '';
+  if (!rawModel) return { ok: false, error: 'Enter a model name.' };
+  if (rawModel.length > MAX_API_MODEL_CHARS) {
+    return { ok: false, error: 'Model name is too long.' };
+  }
+  if (hasControlChars(rawModel)) {
+    return { ok: false, error: 'Model name contains invalid characters.' };
+  }
+
+  let apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
+  if (apiKey.length > MAX_API_KEY_CHARS) {
+    return { ok: false, error: 'API key is too long.' };
+  }
+  if (hasControlChars(apiKey)) {
+    return { ok: false, error: 'API key contains invalid characters.' };
+  }
+  if (provider.needsKey && !apiKey) {
+    return { ok: false, error: 'Enter an API key.' };
+  }
+  if (provider.id === 'ollama') apiKey = '';
+
+  return {
+    ok: true,
+    config: { provider: provider.id, baseUrl, model: rawModel, apiKey },
+  };
+}
+
+/**
+ * Keep an already-saved key when the user edits the model name (or re-saves)
+ * for the same provider and endpoint without typing the key again.
+ */
+export function validateApiConfigWithKeyRetention(raw, previous) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  const providerId =
+    typeof input.provider === 'string' && input.provider
+      ? input.provider
+      : LOCAL_PROVIDER_ID;
+  const provider = PROVIDER_MAP.get(providerId);
+  let apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
+  if (
+    !apiKey &&
+    provider &&
+    !provider.local &&
+    previous &&
+    isRemoteProvider(previous.provider) &&
+    previous.provider === providerId &&
+    typeof previous.apiKey === 'string' &&
+    previous.apiKey
+  ) {
+    const incomingBase =
+      provider.id === 'custom' ? normalizeBaseUrl(input.baseUrl) : provider.baseUrl;
+    if (incomingBase && incomingBase === previous.baseUrl) {
+      apiKey = previous.apiKey;
+    }
+  }
+  return validateApiConfig({ ...input, provider: providerId, apiKey });
+}
+
+export function resolveStoredApiConfig(raw) {
+  const result = validateApiConfig(raw);
+  if (result.ok && isRemoteProvider(result.config.provider)) {
+    return result.config;
+  }
+  return emptyLocalConfig();
+}
+
+/** Safe view for the popup/background: never includes the API key. */
+export function publicApiConfig(config) {
+  if (!config || typeof config !== 'object' || !isRemoteProvider(config.provider)) {
+    return { provider: LOCAL_PROVIDER_ID, baseUrl: '', model: '', hasKey: false };
+  }
+  return {
+    provider: config.provider,
+    baseUrl: typeof config.baseUrl === 'string' ? config.baseUrl : '',
+    model: typeof config.model === 'string' ? config.model : '',
+    hasKey: typeof config.apiKey === 'string' && config.apiKey.length > 0,
+  };
+}
+
+export function buildChatHeaders(config) {
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  };
+  const key = typeof config?.apiKey === 'string' ? config.apiKey.trim() : '';
+  if (key) headers.Authorization = `Bearer ${key}`;
+  return headers;
+}
+
+export function buildChatRequest(config, { messages, maxTokens }) {
+  const provider = getApiProvider(config?.provider);
+  const body = {
+    model: config?.model,
+    messages,
+    stream: true,
+  };
+  const limit = Number.isFinite(maxTokens)
+    ? Math.max(1, Math.round(maxTokens))
+    : 384;
+  body[provider.maxTokensField || 'max_tokens'] = limit;
+  const modelName = String(config?.model || '');
+  // Reasoning models on OpenAI reject temperature unless it is the default.
+  const openAiReasoning =
+    provider.id === 'openai' && /^(o\d|gpt-5)/i.test(modelName);
+  if (!openAiReasoning) body.temperature = 0;
+  if (provider.streamOptions) body.stream_options = { include_usage: true };
+  return body;
+}
+
+/**
+ * Incremental server-sent-events parser. `onData` receives each joined event
+ * `data:` payload; call `flush()` once the stream ends.
+ */
+export function createSseParser(onData) {
+  let lineBuffer = '';
+  let dataLines = [];
+
+  const dispatch = () => {
+    if (dataLines.length === 0) return;
+    const data = dataLines.join('\n');
+    dataLines = [];
+    onData(data);
+  };
+
+  const processLine = (rawLine) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    if (line === '') {
+      dispatch();
+      return;
+    }
+    if (line.startsWith(':')) return;
+    if (line.startsWith('data:')) {
+      let value = line.slice(5);
+      if (value.startsWith(' ')) value = value.slice(1);
+      dataLines.push(value);
+    }
+  };
+
+  return {
+    push(chunk) {
+      lineBuffer += chunk;
+      let newlineIndex = lineBuffer.indexOf('\n');
+      while (newlineIndex !== -1) {
+        const line = lineBuffer.slice(0, newlineIndex);
+        lineBuffer = lineBuffer.slice(newlineIndex + 1);
+        processLine(line);
+        newlineIndex = lineBuffer.indexOf('\n');
+      }
+    },
+    flush() {
+      if (lineBuffer.length > 0) {
+        processLine(lineBuffer);
+        lineBuffer = '';
+      }
+      dispatch();
+    },
+  };
+}
+
+function contentToText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  let text = '';
+  for (const part of content) {
+    if (typeof part === 'string') text += part;
+    else if (part && typeof part === 'object' && typeof part.text === 'string') {
+      text += part.text;
+    }
+  }
+  return text;
+}
+
+/**
+ * Read an OpenAI-compatible streaming delta, a non-streaming completion, or an
+ * error payload.
+ */
+export function readCompletionChunk(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return { content: '', usage: null, error: '' };
+  }
+  if (payload.error) {
+    const error =
+      typeof payload.error === 'string'
+        ? payload.error
+        : typeof payload.error.message === 'string'
+          ? payload.error.message
+          : JSON.stringify(payload.error);
+    return { content: '', usage: null, error: String(error) };
+  }
+  const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
+  let content = '';
+  if (choice) {
+    if (choice.delta && choice.delta.content !== undefined) {
+      content = contentToText(choice.delta.content);
+    } else if (choice.message && choice.message.content !== undefined) {
+      content = contentToText(choice.message.content);
+    } else if (typeof choice.text === 'string') {
+      content = choice.text;
+    }
+  }
+  let usage = null;
+  if (payload.usage && typeof payload.usage === 'object') {
+    const prompt = Number(payload.usage.prompt_tokens);
+    const completion = Number(payload.usage.completion_tokens);
+    if (Number.isFinite(prompt) || Number.isFinite(completion)) {
+      usage = {
+        prompt_tokens: Number.isFinite(prompt) ? prompt : 0,
+        completion_tokens: Number.isFinite(completion) ? completion : 0,
+      };
+    }
+  }
+  return { content, usage, error: '' };
+}
+
+function extractApiErrorMessage(bodyText) {
+  const text = String(bodyText || '').trim();
+  if (!text) return '';
+  try {
+    const parsed = JSON.parse(text);
+    const error = parsed?.error;
+    if (typeof error === 'string') return error;
+    if (error && typeof error.message === 'string') return error.message;
+    if (typeof parsed?.message === 'string') return parsed.message;
+  } catch {
+    // Plain-text error bodies are shown as-is.
+  }
+  return text;
+}
+
+export function describeApiError(status, bodyText) {
+  const detail = extractApiErrorMessage(bodyText).replace(/\s+/g, ' ').slice(0, 300);
+  let hint = '';
+  if (status === 401 || status === 403) {
+    hint = ' Check the API key in Qumo settings.';
+  } else if (status === 404) {
+    hint = ' Check the model name and API URL.';
+  } else if (status === 429) {
+    hint = ' Rate limit reached; try again shortly.';
+  }
+  const head = detail ? `API error ${status}: ${detail}` : `API error ${status}.`;
+  return `${head}${hint}`;
+}
+
+/**
+ * Send a streaming chat-completions request and return `{ text, usage }`.
+ * Falls back to a plain JSON response when the endpoint ignores `stream`.
+ */
+export async function streamChatCompletion({
+  config,
+  messages,
+  maxTokens,
+  signal,
+  onDelta,
+  fetchImpl = fetch,
+} = {}) {
+  const url = chatCompletionsUrl(config?.baseUrl);
+  if (!url) {
+    throw new Error('API URL is invalid. Open settings and check the endpoint.');
+  }
+  const host = apiHostLabel(config.baseUrl) || 'the API';
+  const body = buildChatRequest(config, { messages, maxTokens });
+
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'POST',
+      headers: buildChatHeaders(config),
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new Error(
+      `Could not reach ${host}. Check the API URL, network, and host permission.`,
+    );
+  }
+
+  if (!response.ok) {
+    let text = '';
+    try {
+      text = await response.text();
+    } catch {
+      // Keep the status-only error message.
+    }
+    throw new Error(describeApiError(response.status, text));
+  }
+
+  const contentType = String(
+    response.headers?.get?.('content-type') || '',
+  ).toLowerCase();
+  const canStream = Boolean(response.body?.getReader);
+  if (contentType.includes('application/json') || !canStream) {
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error('The API returned an unreadable response.');
+    }
+    const chunk = readCompletionChunk(payload);
+    if (chunk.error) throw new Error(`API error: ${chunk.error}`);
+    if (chunk.content && onDelta) onDelta(chunk.content);
+    return { text: chunk.content || '', usage: chunk.usage };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let usage = null;
+  let streamError = '';
+  let finished = false;
+
+  const parser = createSseParser((data) => {
+    if (finished) return;
+    if (data.trim() === '[DONE]') {
+      finished = true;
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const chunk = readCompletionChunk(payload);
+    if (chunk.error) {
+      streamError = chunk.error;
+      finished = true;
+      return;
+    }
+    if (chunk.usage) usage = chunk.usage;
+    if (chunk.content) {
+      text += chunk.content;
+      if (onDelta) onDelta(text);
+    }
+  });
+
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parser.push(decoder.decode(value, { stream: true }));
+    }
+    if (!finished) {
+      parser.push(decoder.decode());
+      parser.flush();
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new Error(`The API stream stopped: ${error?.message || error}`);
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // The stream may already be closed.
+    }
+  }
+
+  if (streamError) throw new Error(`API error: ${streamError}`);
+  return { text, usage };
+}
