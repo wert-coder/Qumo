@@ -22,7 +22,7 @@ option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
 full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.7.0`**: systematic release versioning was added
+current release version is **`0.8.0`**: systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
 agreement (86/86 unit tests then). `ui-declutter` replaced the popup's radio
@@ -38,7 +38,10 @@ writer), merged as `v0.6.0`. `more-browsers` adds Chromium browser support
 beyond Brave (Brave, Chrome, Edge, Chromium, Vivaldi, Opera) with browser-aware
 shortcut hints and WebGPU messages (`src/browser.js`); it is verified with
 124/124 unit tests plus Chrome for Testing 159 on macOS in an isolated headless
-profile, merged with tag `v0.7.0`. The popup remains the normal mode: a 360 px
+profile, merged with tag `v0.7.0`. `long-page-chunking` adds chunked reading and
+summarization of long pages plus Stop during chunked and MCQ work, verified
+with 135/135 unit tests and isolated headless Brave E2E, merged with tag
+`v0.8.0`. The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the model
@@ -49,6 +52,30 @@ reloaded by the agent).
 
 ## Done
 
+- Added long-page chunking on `long-page-chunking` (v0.8.0): `src/chunks.js`
+  splits normalized page text into ordered ~8,000-character chunks at
+  paragraph, line, sentence, then word boundaries; `buildPageContext` keeps
+  the whole 60,000-raw-character transport slice and reports `chunkCount`
+  instead of cutting at 8,000 characters, and offscreen `cleanPage` keeps the
+  full transport slice. Ask selects up to 3 chunks (8,000 chars budget) by
+  question-term overlap and marks the request partial when any chunk is left
+  out; with no lexical match it scans every chunk for a short fact or `NONE`
+  and answers from the collected excerpts or replies `Not in the page.`.
+  Summary questions map-reduce (1–3 bullets per chunk, then a combined 2–4
+  bullet summary). MCQ/Auto select relevant chunks per question. Chunk
+  summary/combine/scan prompts delimit page text and notes as untrusted data.
+  The popup context line stays `Page · N chars` with a `Read in M chunks.`
+  tooltip; only transport-capped captures show `Part of page · N of M chars`.
+  Stop works during chunk summaries, chunk scans, and MCQ/Auto and preserves
+  produced text. Added `test/chunks.test.mjs` and updated capture, prompt, and
+  source-hook tests (135/135). Verified in isolated headless Brave on macOS
+  with bundled Qwen3.5 4B WebGPU: a 17,853-character article (3 chunks)
+  answered `ORION-7` from chunk 2, answered `Ada Lovelace` through the
+  no-lexical-match scan, and produced a combined summary; a 17,358-character
+  quiz page answered all 3 MCQs across chunks, and Stop during MCQ kept
+  `1. B.`. A separate run verified Stop during a chunked summary and during a
+  chunk scan. Normal Brave and non-Brave browser long-page checks remain
+  manual.
 - Added Chromium browser support beyond Brave on `more-browsers` (v0.7.0):
   `src/browser.js` detects Brave, Chrome, Edge, Chromium, Vivaldi, and Opera
   from `navigator.brave`, distinctive UA tokens, `navigator.userAgentData.brands`,
@@ -702,7 +729,12 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   (misses Q1, Q6, Q24, Q30).
 - Ask routing is heuristic; ambiguous questions can be routed to the wrong
   side. The popup does not expose a manual route override.
-- Long pages are capped at 8,000 characters, not chunked.
+- Long pages within the 60,000-raw-character transport cap are read in
+  ~8,000-character chunks: Ask selects relevant chunks or scans them,
+  summaries map-reduce, and MCQ/Auto selects per question. Pages beyond the
+  transport cap are still capped and marked partial. Chunk selection is
+  lexical, so unusual wording can trigger the slower scan or miss, and chunked
+  summaries make several model calls and take longer.
 - Three models are selectable: `Qwen3.5-4B-q4f16_1-MLC` (default, best
   accuracy), `Qwen3-4B-q4f16_1-MLC` (faster), and `Qwen3-1.7B-q4f16_1-MLC`
   (lightweight).
@@ -719,7 +751,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (124 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (135 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -730,7 +762,9 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 3. Open a normal page (for example `https://example.com/`) and optionally
    select a paragraph. Click the pinned icon and confirm the toolbar-anchored
    popup opens, reads the selection or page, and shows `Selection · N chars`,
-   `Page · N chars`, or `Part of page · 8,000 of N chars`. Confirm the header
+   `Page · N chars` (with a `Read in N chunks.` tooltip on multi-chunk pages),
+   or `Part of page · N of M chars` for captures past the 60,000-character
+   transport cap. Confirm the header
    model button shows **Qwen3.5 4B**, and clicking it opens the model panel with
    **Qwen3.5 4B** selected by default and, when bundled, **Bundled** selected
    in the Source row.
@@ -790,7 +824,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     between the Qumo popup and icon-only mode**, and that the settings panel
     shows the active shortcut.
 18. Windows (manual, not run by the agent): on a Windows 10/11 PC, download
-    `qumo-v0.6.0-download-once.zip` from
+    the latest `qumo-v<version>-download-once.zip` release asset from
     `https://github.com/wert-coder/Qumo/releases/latest`, extract it, load the
     extracted folder unpacked in Brave, and confirm the popup, model download,
     API mode, and shortcuts. On a copy of the repository with Node.js 20+ LTS,
@@ -802,6 +836,15 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     Vivaldi, or Opera, and confirm the popup captures the page, the model loads
     with WebGPU, Ask/MCQ/Auto work, the settings panel shows that browser's
     shortcuts hint, and `Alt+Shift+P` / `Alt+Shift+Q` work.
+20. Long pages (manual in normal Brave and other browsers): open a long
+    article (over 8,000 characters), reopen the popup, confirm
+    `Page · N chars` and the `Read in N chunks.` tooltip, ask about a fact near
+    the end (selected or scanned), ask `Summarize this page.` and confirm
+    `Summarizing part 1 of N…` progress followed by combined bullets, and
+    press **Stop** during the summary to confirm partial/stopped output
+    remains. Do the same for a long quiz page with **MCQ**, stopping after the
+    first streamed line, and open a page over 60,000 characters to confirm
+    `Part of page · N of M chars`.
 
 No raw browser profiles, logs, or performance captures are committed. The
 curated README artwork in `docs/assets/` (two banners and six popup captures)

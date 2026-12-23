@@ -272,7 +272,9 @@ function renderContext() {
     contextText.title = `Only part of the ${label} was read.`;
   } else {
     contextText.textContent = `${display} · ${formatCount(ctx.text.length)} chars`;
-    contextText.title = contextText.textContent;
+    const chunkCount = Number.isFinite(ctx.chunkCount) ? ctx.chunkCount : 1;
+    contextText.title =
+      chunkCount > 1 ? `Read in ${chunkCount} chunks.` : contextText.textContent;
   }
 }
 

@@ -9,7 +9,7 @@ const PAGE_NOUNS =
 
 const PAGE_SIGNAL_RE = new RegExp(
   `\\b(?:this|the|that)\\s+(?:${PAGE_NOUNS})\\b|` +
-    '\\b(?:summarize|summarise|summary|tl;?dr|main idea|main point|key points?|key takeaways?|takeaways?|outline)\\b|' +
+    '\\b(?:summarize|summarise|summary|tl;?dr|main idea|main point|key points?|key takeaways?|takeaways?|outline|overview|gist)\\b|' +
     '\\b(?:according to|in this (?:page|article|text|document|post)|on this (?:page|site|website)|from the (?:page|article|text|passage|author|document))\\b|' +
     '\\b(?:does|did)\\s+(?:it|the (?:page|article|text|author|site|website|document))\\s+say\\b|' +
     '\\b(?:who|what)\\s+(?:wrote|made|created|built|published|owns?|runs?)\\s+(?:this|it)\\b|' +

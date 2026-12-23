@@ -227,10 +227,15 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /new WebWorkerMLCEngine\(nextWorker, \{/);
   assert.match(source, /nextEngine\.reload\(modelDef\.id\)/);
   assert.match(source, /extra_body:\s*\{\s*enable_thinking:\s*false\s*\}/);
-  assert.match(
-    source,
-    /buildQuestionChatMessages\(item, quizFallback \? '' : referenceText, \{/,
-  );
+  assert.match(source, /buildQuestionChatMessages\(/);
+  assert.match(source, /quizFallback \? '' : questionReference/);
+  assert.match(source, /selectRelevantChunks\(referenceChunks, query/);
+  assert.match(source, /splitIntoChunks\(effectivePage\.text, CHUNK_CHARS\)/);
+  assert.match(source, /isSummaryRequest\(question\)/);
+  assert.match(source, /buildChunkSummaryMessages\(chunks\[index\], index, chunks\.length\)/);
+  assert.match(source, /buildCombinedSummaryMessages\(notes\)/);
+  assert.match(source, /buildChunkScanMessages\(question, chunks\[index\], index, chunks\.length\)/);
+  assert.match(source, /referenceChunks = referenceText/);
   assert.match(source, /buildQuizRecallMessages\(item\)/);
   assert.match(source, /matchRecallOption\(recallText, item\)/);
   assert.match(source, /hasReferenceFacts\(referenceText\)/);
