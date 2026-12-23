@@ -697,3 +697,30 @@ decisions.
   reload); duplicating capture and parsing logic in `background.js` (drift and
   duplicate test surface); persisting full compact answers in session storage
   (stale text, larger state).
+
+## 2026-12-23 — Systematic SemVer versioning per shipped change
+
+- **Decision:** Track one release version `X.Y.Z` across `package.json`,
+  `package-lock.json` (top-level and `packages[""]`), and `src/manifest.json`.
+  Pre-1.0, feature branches bump the minor version (`0.2.0` → `0.3.0`), fix
+  branches bump the patch version, breaking changes bump minor until `1.0.0`,
+  and docs/test-only branches do not bump. Add
+  `npm run version:bump -- <patch|minor|major|X.Y.Z>` (`scripts/version.mjs`)
+  to update all three files in place without reformatting JSON, require a
+  matching `## vX.Y.Z — YYYY-MM-DD` section in `CHANGELOG.md`, tag the merge
+  commit `vX.Y.Z` on `main`, and push the tag. `test/version.test.mjs` fails if
+  the version files or current changelog heading drift apart. Retroactively set
+  the current release to `v0.2.0` for the Qumo rebrand/README and icon-only
+  compact MCQ mode, which both landed after the legacy `v0.1` tag
+  (`v0.1.0` in the changelog).
+- **Reason:** Changes were shipping while the manifest and package stayed at
+  `0.1.0`, which makes installed builds indistinguishable in `brave://extensions`
+  and makes tags/releases ambiguous. Updating in the same branch keeps the
+  version honest as work lands, and the test prevents forgetting the manifest,
+  lockfile, or changelog.
+- **Alternatives rejected:** Manual one-file edits (easy to desync across the
+  three copies); `npm version` alone (does not update `src/manifest.json` and
+  creates its own tags); reformatting JSON through a generic serializer (noisy
+  diffs); bumping only at large phase boundaries (the user asked to update as
+  changes land); rewriting the existing legacy `v0.1` tag or old commits
+  (history is append-only and the tag was already pushed).

@@ -1,8 +1,17 @@
 # Changelog
 
-User-visible changes by phase. Dates are in UTC.
+User-visible changes by release. Dates are in UTC. Versions and tags follow
+the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
+the patch version, and the tag matches `package.json`, `package-lock.json`,
+and `src/manifest.json`.
 
-## Unreleased — Icon-only compact MCQ mode (`compact-mode`)
+## v0.2.0 — 2026-12-23
+
+- Started systematic release versioning: package, lockfile, and manifest now
+  share `0.2.0`, with `npm run version:bump` and a test enforcing agreement
+  with this changelog.
+
+### Icon-only compact MCQ mode (`compact-mode`)
 
 - Added **Icon only** toolbar mode: switch **Toolbar** to **Icon only** in the
   model panel (or press `Alt+Shift+Q` / `⌥⇧Q`) and the popup is disabled.
@@ -29,7 +38,7 @@ User-visible changes by phase. Dates are in UTC.
   worker for compact mode; no `contextMenus` or host permissions). README
   documents Icon only mode with a new settings screenshot.
 
-## Unreleased — Qumo branding, new icon, and README overhaul (`qumo-rebrand-readme`)
+### Qumo branding, new icon, and README overhaul (`qumo-rebrand-readme`)
 
 - Renamed the project and extension from Page Notes to **Qumo** across the
   manifest, popup, engine, prompts, package metadata, logs, and docs. Internal
@@ -44,7 +53,9 @@ User-visible changes by phase. Dates are in UTC.
 - Renamed the GitHub repository to `wert-coder/Qumo` and updated its
   description and topics.
 
-## Unreleased — Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
+## v0.1.0 — 2026-12-23 (legacy tag `v0.1`)
+
+### Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
 
 - Added **Qwen3.5 4B** (`Qwen3.5-4B-q4f16_1-MLC`, 81 files, 2,269.9 MB) as the
   default model for best accuracy. The lineup is now **Qwen3.5 4B** (Best
@@ -74,7 +85,7 @@ User-visible changes by phase. Dates are in UTC.
   the generic `page` key. Ask routing now treats quiz/form/survey/worksheet as
   page nouns.
 
-## Unreleased — Qwen3 4B default and in-popup model choice (`phase-1-4b`)
+### Qwen3 4B default and in-popup model choice (`phase-1-4b`)
 
 - Added **Qwen3 4B** (`Qwen3-4B-q4f16_1-MLC`) as the default model and kept
   **Qwen3 1.7B** as a lighter, faster fallback. A compact **Model** row
@@ -94,7 +105,7 @@ User-visible changes by phase. Dates are in UTC.
 - `npm run model:download` now accepts a model ID or `all` (defaults to 4B), and
   `npm run build` bundles every complete model folder under `models/<modelId>/`.
 
-## Unreleased — Google Forms quizzes and cleaner MCQ answers
+### Google Forms quizzes and cleaner MCQ answers
 
 - MCQ and Auto now read ARIA radio/checkbox question groups, including Google
   Forms quizzes that have no `1.` numbering. Up to 40 questions are captured.
@@ -107,7 +118,7 @@ User-visible changes by phase. Dates are in UTC.
   The fictional prompt example that occasionally leaked into answers was
   removed.
 
-## Unreleased — optional bundled model (`phase-1-model`)
+### Optional bundled model (`phase-1-model`)
 
 - Qumo can now be built with the model bundled in the extension
   (`dist/models/`). The first load copies the 33 bundled files (~934 MB) into
@@ -126,7 +137,7 @@ User-visible changes by phase. Dates are in UTC.
 - The popup progress line now distinguishes preparing/copying the bundled model
   from downloading and loading.
 
-## Unreleased — smoother popup workflow (`phase-1-model`)
+### Smoother popup workflow (`phase-1-model`)
 
 - The local model now lives in an extension offscreen document and **stays
   loaded when the popup closes**. Reopening the popup on the same page is quick
@@ -166,7 +177,7 @@ User-visible changes by phase. Dates are in UTC.
   Docs export handling, Stop, and the minimal light/dark 360 px popup are
   unchanged.
 
-## Phase 1 — Local model and toolbar popup (reworked on `phase-1-model`)
+### Local model and toolbar popup (reworked on `phase-1-model`)
 
 - Added the Qumo Manifest V3 extension for Brave with only `activeTab`,
   `scripting`, and `storage` permissions.

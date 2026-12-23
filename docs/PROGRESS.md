@@ -20,8 +20,12 @@ unit tests, full 3-model build **5.4 GB**, 3 wasm runtimes) and merged to
 clicking the Qumo icon answers quiz pages without opening a popup, with the
 option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
-implemented, verified in isolated headless Brave (83/83 unit tests, full build,
-zero new permissions), and merged to `main` on 2026-12-23. The popup remains the normal mode: a 360 px native toolbar popup with
+implemented, verified in isolated headless Brave (83/83 unit tests at merge,
+full build, zero new permissions), and merged to `main` on 2026-12-23. The
+current release version is **`0.2.0`**: systematic release versioning was added
+on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
+Qumo rebrand and compact mode, with tests enforcing version-file and changelog
+agreement (86/86 unit tests now). The popup remains the normal mode: a 360 px native toolbar popup with
 automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
 per-page chat history. An optional bundled-model mode shows a **Source**
 selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
@@ -35,7 +39,15 @@ by the agent).
 - Initialized Git on `main`; phase work is on `phase-1-model`; the Qwen3 4B
   follow-up is on `phase-1-4b`; `phase-1-accuracy-ui` added the current
   accuracy/UI work; `qumo-rebrand-readme` handled the Qumo rename; compact MCQ
-  mode was developed on `compact-mode` and merged to `main`.
+  mode was developed on `compact-mode` and merged to `main`; release versioning
+  was set up on `versioning` and bumps the current release to `0.2.0`.
+- Added systematic versioning: `package.json`, `package-lock.json`, and
+  `src/manifest.json` share one `X.Y.Z` version, `npm run version:bump -- <patch|minor|major|X.Y.Z>`
+  updates them without reformatting, `test/version.test.mjs` enforces that the
+  three files and the current `CHANGELOG.md` release heading agree, and each
+  feature/fix merge gets a `vX.Y.Z` tag on `main`. `CHANGELOG.md` headings are
+  now versioned (`v0.2.0` for rebrand + compact mode, `v0.1.0` for the legacy
+  `v0.1` tag).
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.
@@ -608,7 +620,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (83 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (86 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once

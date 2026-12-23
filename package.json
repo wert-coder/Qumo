@@ -1,13 +1,14 @@
 {
   "name": "qumo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Minimal Brave popup that reads the current page and answers with a local WebGPU model.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "model:download": "node scripts/fetch-model.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "version:bump": "node scripts/version.mjs"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.89"
