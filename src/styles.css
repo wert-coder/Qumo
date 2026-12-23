@@ -71,8 +71,8 @@ body {
 .app {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 13px;
+  gap: 7px;
+  padding: 11px 13px 12px;
 }
 
 .topbar {
@@ -306,20 +306,28 @@ progress::-webkit-progress-value {
 .model-panel {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 9px 10px;
+  gap: 6px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
 
-.setting {
+.setting-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.setting-row + .setting-row {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 .setting-label {
+  flex: none;
+  width: 44px;
   color: var(--faint);
   font-size: 10px;
   font-weight: 600;
@@ -327,100 +335,35 @@ progress::-webkit-progress-value {
   text-transform: uppercase;
 }
 
-.model-options {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.model-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 27px;
-  padding: 3px 6px;
+.setting-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
   border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.2;
   cursor: pointer;
 }
 
-.model-option:hover {
-  background: var(--surface-hover);
+.setting-select:hover:not(:disabled) {
+  border-color: var(--border-strong);
 }
 
-.model-option input,
-.source-option input {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--text);
-}
-
-.model-option input:disabled,
-.source-option input:disabled {
-  cursor: default;
-}
-
-.model-option:has(input:disabled),
-.source-option:has(input:disabled) {
+.setting-select:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-.model-option-name {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.model-option-note {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.setting-source,
-.setting-toolbar {
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.setting-source .setting-label,
-.setting-toolbar .setting-label {
-  flex: none;
-}
-
 .setting-note {
-  margin: -3px 0 0;
+  margin: 0;
   color: var(--faint);
   font-size: 10.5px;
   line-height: 1.4;
-}
-
-.source-options {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.source-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.source-option:hover {
-  color: var(--text);
 }
 
 .notice {
@@ -546,8 +489,7 @@ textarea:focus-visible {
 .model-button:focus-visible,
 .button:focus-visible,
 .link-button:focus-visible,
-.model-option input:focus-visible,
-.source-option input:focus-visible {
+.setting-select:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

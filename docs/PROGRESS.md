@@ -22,10 +22,12 @@ option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
 full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.2.0`**: systematic release versioning was added
+current release version is **`0.3.0`**: systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
-agreement (86/86 unit tests now). The popup remains the normal mode: a 360 px native toolbar popup with
+agreement (86/86 unit tests now). `ui-declutter` replaced the popup's radio
+lists with compact single-line Model/Source/Toolbar dropdowns and bumped the
+release to `0.3.0`. The popup remains the normal mode: a 360 px native toolbar popup with
 automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
 per-page chat history. An optional bundled-model mode shows a **Source**
 selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
@@ -53,6 +55,10 @@ by the agent).
   “How it works” walkthrough, and an **Acceptable use and disclaimer** section
   covering permitted use, automatic agreement by use, sole user responsibility,
   and release of the creator/contributors/third parties from liability.
+- Decluttered the popup model panel on `ui-declutter`: replaced radio lists
+  for Model/Source/Toolbar with native selects (same choices, smaller panel)
+  and tightened app/panel spacing; bumped `0.3.0` and updated README wording and
+  tests.
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.

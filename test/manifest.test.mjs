@@ -64,6 +64,9 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /id="model-panel"/);
   assert.match(html, /id="model-button-label"/);
   assert.match(html, /aria-controls="model-panel"/);
+  assert.match(html, /<select id="model-select"/);
+  assert.match(html, /<select id="model-source-select"/);
+  assert.match(html, /<select id="toolbar-mode-select"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
   assert.match(html, /name="toolbar-mode"/);
@@ -73,6 +76,7 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /value="Qwen3\.5-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);
+  assert.doesNotMatch(html, /type="radio"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.equal((html.match(/<script\b/gi) || []).length, 1);

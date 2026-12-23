@@ -747,3 +747,23 @@ decisions.
   a long formal EULA or legalistic terms (poor fit for a small open project and
   not legal advice); omitting the academic-integrity and permitted-use limits
   (leaves the intended scope unclear).
+
+## 2026-12-23 — Declutter the settings panel with compact selects
+
+- **Decision:** Replace the model panel's three radio-list groups (three model
+  rows with sublabels, Source, Toolbar) with three single-line native
+  `<select>` rows: **Model** (`Qwen3.5 4B · Best accuracy`, `Qwen3 4B · Faster`,
+  `Qwen3 1.7B · Lightweight`), **Source** (shown only when the selected model
+  is bundled), and **Toolbar** (`Popup` / `Icon only`). Keep the same IDs for
+  the panel, model button, compact note, and source row; reduce app gap/padding
+  and panel spacing slightly.
+- **Reason:** The user said the many options made the UI feel cluttered and
+  asked to make it more discreet. Native dropdowns show one current choice per
+  row instead of exposing every option at once, cut the open panel height,
+  and leave room for the optional API settings without turning the popup into
+  a dense form.
+- **Alternatives rejected:** Keeping radio lists and adding more rows for API
+  settings (more clutter); a separate options page (extra surface and breaks
+  the quick toolbar workflow); removing model/source/toolbar choices
+  (regresses existing features); hiding settings behind a second click on an
+  icon-only button (harder to discover/access with a keyboard).
