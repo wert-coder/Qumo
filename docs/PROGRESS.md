@@ -93,6 +93,15 @@ reloaded by the agent).
 
 ## Done
 
+- Shortened `README.md` on `docs-readme-short` (docs-only, no version bump or
+  tag): cut it from ~450 to ~295 lines, moved `## Install` up front as a
+  plain-language 7-step download/load walkthrough for non-technical users
+  (release zip, unzip, browser extension pages, Developer mode, Load unpacked,
+  pin, open a page) with a first-use model-download note and short Windows/
+  source alternatives; trimmed the guide, API, privacy, limits, and
+  troubleshooting sections, and moved Minimal-mode state/navigation reference,
+  installer troubleshooting, and a troubleshooting reference into
+  `docs/TECHNICAL.md`. `npm test` 168/168.
 - Simplified documentation on `docs-readme-technical` (docs-only, no version
   bump or tag): rewrote `README.md` for end users, added
   `docs/TECHNICAL.md` for verified status, architecture/pipeline internals,

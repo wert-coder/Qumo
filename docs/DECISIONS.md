@@ -1480,3 +1480,28 @@ decisions.
   superseded notes are marked instead); adding a docs/link test beyond the
   existing license/version assertions (relative links and anchors were checked
   in the shell for this pass).
+
+## 2026-12-23 — Shorter README with a plain-language install path
+
+- **Decision:** Tighten `README.md` again from ~450 to ~295 lines and put a
+  plain-language "Download and load the extension" walkthrough at the top of
+  `## Install`: download the release zip, unzip, open the browser's extensions
+  page (with copy-paste addresses), enable Developer mode, Load unpacked, pin
+  Qumo, and open a normal page. Keep a short Windows installer note and a
+  source-build block for developers, plus short Models, Requirements, Supported
+  browsers, Quick start, Icon-only, API, Privacy, Limits, Troubleshooting,
+  full disclaimer, license, and documentation sections. Move removed reference
+  detail (Minimal-mode states/navigation, installer troubleshooting, and a
+  general troubleshooting reference) into `docs/TECHNICAL.md`.
+- **Reason:** The first simplification still read like a manual (450 lines) and
+  buried installation among technical options. Non-technical users need one
+  obvious download-and-install path before model, API, or architecture detail;
+  maintainers keep the removed specifics in the technical companion.
+- **Alternatives rejected:** folding install into the intro paragraph (loses
+  the numbered steps); giving all three install options equal weight
+  (distracting for non-technical users; Windows and source builds are now
+  short secondary sections); dropping the full disclaimer or license text
+  (hides required notices and breaks the existing license assertions);
+  deleting the provider or model information (useful user-facing choices);
+  keeping technical troubleshooting detail in the README (belongs in
+  `TECHNICAL.md`).

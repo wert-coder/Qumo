@@ -152,6 +152,30 @@ flowchart LR
    letter icon, question-number badge, and tooltip per tab. An invisible
    page listener forwards `[` and `]` to the worker while Minimal mode is on.
 
+### Minimal (icon-only) mode details
+
+- **On/off:** the **Minimal** header button or `Alt+Shift+Q` (`⌥⇧Q`) toggles
+  the mode; the popup closes and the choice is persisted. The button is
+  disabled while Qumo is capturing or answering.
+- **Icon and badge:** while working with no answers yet, the badge shows `…`.
+  As answers arrive, the icon shows the current option letter (`A`–`F`, or `?`
+  for `Unsure` / `Not in the page.`) and the badge shows the question number.
+  The tooltip shows the position (`Q<number>/<total>`), answer text, reason,
+  and `click: next · [ / ]: prev/next`.
+- **Other states:** a plain icon means the tab has no active session; a `?`
+  icon with badge `0` means no MCQs were found; a `?` icon with a red `!` badge
+  means the page could not be read or the model errored; clicking retries.
+  Navigating a tab clears its compact session and icon.
+- **Navigation:** clicking the icon advances and wraps after the last answer;
+  `[` / `]` move previous/next. Bracket keys are ignored in text inputs,
+  textareas, selects, editable content, and during IME composition. Each tab
+  keeps its own index, and a tab revisiting the same page reuses the saved MCQ
+  answer from that page's thread.
+- **Returning:** `Alt+Shift+P` leaves Minimal mode and opens the popup;
+  `Alt+Shift+Q` also leaves Minimal mode. On Chromium before 127 the shortcut
+  may fail to open the popup, but Minimal mode is still left so the next
+  toolbar click opens the popup.
+
 ## Page capture and storage details
 
 **Context line:** `Selection · N chars`, `Page · N chars`, or
@@ -348,6 +372,20 @@ guidance. The `.cmd` wrapper, PowerShell 5.1, clipboard, browser launch, and
 physical Windows **Load unpacked** flow are still manual checks; the script's
 download, checksum, extraction, in-place update, and prompt logic were run on
 macOS under PowerShell 7.7.1.
+
+**Installer troubleshooting:** if the file came from a downloaded zip,
+right-click it → **Properties** → **Unblock** first, then run it from Command
+Prompt. If PowerShell execution is restricted, run
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1`.
+`Setup failed: No download-once zip asset...` usually means the GitHub release
+API was unavailable or rate-limited: download the latest
+`qumo-v<version>-download-once.zip` and pass it with `install-windows.cmd -ZipFile`,
+or set `GITHUB_TOKEN`. `The folder already exists and is not a Qumo install`
+means the target is a non-empty folder that is not a previous Qumo install;
+choose another folder with `-InstallDir`. `Manifest file is missing or
+unreadable` when loading unpacked means the parent folder was selected instead
+of the folder that directly contains `manifest.json` (`dist\` for source
+builds, `%LOCALAPPDATA%\Programs\Qumo`, or the extracted release folder).
 
 ## API mode details
 
@@ -560,6 +598,35 @@ nothing and has no server.
   not supported. Verified on Apple Silicon macOS with isolated headless Brave
   and Chrome for Testing; Edge, Vivaldi, Opera, Chromium, Windows, and Linux
   runs are not independently verified.
+
+## Troubleshooting reference
+
+- **WebGPU unavailable / no compatible GPU:** local mode needs a recent Brave,
+  Chrome, or Edge build with WebGPU; check `brave://gpu`, `chrome://gpu`, or
+  `edge://gpu`, enable hardware acceleration, update the GPU driver, restart the
+  browser, and try **Qwen3 1.7B**, **Retry**, or API mode. The adapter fallback
+  order is described under [Local runtime and recovery](#local-runtime-and-recovery).
+- **Old or blank popup after rebuilding:** run `npm run build`, click **Reload**
+  on the browser's extensions page, and reopen the popup.
+- **Slow first load or cached model missing:** download-once builds fetch the
+  weights from Hugging Face once; bundled builds copy
+  `dist/models/<modelId>/` into the browser cache on first load. Press
+  **Retry** if a cached entry is missing; in a bundled build whose **Source** is
+  **Download once**, switch to **Bundled** if bundled files are available.
+- **Unreadable page / partial page:** restricted pages and PDF viewers show
+  `Can't read this page.`; empty pages show `No readable text on this page.`;
+  pages over 60,000 raw characters show `Part of page · N of M chars`. **Read
+  again** rereads the page, **Clear** deletes its thread, and **Stop** keeps the
+  partial reply.
+- **API failures:** `API key needed` appears when a memory-only key was cleared
+  at browser exit; the non-secret settings remain and Ask/MCQ/Auto plus Minimal
+  stay disabled until the key is entered again. `Saved, but the connection test
+  failed:` leaves the settings saved and shows the provider error in the open
+  panel; `401`/`403` usually means a bad key or missing Cloudflare token
+  permission, `404` a wrong model or URL, `429` rate limiting, and
+  `Could not reach` or a timeout points to the URL, network, or host permission.
+  See [API mode details](#api-mode-details) and
+  [Connection test and saved-state UI](#connection-test-and-saved-state-ui).
 
 ## Development and tests
 
