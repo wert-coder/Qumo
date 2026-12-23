@@ -3,16 +3,19 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
   API_PROVIDERS,
+  apiConfigForStorage,
   apiHostLabel,
   buildChatHeaders,
   buildChatRequest,
   chatCompletionsUrl,
+  cloudflareBaseUrl,
   createSseParser,
   describeApiError,
   getApiProvider,
   hostPermissionPattern,
   isRemoteProvider,
   normalizeBaseUrl,
+  normalizeCloudflareAccountId,
   publicApiConfig,
   readCompletionChunk,
   resolveStoredApiConfig,
@@ -20,6 +23,9 @@ import {
   validateApiConfig,
   validateApiConfigWithKeyRetention,
 } from '../src/api.js';
+
+const CLOUDFLARE_ACCOUNT = '0123456789abcdef0123456789abcdef';
+const CLOUDFLARE_BASE = `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT}/ai/v1`;
 
 function startServer(handler) {
   return new Promise((resolve) => {
@@ -48,14 +54,35 @@ async function readRequestBody(req) {
 test('API providers list keeps On-device first and presets are distinct', () => {
   assert.deepEqual(
     API_PROVIDERS.map((provider) => provider.id),
-    ['local', 'openai', 'openrouter', 'groq', 'ollama', 'custom'],
+    ['local', 'openai', 'cloudflare', 'openrouter', 'groq', 'ollama', 'custom'],
   );
   assert.equal(getApiProvider('openai').baseUrl, 'https://api.openai.com/v1');
   assert.equal(getApiProvider('ollama').baseUrl, 'http://localhost:11434/v1');
+  const cloudflare = getApiProvider('cloudflare');
+  assert.equal(cloudflare.label, 'Cloudflare Workers AI');
+  assert.equal(cloudflare.needsAccountId, true);
+  assert.equal(cloudflare.needsKey, true);
+  assert.equal(
+    cloudflare.defaultModel,
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  );
   assert.equal(getApiProvider('unknown').id, 'local');
   assert.equal(isRemoteProvider('local'), false);
   assert.equal(isRemoteProvider('openai'), true);
   assert.equal(isRemoteProvider('unknown'), false);
+});
+
+test('Cloudflare account ids derive the Workers AI OpenAI-compatible endpoint', () => {
+  assert.equal(normalizeCloudflareAccountId(CLOUDFLARE_ACCOUNT), CLOUDFLARE_ACCOUNT);
+  assert.equal(
+    normalizeCloudflareAccountId(`  ${CLOUDFLARE_ACCOUNT.toUpperCase()}  `),
+    CLOUDFLARE_ACCOUNT,
+  );
+  assert.equal(cloudflareBaseUrl(CLOUDFLARE_ACCOUNT), CLOUDFLARE_BASE);
+  assert.equal(normalizeCloudflareAccountId('short'), '');
+  assert.equal(normalizeCloudflareAccountId('g'.repeat(32)), '');
+  assert.equal(normalizeCloudflareAccountId(null), '');
+  assert.equal(cloudflareBaseUrl('short'), '');
 });
 
 test('normalizeBaseUrl allows https or loopback http and strips trailing slashes', () => {
@@ -85,7 +112,14 @@ test('validateApiConfig normalizes presets and requires keys where needed', () =
   });
   assert.deepEqual(local, {
     ok: true,
-    config: { provider: 'local', baseUrl: '', model: '', apiKey: '' },
+    config: {
+      provider: 'local',
+      baseUrl: '',
+      model: '',
+      apiKey: '',
+      accountId: '',
+      rememberKey: false,
+    },
   });
 
   const openai = validateApiConfig({
@@ -93,6 +127,7 @@ test('validateApiConfig normalizes presets and requires keys where needed', () =
     baseUrl: 'https://evil.example/v1',
     model: '  gpt-4o-mini  ',
     apiKey: '  sk-test  ',
+    rememberKey: true,
   });
   assert.deepEqual(openai, {
     ok: true,
@@ -101,17 +136,82 @@ test('validateApiConfig normalizes presets and requires keys where needed', () =
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-4o-mini',
       apiKey: 'sk-test',
+      accountId: '',
+      rememberKey: true,
     },
   });
+
+  const cloudflare = validateApiConfig({
+    provider: 'cloudflare',
+    accountId: ` ${CLOUDFLARE_ACCOUNT.toUpperCase()} `,
+    baseUrl: 'https://evil.example/v1',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-token',
+  });
+  assert.deepEqual(cloudflare, {
+    ok: true,
+    config: {
+      provider: 'cloudflare',
+      baseUrl: CLOUDFLARE_BASE,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      apiKey: 'cf-token',
+      accountId: CLOUDFLARE_ACCOUNT,
+      rememberKey: false,
+    },
+  });
+  assert.deepEqual(
+    validateApiConfig({
+      provider: 'cloudflare',
+      accountId: 'not-an-account',
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      apiKey: 'cf-token',
+    }),
+    {
+      ok: false,
+      error: 'Enter a valid Cloudflare Account ID (32 hex characters).',
+    },
+  );
+  assert.equal(
+    validateApiConfig({
+      provider: 'cloudflare',
+      accountId: CLOUDFLARE_ACCOUNT,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    }).error,
+    'Enter an API key.',
+  );
+  assert.deepEqual(
+    validateApiConfig(
+      {
+        provider: 'cloudflare',
+        accountId: CLOUDFLARE_ACCOUNT,
+        baseUrl: CLOUDFLARE_BASE,
+        model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      },
+      { requireKey: false },
+    ),
+    {
+      ok: true,
+      config: {
+        provider: 'cloudflare',
+        baseUrl: CLOUDFLARE_BASE,
+        model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        apiKey: '',
+        accountId: CLOUDFLARE_ACCOUNT,
+        rememberKey: false,
+      },
+    },
+  );
 
   const ollama = validateApiConfig({
     provider: 'ollama',
     model: 'qwen3:4b',
     apiKey: 'unused',
+    rememberKey: true,
   });
   assert.equal(ollama.ok, true);
   assert.equal(ollama.config.baseUrl, 'http://localhost:11434/v1');
   assert.equal(ollama.config.apiKey, '');
+  assert.equal(ollama.config.rememberKey, false);
 
   const custom = validateApiConfig({
     provider: 'custom',
@@ -121,6 +221,8 @@ test('validateApiConfig normalizes presets and requires keys where needed', () =
   assert.equal(custom.ok, true);
   assert.equal(custom.config.baseUrl, 'https://llm.example.com/v1');
   assert.equal(custom.config.apiKey, '');
+  assert.equal(custom.config.accountId, '');
+  assert.equal(custom.config.rememberKey, false);
 
   assert.deepEqual(validateApiConfig({ provider: 'unknown' }), {
     ok: false,
@@ -239,14 +341,43 @@ test('saved keys are retained only for the same provider and endpoint', () => {
   );
   assert.equal(customMoved.ok, true);
   assert.equal(customMoved.config.apiKey, '');
+
+  const cloudflarePrevious = validateApiConfig({
+    provider: 'cloudflare',
+    accountId: CLOUDFLARE_ACCOUNT,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-saved',
+  }).config;
+  const cloudflareRenamed = validateApiConfigWithKeyRetention(
+    {
+      provider: 'cloudflare',
+      accountId: CLOUDFLARE_ACCOUNT,
+      model: '@cf/meta/llama-3.1-8b-instruct',
+    },
+    cloudflarePrevious,
+  );
+  assert.equal(cloudflareRenamed.ok, true);
+  assert.equal(cloudflareRenamed.config.apiKey, 'cf-saved');
+  assert.equal(cloudflareRenamed.config.model, '@cf/meta/llama-3.1-8b-instruct');
+  const cloudflareMoved = validateApiConfigWithKeyRetention(
+    {
+      provider: 'cloudflare',
+      accountId: 'fedcba9876543210fedcba9876543210',
+      model: '@cf/meta/llama-3.1-8b-instruct',
+    },
+    cloudflarePrevious,
+  );
+  assert.deepEqual(cloudflareMoved, { ok: false, error: 'Enter an API key.' });
 });
 
-test('public and stored config views never expose the API key', () => {
+test('public, storage, and stored config views never expose the API key', () => {
   const config = {
     provider: 'openai',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
     apiKey: 'sk-secret',
+    accountId: '',
+    rememberKey: true,
   };
   const publicView = publicApiConfig(config);
   assert.deepEqual(publicView, {
@@ -254,26 +385,83 @@ test('public and stored config views never expose the API key', () => {
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
     hasKey: true,
+    accountId: '',
+    rememberKey: true,
   });
   assert.equal('apiKey' in publicView, false);
+  assert.deepEqual(apiConfigForStorage(config), {
+    provider: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+    accountId: '',
+    rememberKey: true,
+  });
+  assert.equal('apiKey' in apiConfigForStorage(config), false);
   assert.deepEqual(publicApiConfig({ provider: 'local' }), {
     provider: 'local',
     baseUrl: '',
     model: '',
     hasKey: false,
+    accountId: '',
+    rememberKey: false,
   });
-  assert.deepEqual(resolveStoredApiConfig(config), config);
-  assert.deepEqual(resolveStoredApiConfig({ provider: 'openai', model: 'x' }), {
-    provider: 'local',
-    baseUrl: '',
-    model: '',
+
+  const cloudflareView = publicApiConfig({
+    provider: 'cloudflare',
+    baseUrl: CLOUDFLARE_BASE,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-token',
+    accountId: CLOUDFLARE_ACCOUNT,
+    rememberKey: false,
+  });
+  assert.deepEqual(cloudflareView, {
+    provider: 'cloudflare',
+    baseUrl: CLOUDFLARE_BASE,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    hasKey: true,
+    accountId: CLOUDFLARE_ACCOUNT,
+    rememberKey: false,
+  });
+  assert.equal('apiKey' in cloudflareView, false);
+
+  // Non-secret settings may outlive a memory-only key after a restart.
+  assert.deepEqual(resolveStoredApiConfig(config), {
+    provider: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
     apiKey: '',
+    accountId: '',
+    rememberKey: true,
   });
+  assert.deepEqual(
+    resolveStoredApiConfig({ provider: 'openai', model: 'x', apiKey: 'sk-old' }),
+    {
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'x',
+      apiKey: '',
+      accountId: '',
+      rememberKey: false,
+    },
+  );
+  assert.deepEqual(
+    resolveStoredApiConfig({ provider: 'custom', model: 'x' }),
+    {
+      provider: 'local',
+      baseUrl: '',
+      model: '',
+      apiKey: '',
+      accountId: '',
+      rememberKey: false,
+    },
+  );
   assert.deepEqual(resolveStoredApiConfig(null), {
     provider: 'local',
     baseUrl: '',
     model: '',
     apiKey: '',
+    accountId: '',
+    rememberKey: false,
   });
 });
 
@@ -329,6 +517,20 @@ test('chat requests adapt token field, temperature, stream options, and headers'
     { messages },
   );
   assert.equal(ollama.max_tokens, 384);
+
+  const cloudflare = buildChatRequest(
+    {
+      provider: 'cloudflare',
+      baseUrl: CLOUDFLARE_BASE,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    },
+    { messages, maxTokens: 120 },
+  );
+  assert.equal(cloudflare.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(cloudflare.max_tokens, 120);
+  assert.equal('max_completion_tokens' in cloudflare, false);
+  assert.equal('stream_options' in cloudflare, false);
+  assert.equal(cloudflare.temperature, 0);
 
   assert.deepEqual(
     buildChatHeaders({ apiKey: ' sk-test ' }),
@@ -414,7 +616,58 @@ test('describeApiError includes provider detail and actionable hints', () => {
     describeApiError(404, 'not found'),
     'API error 404: not found Check the model name and API URL.',
   );
+  assert.equal(
+    describeApiError(
+      403,
+      JSON.stringify({
+        success: false,
+        errors: [{ code: 10000, message: 'Authentication error' }],
+      }),
+    ),
+    'API error 403: Authentication error Check the API key in Qumo settings.',
+  );
   assert.equal(describeApiError(500, ''), 'API error 500.');
+});
+
+test('streamChatCompletion sends Cloudflare requests to the derived endpoint with a bearer token', async () => {
+  const config = validateApiConfig({
+    provider: 'cloudflare',
+    accountId: CLOUDFLARE_ACCOUNT,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-secret-token',
+  }).config;
+  let request = null;
+  const fetchImpl = async (url, init) => {
+    request = {
+      url,
+      method: init.method,
+      headers: init.headers,
+      body: JSON.parse(init.body),
+    };
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: 'Cloudflare reply' } }],
+        usage: { prompt_tokens: 7, completion_tokens: 2 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  const result = await streamChatCompletion({
+    config,
+    messages: [{ role: 'user', content: 'Hi' }],
+    maxTokens: 64,
+    fetchImpl,
+  });
+  assert.equal(result.text, 'Cloudflare reply');
+  assert.equal(
+    request.url,
+    `${CLOUDFLARE_BASE}/chat/completions`,
+  );
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.Authorization, 'Bearer cf-secret-token');
+  assert.equal(request.body.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(request.body.max_tokens, 64);
+  assert.equal('stream_options' in request.body, false);
 });
 
 test('streamChatCompletion streams SSE deltas, usage, and request details', async () => {

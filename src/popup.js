@@ -3,6 +3,7 @@ import { captureTabPage } from './page-capture.js';
 import { COMPACT_MODE_KEY } from './compact.js';
 import {
   apiHostLabel,
+  cloudflareBaseUrl,
   getApiProvider,
   hostPermissionPattern,
   isRemoteProvider,
@@ -39,11 +40,17 @@ const runOnButtons = [...document.querySelectorAll('[data-run-on]')];
 const providerSelect = document.querySelector('#provider-select');
 const localSettings = document.querySelector('#local-settings');
 const apiSettings = document.querySelector('#api-settings');
+const apiAccountRow = document.querySelector('#api-account-row');
+const apiAccountInput = document.querySelector('#api-account-input');
 const apiModelInput = document.querySelector('#api-model-input');
 const apiBaseRow = document.querySelector('#api-base-row');
 const apiBaseInput = document.querySelector('#api-base-input');
 const apiKeyRow = document.querySelector('#api-key-row');
+const apiKeyLabel = document.querySelector('#api-key-label');
 const apiKeyInput = document.querySelector('#api-key-input');
+const apiRememberRow = document.querySelector('#api-remember-row');
+const apiRememberLabel = document.querySelector('#api-remember-label');
+const apiRememberCheckbox = document.querySelector('#api-remember-checkbox');
 const apiNote = document.querySelector('#api-note');
 const apiSaveButton = document.querySelector('#api-save-button');
 const apiStatus = document.querySelector('#api-status');
@@ -101,13 +108,21 @@ let compactShortcut = '';
 let openShortcut = '';
 let minimalSaving = false;
 let lastRemoteProvider = 'openai';
-let apiInfo = { provider: 'local', baseUrl: '', model: '', hasKey: false };
+let apiInfo = {
+  provider: 'local',
+  baseUrl: '',
+  model: '',
+  hasKey: false,
+  accountId: '',
+  rememberKey: false,
+};
 let providerDraft = 'local';
 let draftTouched = false;
 let apiStatusText = '';
 let apiPermissionMissing = false;
 let permissionNotice = '';
 let apiPermissionSeq = 0;
+let apiSaving = false;
 
 function createConnectingModel() {
   return {
@@ -233,6 +248,9 @@ function renderStatus() {
   } else if (outcome === 'stopped') {
     state = 'stopped';
     text = 'Stopped';
+  } else if (apiKeyMissing()) {
+    state = 'error';
+    text = 'API key needed';
   } else {
     state = 'ready';
     text = 'Ready';
@@ -361,18 +379,35 @@ async function loadToolbarSettings() {
 
 function normalizeApiInfo(raw) {
   if (!raw || typeof raw !== 'object' || !isRemoteProvider(raw.provider)) {
-    return { provider: 'local', baseUrl: '', model: '', hasKey: false };
+    return {
+      provider: 'local',
+      baseUrl: '',
+      model: '',
+      hasKey: false,
+      accountId: '',
+      rememberKey: false,
+    };
   }
   return {
     provider: raw.provider,
     baseUrl: typeof raw.baseUrl === 'string' ? raw.baseUrl : '',
     model: typeof raw.model === 'string' ? raw.model : '',
     hasKey: raw.hasKey === true,
+    accountId: typeof raw.accountId === 'string' ? raw.accountId : '',
+    rememberKey: raw.rememberKey === true,
   };
 }
 
 function isRemoteActive() {
   return isRemoteProvider(apiInfo.provider);
+}
+
+function apiKeyMissing() {
+  return (
+    isRemoteActive() &&
+    getApiProvider(apiInfo.provider).needsKey &&
+    !apiInfo.hasKey
+  );
 }
 
 function renderApiStatus() {
@@ -389,8 +424,10 @@ function syncApiDraft(providerId) {
   providerDraft = isRemoteProvider(providerId) ? providerId : 'local';
   if (providerDraft === 'local') {
     apiModelInput.value = '';
+    apiAccountInput.value = '';
     apiBaseInput.value = '';
     apiKeyInput.value = '';
+    apiRememberCheckbox.checked = false;
     return;
   }
   const def = getApiProvider(providerDraft);
@@ -398,23 +435,30 @@ function syncApiDraft(providerId) {
   apiModelInput.value = sameActive
     ? apiInfo.model || def.defaultModel || ''
     : def.defaultModel || '';
+  apiAccountInput.value =
+    providerDraft === 'cloudflare'
+      ? (sameActive ? apiInfo.accountId : '')
+      : '';
   apiBaseInput.value =
     providerDraft === 'custom' ? (sameActive ? apiInfo.baseUrl : '') : '';
   apiKeyInput.value = '';
+  apiRememberCheckbox.checked = sameActive && apiInfo.rememberKey === true;
 }
 
 function draftBaseUrl() {
   if (providerDraft === 'local') return '';
-  return providerDraft === 'custom'
-    ? normalizeBaseUrl(apiBaseInput.value)
-    : getApiProvider(providerDraft).baseUrl;
+  if (providerDraft === 'custom') return normalizeBaseUrl(apiBaseInput.value);
+  if (providerDraft === 'cloudflare') return cloudflareBaseUrl(apiAccountInput.value);
+  return getApiProvider(providerDraft).baseUrl;
 }
 
 function draftMatchesSavedEndpoint() {
+  const baseUrl = draftBaseUrl();
   return (
     isRemoteActive() &&
     apiInfo.provider === providerDraft &&
-    draftBaseUrl() === apiInfo.baseUrl
+    Boolean(baseUrl) &&
+    baseUrl === apiInfo.baseUrl
   );
 }
 
@@ -431,18 +475,30 @@ function updateApiDraftUi() {
     return;
   }
   const def = getApiProvider(providerDraft);
+  const cloudflare = providerDraft === 'cloudflare';
   const same = draftMatchesSavedEndpoint();
+  const needsKeyField = providerDraft !== 'ollama';
   localSettings.hidden = true;
   apiSettings.hidden = false;
+  apiAccountRow.hidden = !cloudflare;
   apiBaseRow.hidden = providerDraft !== 'custom';
-  apiKeyRow.hidden = providerDraft === 'ollama';
+  apiKeyRow.hidden = !needsKeyField;
+  apiRememberRow.hidden = !needsKeyField;
+  apiKeyLabel.textContent = cloudflare ? 'API token' : 'API key';
+  apiRememberLabel.textContent = cloudflare
+    ? 'Remember token on this device'
+    : 'Remember key on this device';
   apiModelInput.placeholder = def.defaultModel || 'Model name';
   if (providerDraft === 'ollama') {
     apiKeyInput.placeholder = '';
   } else if (same && apiInfo.hasKey) {
     apiKeyInput.placeholder = 'Saved key — leave blank to keep';
   } else {
-    apiKeyInput.placeholder = def.needsKey ? 'Paste API key' : 'Optional API key';
+    apiKeyInput.placeholder = cloudflare
+      ? 'Paste Cloudflare API token'
+      : def.needsKey
+        ? 'Paste API key'
+        : 'Optional API key';
   }
   const host = apiHostLabel(draftBaseUrl());
   apiNote.textContent = host
@@ -460,6 +516,8 @@ function openModelPanel() {
   if (apiPermissionMissing && isRemoteProvider(providerDraft)) {
     const host = apiHostLabel(apiInfo.baseUrl) || 'the API host';
     apiStatusText = `Permission to contact ${host} was denied. Press Save to allow it.`;
+  } else if (isRemoteProvider(providerDraft) && apiKeyMissing()) {
+    apiStatusText = 'API key needed. Paste it again and press Save.';
   }
   setModelPanel(true);
   renderModelSource();
@@ -515,6 +573,54 @@ async function removeHostPermission(baseUrl) {
   }
 }
 
+async function sendSecretMessage(message) {
+  try {
+    const response = await chrome.runtime.sendMessage(message);
+    if (response && typeof response === 'object') return response;
+    return { ok: false, error: 'The API key store did not respond.' };
+  } catch (error) {
+    console.warn('[Qumo] Could not reach the API key store.', error);
+    return { ok: false, error: 'Could not reach the API key store.' };
+  }
+}
+
+async function storeApiSecret(secret) {
+  const result = await sendSecretMessage({ type: 'api-secret-save', secret });
+  if (result.ok) return { ok: true };
+  return {
+    ok: false,
+    error: result.error || 'Could not save the API key. Try again.',
+  };
+}
+
+async function clearStoredApiSecret() {
+  const result = await sendSecretMessage({ type: 'api-secret-clear' });
+  if (result.ok) return { ok: true };
+  return {
+    ok: false,
+    error: result.error || 'Could not clear the saved API key. Try again.',
+  };
+}
+
+function requestHostPermission(pattern) {
+  if (!pattern || typeof chrome.permissions?.request !== 'function') {
+    return Promise.resolve(true);
+  }
+  // Must be invoked synchronously from the Save click so Chromium still sees
+  // the user gesture; do not await the secret store before starting it.
+  try {
+    return Promise.resolve(chrome.permissions.request({ origins: [pattern] })).catch(
+      (error) => {
+        console.warn('[Qumo] Could not request API host permission.', error);
+        return false;
+      },
+    );
+  } catch (error) {
+    console.warn('[Qumo] Could not request API host permission.', error);
+    return Promise.resolve(false);
+  }
+}
+
 async function switchToLocalProvider() {
   const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
   apiPermissionSeq += 1;
@@ -523,61 +629,103 @@ async function switchToLocalProvider() {
     if (noticeEl.textContent === permissionNotice) hideNotice();
     permissionNotice = '';
   }
+  // Tell the engine first; if that fails, the remote provider and its saved
+  // key are left untouched. Only clear the key after the switch is applied.
   if (!postApiConfig({ provider: 'local' })) {
     providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
     syncApiDraft(providerDraft);
+    renderModelSource();
     return;
   }
   hideNotice();
   resetModelUi();
   renderModelSource();
+  const cleared = await clearStoredApiSecret();
   if (previousBase) await removeHostPermission(previousBase);
+  if (!cleared.ok) {
+    showNotice(cleared.error);
+  }
 }
 
 async function saveApiSettings() {
-  if (!isRemoteProvider(providerDraft)) return;
+  if (!isRemoteProvider(providerDraft) || apiSaving) return;
+  const def = getApiProvider(providerDraft);
   const baseInput = providerDraft === 'custom' ? apiBaseInput.value : '';
   const typedKey = apiKeyInput.value.trim();
+  const draftBase = draftBaseUrl();
   const existingSame =
     isRemoteActive() &&
     apiInfo.provider === providerDraft &&
-    (providerDraft !== 'custom' || normalizeBaseUrl(baseInput) === apiInfo.baseUrl);
+    Boolean(draftBase) &&
+    draftBase === apiInfo.baseUrl;
   const keepSavedKey = existingSame && apiInfo.hasKey && !typedKey;
   const validation = validateApiConfig({
     provider: providerDraft,
     baseUrl: baseInput,
+    accountId: apiAccountInput.value,
     model: apiModelInput.value,
     apiKey: keepSavedKey ? 'existing-saved-key' : apiKeyInput.value,
+    rememberKey: apiRememberCheckbox.checked === true,
   });
   if (!validation.ok) {
     setApiStatus(validation.error);
     return;
   }
   setApiStatus('');
-  const config = {
-    ...validation.config,
-    apiKey: keepSavedKey ? '' : typedKey,
-  };
+  apiSaving = true;
+  renderModelSource();
+
   const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
   const pattern = hostPermissionPattern(validation.config.baseUrl);
   const host = apiHostLabel(validation.config.baseUrl) || 'the API host';
-  // Apply before asking for permission: if the browser closes the popup to show the
-  // permission prompt, the provider choice is still saved and will work once
-  // the user allows access.
-  if (!postApiConfig(config)) return;
+
+  // Start the permission request and the background secret write in the same
+  // user gesture. The background worker owns the key store; the secret is
+  // saved or cleared before the engine receives only the non-secret settings.
+  const needsSecret =
+    def.needsKey ||
+    keepSavedKey ||
+    (def.id === 'custom' && validation.config.apiKey.length > 0);
+  const storedPromise = needsSecret
+    ? storeApiSecret({
+        provider: validation.config.provider,
+        baseUrl: validation.config.baseUrl,
+        apiKey: keepSavedKey ? '' : validation.config.apiKey,
+        keepExisting: keepSavedKey,
+        remember: validation.config.rememberKey,
+      })
+    : clearStoredApiSecret();
+  const permissionPromise = requestHostPermission(pattern);
+  const stored = await storedPromise;
+  if (!stored.ok) {
+    apiSaving = false;
+    setApiStatus(stored.error || 'Could not save the API key. Try again.');
+    renderModelSource();
+    return;
+  }
+
+  const config = {
+    provider: validation.config.provider,
+    baseUrl: validation.config.baseUrl,
+    model: validation.config.model,
+    accountId: validation.config.accountId,
+    rememberKey: validation.config.rememberKey,
+  };
+  // Apply before awaiting permission: if the browser closes the popup to show
+  // the prompt, the provider choice is still saved and works once allowed.
+  const posted = postApiConfig(config);
+  apiSaving = false;
+  if (!posted) {
+    renderModelSource();
+    return;
+  }
   lastRemoteProvider = validation.config.provider;
   setModelPanel(false);
   draftTouched = false;
+  renderModelSource();
   let granted = true;
   if (pattern) {
-    if (typeof chrome.permissions?.request === 'function') {
-      try {
-        granted = await chrome.permissions.request({ origins: [pattern] });
-      } catch (error) {
-        console.warn('[Qumo] Could not request API host permission.', error);
-        granted = false;
-      }
-    }
+    granted = await permissionPromise;
     if (!granted) {
       apiPermissionMissing = true;
       const message = `Qumo needs permission to contact ${host}. Open settings and press Save to allow it.`;
@@ -660,15 +808,18 @@ function renderModelSource() {
   modelSelect.disabled = disabled;
   modelSourceSelect.value = modelSource;
   modelSourceSelect.disabled = disabled;
-  for (const button of runOnButtons) button.disabled = disabled;
+  const apiDisabled = disabled || apiSaving;
+  for (const button of runOnButtons) button.disabled = apiDisabled;
   providerSelect.value = isRemoteProvider(providerDraft)
     ? providerDraft
     : lastRemoteProvider;
-  providerSelect.disabled = disabled;
-  apiModelInput.disabled = disabled;
-  apiBaseInput.disabled = disabled || providerDraft !== 'custom';
-  apiKeyInput.disabled = disabled;
-  apiSaveButton.disabled = disabled;
+  providerSelect.disabled = apiDisabled;
+  apiModelInput.disabled = apiDisabled;
+  apiAccountInput.disabled = apiDisabled || providerDraft !== 'cloudflare';
+  apiBaseInput.disabled = apiDisabled || providerDraft !== 'custom';
+  apiKeyInput.disabled = apiDisabled || providerDraft === 'ollama';
+  apiRememberCheckbox.disabled = apiDisabled || providerDraft === 'ollama';
+  apiSaveButton.disabled = apiDisabled;
   updateApiDraftUi();
   modelButton.disabled = !isConnected();
   if (modelPanelOpen && (!isConnected() || Boolean(current) || sending)) {
@@ -698,6 +849,8 @@ function renderMode() {
       }
     } else if (current && current.pageKey === pageKey) {
       note = current.stopRequested ? 'Stopping…' : 'Answering…';
+    } else if (apiKeyMissing()) {
+      note = 'API key needed. Open settings and enter it again.';
     } else {
       note =
         mode === 'mcq'
@@ -789,7 +942,7 @@ function updateDraft(text) {
 function updateControls() {
   renderMode();
   const connected = isConnected();
-  const ready = isReady();
+  const ready = isReady() && !apiKeyMissing();
   const busy = Boolean(current);
   const readable = hasReadablePage();
   const hasQuestion = questionInput.value.trim().length > 0;
@@ -804,6 +957,7 @@ function updateControls() {
         sendBusy ||
         !readable ||
         !connected ||
+        apiKeyMissing() ||
         modelState.status === 'error' ||
         modelState.status === 'connecting';
     }
@@ -830,7 +984,7 @@ function updateControls() {
   retryButton.disabled = connecting || modelState.status === 'loading';
   renderModelSource();
   renderToolbarMode();
-  statsEl.textContent = modelStats;
+  statsEl.textContent = apiKeyMissing() ? 'API key needed' : modelStats;
 }
 
 function refresh({ chat = false } = {}) {
@@ -960,7 +1114,9 @@ function applyEngineState(message, { snapshot = false } = {}) {
     nextApi.provider !== apiInfo.provider ||
     nextApi.baseUrl !== apiInfo.baseUrl ||
     nextApi.model !== apiInfo.model ||
-    nextApi.hasKey !== apiInfo.hasKey;
+    nextApi.hasKey !== apiInfo.hasKey ||
+    nextApi.accountId !== apiInfo.accountId ||
+    nextApi.rememberKey !== apiInfo.rememberKey;
   apiInfo = nextApi;
   if (isRemoteActive()) lastRemoteProvider = apiInfo.provider;
   if (apiChanged && (!modelPanelOpen || !draftTouched)) {
@@ -1062,6 +1218,8 @@ function handleAck(message) {
       message.reason === 'model-loading'
     ) {
       notice = 'The model is not ready. Press Retry.';
+    } else if (message.reason === 'api-key-missing') {
+      notice = 'API key needed. Open settings and enter it again.';
     }
     showNotice(notice);
   } else {
@@ -1329,7 +1487,7 @@ function sendRun(payload, pendingInfo) {
 
 function maybeRunPending() {
   if (!pendingMode || mode !== pendingMode) return;
-  if (sending || current || !isReady() || !hasReadablePage()) return;
+  if (sending || current || !isReady() || apiKeyMissing() || !hasReadablePage()) return;
   const nextMode = pendingMode;
   pendingMode = null;
   const payload = buildRunPayload(nextMode, '');
@@ -1349,7 +1507,7 @@ function chooseMode(nextMode) {
     return;
   }
   if (current || sending) return;
-  if (!hasReadablePage() || !isConnected()) return;
+  if (!hasReadablePage() || !isConnected() || apiKeyMissing()) return;
   if (modelState.status === 'error' || modelState.status === 'connecting') return;
 
   mode = nextMode;
@@ -1434,7 +1592,18 @@ apiBaseInput.addEventListener('input', () => {
   updateApiDraftUi();
 });
 
+apiAccountInput.addEventListener('input', () => {
+  draftTouched = true;
+  setApiStatus('');
+  updateApiDraftUi();
+});
+
 apiKeyInput.addEventListener('input', () => {
+  draftTouched = true;
+  setApiStatus('');
+});
+
+apiRememberCheckbox.addEventListener('change', () => {
   draftTouched = true;
   setApiStatus('');
 });

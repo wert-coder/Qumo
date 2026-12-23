@@ -52,4 +52,29 @@ test('popup CSS provides visible, disabled, pressed, and keyboard-focus states f
   assert.match(css, /\.minimal-button:focus-visible/);
   assert.match(css, /\.segment-button:focus-visible/);
   assert.match(css, /\.minimal-button:focus-visible,[\s\S]*\.segment-button:focus-visible/);
+  assert.match(css, /\.setting-check/);
+  assert.match(css, /\.setting-check input\[type="checkbox"\]/);
+  assert.match(css, /\.setting-check:has\(input:disabled\)/);
+  assert.match(css, /\.setting-check input\[type="checkbox"\]:focus-visible/);
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none !important;\s*\}/);
+});
+
+test('Cloudflare preset, remember-key control, and background secret handling are wired', async () => {
+  const source = await readSource('popup.js');
+  assert.match(source, /cloudflareBaseUrl\(apiAccountInput\.value\)/);
+  assert.match(source, /apiAccountRow\.hidden = !cloudflare/);
+  assert.match(source, /apiKeyLabel\.textContent = cloudflare \? 'API token' : 'API key'/);
+  assert.match(
+    source,
+    /apiRememberLabel\.textContent = cloudflare\s*\?\s*'Remember token on this device'\s*:\s*'Remember key on this device'/,
+  );
+  assert.match(source, /keepExisting: keepSavedKey/);
+  assert.match(source, /remember: validation\.config\.rememberKey/);
+  assert.match(source, /async function sendSecretMessage/);
+  assert.match(source, /async function switchToLocalProvider/);
+  assert.match(source, /const cleared = await clearStoredApiSecret\(\)/);
+  assert.match(source, /if \(!cleared\.ok\)/);
+  assert.match(source, /apiStatusText = 'API key needed\. Paste it again and press Save\.'/);
+  assert.match(source, /message\.reason === 'api-key-missing'/);
+  assert.match(source, /apiKeyInput\.placeholder = 'Saved key — leave blank to keep'/);
 });

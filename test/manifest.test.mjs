@@ -91,16 +91,21 @@ test('popup markup exposes Ask, MCQ, Auto, Minimal, and run-on controls with ext
   assert.match(html, /data-run-on="api"/);
   assert.match(html, /id="local-settings"/);
   assert.match(html, /id="api-settings"/);
+  assert.match(html, /id="api-account-input"/);
   assert.match(html, /id="api-model-input"/);
   assert.match(html, /id="api-base-input"/);
   assert.match(html, /id="api-key-input"/);
+  assert.match(html, /id="api-remember-checkbox"/);
+  assert.match(html, /id="api-storage-note"/);
   assert.match(html, /id="api-save-button"/);
   assert.match(html, /name="provider"/);
+  assert.match(html, /name="api-account-id"/);
+  assert.match(html, /name="api-remember"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
   assert.doesNotMatch(html, /toolbar-mode-select|name="toolbar-mode"|id="compact-note"/);
   assert.doesNotMatch(html, /value="local"/);
-  for (const provider of ['openai', 'openrouter', 'groq', 'ollama', 'custom']) {
+  for (const provider of ['openai', 'cloudflare', 'openrouter', 'groq', 'ollama', 'custom']) {
     assert.match(html, new RegExp(`<option value="${provider}">`));
   }
   assert.match(html, /id="shortcut-note"/);

@@ -21,6 +21,17 @@ const PROVIDER_DEFINITIONS = [
     streamOptions: true,
   },
   {
+    id: 'cloudflare',
+    label: 'Cloudflare Workers AI',
+    shortLabel: 'Cloudflare AI',
+    baseUrl: '',
+    defaultModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    needsKey: true,
+    needsAccountId: true,
+    maxTokensField: 'max_tokens',
+    streamOptions: false,
+  },
+  {
     id: 'openrouter',
     label: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
@@ -71,9 +82,30 @@ export const API_CONFIG_KEY = 'apiConfig';
 export const MAX_API_KEY_CHARS = 1000;
 export const MAX_API_MODEL_CHARS = 160;
 export const MAX_API_URL_CHARS = 500;
+const CLOUDFLARE_ACCOUNT_ID_PATTERN = /^[0-9a-f]{32}$/;
 
 function emptyLocalConfig() {
-  return { provider: LOCAL_PROVIDER_ID, baseUrl: '', model: '', apiKey: '' };
+  return {
+    provider: LOCAL_PROVIDER_ID,
+    baseUrl: '',
+    model: '',
+    apiKey: '',
+    accountId: '',
+    rememberKey: false,
+  };
+}
+
+export function normalizeCloudflareAccountId(raw) {
+  if (typeof raw !== 'string') return '';
+  const value = raw.trim().toLowerCase();
+  return CLOUDFLARE_ACCOUNT_ID_PATTERN.test(value) ? value : '';
+}
+
+export function cloudflareBaseUrl(accountId) {
+  const normalized = normalizeCloudflareAccountId(accountId);
+  return normalized
+    ? `https://api.cloudflare.com/client/v4/accounts/${normalized}/ai/v1`
+    : '';
 }
 
 export function getApiProvider(providerId) {
@@ -137,11 +169,19 @@ function hasControlChars(value) {
   return /[\u0000-\u001f\u007f]/.test(value);
 }
 
+function requestedBaseUrl(provider, input) {
+  if (provider.id === 'custom') return normalizeBaseUrl(input.baseUrl);
+  if (provider.id === 'cloudflare') return cloudflareBaseUrl(input.accountId);
+  return provider.baseUrl;
+}
+
 /**
  * Validate a provider config. Returns `{ ok: true, config }` with a normalized
  * base URL/trimmed fields, or `{ ok: false, error }` with a short message.
+ * Pass `{ requireKey: false }` for non-secret settings, which may outlive a
+ * memory-only key after the browser restarts.
  */
-export function validateApiConfig(raw) {
+export function validateApiConfig(raw, { requireKey = true } = {}) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const providerId =
     typeof input.provider === 'string' && input.provider
@@ -151,12 +191,24 @@ export function validateApiConfig(raw) {
   if (!provider) return { ok: false, error: 'Unknown API provider.' };
   if (provider.local) return { ok: true, config: emptyLocalConfig() };
 
-  const baseUrl =
-    provider.id === 'custom' ? normalizeBaseUrl(input.baseUrl) : provider.baseUrl;
+  const accountId =
+    provider.id === 'cloudflare'
+      ? normalizeCloudflareAccountId(input.accountId)
+      : '';
+  if (provider.id === 'cloudflare' && !accountId) {
+    return {
+      ok: false,
+      error: 'Enter a valid Cloudflare Account ID (32 hex characters).',
+    };
+  }
+  const baseUrl = requestedBaseUrl(provider, { ...input, accountId });
   if (!baseUrl) {
     return {
       ok: false,
-      error: 'Enter a valid API URL (https, or http on localhost).',
+      error:
+        provider.id === 'cloudflare'
+          ? 'Enter a valid Cloudflare Account ID (32 hex characters).'
+          : 'Enter a valid API URL (https, or http on localhost).',
     };
   }
 
@@ -176,14 +228,21 @@ export function validateApiConfig(raw) {
   if (hasControlChars(apiKey)) {
     return { ok: false, error: 'API key contains invalid characters.' };
   }
-  if (provider.needsKey && !apiKey) {
+  if (requireKey && provider.needsKey && !apiKey) {
     return { ok: false, error: 'Enter an API key.' };
   }
   if (provider.id === 'ollama') apiKey = '';
 
   return {
     ok: true,
-    config: { provider: provider.id, baseUrl, model: rawModel, apiKey },
+    config: {
+      provider: provider.id,
+      baseUrl,
+      model: rawModel,
+      apiKey,
+      accountId,
+      rememberKey: provider.id === 'ollama' ? false : input.rememberKey === true,
+    },
   };
 }
 
@@ -209,8 +268,7 @@ export function validateApiConfigWithKeyRetention(raw, previous) {
     typeof previous.apiKey === 'string' &&
     previous.apiKey
   ) {
-    const incomingBase =
-      provider.id === 'custom' ? normalizeBaseUrl(input.baseUrl) : provider.baseUrl;
+    const incomingBase = requestedBaseUrl(provider, input);
     if (incomingBase && incomingBase === previous.baseUrl) {
       apiKey = previous.apiKey;
     }
@@ -219,23 +277,53 @@ export function validateApiConfigWithKeyRetention(raw, previous) {
 }
 
 export function resolveStoredApiConfig(raw) {
-  const result = validateApiConfig(raw);
+  const result = validateApiConfig(raw, { requireKey: false });
   if (result.ok && isRemoteProvider(result.config.provider)) {
-    return result.config;
+    // Never hand a stored plaintext key back through the non-secret config.
+    return { ...apiConfigForStorage(result.config), apiKey: '' };
   }
   return emptyLocalConfig();
+}
+
+/** Non-secret config that is safe to persist in extension page localStorage. */
+export function apiConfigForStorage(config) {
+  if (!config || typeof config !== 'object' || !isRemoteProvider(config.provider)) {
+    return {
+      provider: LOCAL_PROVIDER_ID,
+      baseUrl: '',
+      model: '',
+      accountId: '',
+      rememberKey: false,
+    };
+  }
+  return {
+    provider: config.provider,
+    baseUrl: typeof config.baseUrl === 'string' ? config.baseUrl : '',
+    model: typeof config.model === 'string' ? config.model : '',
+    accountId: typeof config.accountId === 'string' ? config.accountId : '',
+    rememberKey: config.rememberKey === true,
+  };
 }
 
 /** Safe view for the popup/background: never includes the API key. */
 export function publicApiConfig(config) {
   if (!config || typeof config !== 'object' || !isRemoteProvider(config.provider)) {
-    return { provider: LOCAL_PROVIDER_ID, baseUrl: '', model: '', hasKey: false };
+    return {
+      provider: LOCAL_PROVIDER_ID,
+      baseUrl: '',
+      model: '',
+      hasKey: false,
+      accountId: '',
+      rememberKey: false,
+    };
   }
   return {
     provider: config.provider,
     baseUrl: typeof config.baseUrl === 'string' ? config.baseUrl : '',
     model: typeof config.model === 'string' ? config.model : '',
     hasKey: typeof config.apiKey === 'string' && config.apiKey.length > 0,
+    accountId: typeof config.accountId === 'string' ? config.accountId : '',
+    rememberKey: config.rememberKey === true,
   };
 }
 
@@ -382,6 +470,13 @@ function extractApiErrorMessage(bodyText) {
     const error = parsed?.error;
     if (typeof error === 'string') return error;
     if (error && typeof error.message === 'string') return error.message;
+    const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
+    if (errors.length > 0) {
+      if (typeof errors[0] === 'string') return errors[0];
+      if (errors[0] && typeof errors[0].message === 'string') {
+        return errors[0].message;
+      }
+    }
     if (typeof parsed?.message === 'string') return parsed.message;
   } catch {
     // Plain-text error bodies are shown as-is.

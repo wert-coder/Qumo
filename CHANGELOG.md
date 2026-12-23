@@ -5,6 +5,74 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.11.0 — 2026-12-23
+
+- **Explicit consent before the Windows installer downloads or writes
+  anything.** `scripts/install-windows.ps1` now prints the target folder
+  (`%LOCALAPPDATA%\Programs\Qumo` by default), the zip source, the next steps,
+  and the fact that it never requests administrator rights or changes browser
+  policies, then asks `Install Qumo now? Type Y to continue (anything else
+  cancels)`. Only `y`/`yes` continues; anything else (or no console input)
+  prints `Setup cancelled. Nothing was changed.` and exits 0 before any
+  network request, download, extraction, or write. Pass `-Yes` to skip the
+  prompt for unattended terminal runs. The browser's Developer mode →
+  **Load unpacked** clicks always remain manual.
+- **Dedicated Cloudflare Workers AI preset, with the OAuth alternative
+  explained.** The API panel now has a **Cloudflare Workers AI** provider:
+  enter the 32-hex Cloudflare Account ID and a Workers AI API token; the
+  endpoint is derived as
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` and the
+  default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Invalid Account
+  IDs are rejected in the panel, Cloudflare `errors[].message` responses are
+  shown as readable API errors, and the existing **Custom API** path still
+  works. "Sign in with Cloudflare" OAuth is not built in: an Authorization
+  Code + PKCE app would need a Qumo-registered public OAuth client, a verified
+  redirect/domain setup, and token handling that an unpacked, serverless
+  extension does not have (and a public client secret cannot be hidden in
+  shipped code). The documented alternative is the preset above using a
+  scoped Account ID + API token.
+- **API keys are no longer stored as plaintext in the offscreen document's
+  `localStorage`.** The background service worker now owns the key store.
+  - **Memory-only by default:** saving a key puts it in
+    `chrome.storage.session`, which the browser clears when it closes.
+  - **Opt-in "Remember key on this device":** encrypts the key with AES-256-GCM
+    (random 12-byte IV, bound to the provider and endpoint as additional
+    authenticated data) and stores only ciphertext/IV/version in
+    `chrome.storage.local`; a non-extractable wrapping `CryptoKey` lives in the
+    extension's IndexedDB. Ciphertext moved to another provider or endpoint
+    fails authentication and is discarded.
+  - **Narrow access:** only `offscreen.html` can load the plaintext key, and
+    the offscreen engine uses it only when its provider and endpoint match the
+    active configuration. The popup can save or clear a key but receives
+    `{ ok: false, error: 'Not allowed.' }` if it asks to load one. Saving
+    local/Ollama providers, custom/Ollama keys, or a mismatched binding through
+    the secret message is rejected.
+  - **Migration and missing keys:** plaintext keys left in v0.10
+    `qumo.settings.v1` are migrated into the key store when the offscreen
+    engine next initializes and are removed from `localStorage`. If a
+    memory-only required key is gone after a browser restart, the popup shows
+    `API key needed`, disables Ask/MCQ/Auto mode starts and Minimal runs until
+    the key is re-entered, and keeps the saved provider/endpoint/model. Editing
+    the model for the same endpoint without retyping the key keeps the saved
+    key; a validation-rejected save does not clear or replace it. Switching
+    **Run on** back to **On-device** clears the stored key after the engine
+    switches.
+- Unit tests are now 155 (`test/secret-store.test.mjs` plus updated API,
+  popup, manifest, model, compact, and installer tests).
+- Verified on macOS: `npm test` 155/155; the installer under PowerShell 7.7.1
+  (prompt answered `n` cancelled with exit 0 and no folder created; `yes` and
+  `-Yes` installed with the local `-ZipFile`); and isolated headless Chrome for
+  Testing 159 against a local mock server for the Cloudflare preset (request
+  URL, `Authorization` header, body shape, 401 `errors[].message` surfacing
+  and model-edit key retention), memory-only vs remembered key persistence
+  across browser restarts, popup denial of `api-secret-load`, v0.10 plaintext
+  `localStorage` migration, and Custom API memory-only saves. Headless cannot
+  show the optional host-permission prompt, so the browser E2E ran with a
+  temporary test-only `host_permissions` manifest entry; a clean bundled build,
+  physical Windows PowerShell 5.1 / `.cmd` / clipboard / browser launch,
+  normal-profile Brave, real Cloudflare or other API-provider calls, physical
+  shortcuts/Stop, and other Chromium browsers remain manual.
+
 ## v0.10.0 — 2026-12-23
 
 - **MIT License.** Added a root `LICENSE` (MIT, Copyright (c) 2026 Qumo

@@ -257,6 +257,22 @@ test('background worker switches the popup off and paints only per-tab toolbar s
   assert.match(source, /type: 'qumo-compact-keys',\s*enabled/);
   assert.match(source, /No tab with id/);
   assert.match(source, /mode: 'mcq'/);
+  assert.match(source, /api-key-missing/);
+  assert.match(source, /API key is not available/);
+  assert.match(source, /api-secret-load/);
+  assert.match(source, /api-secret-save/);
+  assert.match(source, /api-secret-clear/);
+  assert.match(source, /isAllowedSecretRequest\(type, sender, secretRequestContext\)/);
+  assert.match(source, /extensionId: chrome\.runtime\.id/);
+  assert.match(source, /extensionUrl: chrome\.runtime\.getURL\(''\)/);
+  assert.match(source, /createApiSecretStore\(/);
+  assert.match(source, /chrome\.storage\.session/);
+  assert.match(source, /chrome\.storage\.local/);
+  assert.ok(
+    source.indexOf('apiSecretStore = createApiSecretStore') <
+      source.indexOf("type !== 'api-secret-save'"),
+    'the secret store is created before message handling',
+  );
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   assert.doesNotMatch(source, /chrome\.contextMenus|<all_urls>|fetch\(['"]https?:/);
   assert.match(offscreen, /contextKey: current\.contextKey \|\| ''/);

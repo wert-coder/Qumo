@@ -20,6 +20,14 @@ import {
   parseCompactAnswers,
 } from './compact.js';
 import { captureTabPage } from './page-capture.js';
+import {
+  API_SECRET_DB_NAME,
+  API_SECRET_STORE_NAME,
+  API_SECRET_WRAP_KEY_ID,
+  createApiSecretStore,
+  createSecretWrappingKey,
+  isAllowedSecretRequest,
+} from './secret-store.js';
 import { contextSignature, normalizePageKey } from './threads.js';
 import {
   OPEN_POPUP_COMMAND,
@@ -40,6 +48,9 @@ let sessions = new Map();
 let sessionsLoaded = false;
 let sessionsLoading = null;
 let writeChain = Promise.resolve();
+
+let secretQueue = Promise.resolve();
+let wrapKeyPromise = null;
 
 let snapshotWaiters = new Map();
 let engineModelStatus = '';
@@ -721,6 +732,8 @@ function handleEngineAck(message) {
     text = 'This page has no readable text.';
   } else if (message.reason === 'model-error') {
     text = 'The model is unavailable. Open the popup to reload it.';
+  } else if (message.reason === 'api-key-missing') {
+    text = 'The API key is not available. Open Qumo settings and enter it again.';
   }
   session.status = 'error';
   session.message = text;
@@ -1057,6 +1070,142 @@ chrome.action.onClicked.addListener((tab) => {
 chrome.commands.onCommand.addListener((command) => {
   if (command === OPEN_POPUP_COMMAND) void handleOpenPopupCommand();
   else if (command === TOGGLE_COMPACT_COMMAND) void handleToggleCommand();
+});
+
+function isWrappingKey(value) {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      value.type === 'secret' &&
+      value.extractable === false &&
+      value.algorithm &&
+      value.algorithm.name === 'AES-GCM',
+  );
+}
+
+function openSecretDb() {
+  return new Promise((resolve, reject) => {
+    let request;
+    try {
+      request = indexedDB.open(API_SECRET_DB_NAME, 1);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(API_SECRET_STORE_NAME)) {
+        db.createObjectStore(API_SECRET_STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error || new Error('Could not open the secret store.'));
+  });
+}
+
+function secretRequest(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error || new Error('Secret storage request failed.'));
+  });
+}
+
+function secretTransactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error || new Error('Secret storage write failed.'));
+    transaction.onabort = () =>
+      reject(transaction.error || new Error('Secret storage write was aborted.'));
+  });
+}
+
+function getSecretWrappingKey() {
+  if (!wrapKeyPromise) {
+    wrapKeyPromise = (async () => {
+      const db = await openSecretDb();
+      try {
+        const readTx = db.transaction(API_SECRET_STORE_NAME, 'readonly');
+        const existing = await secretRequest(
+          readTx.objectStore(API_SECRET_STORE_NAME).get(API_SECRET_WRAP_KEY_ID),
+        );
+        if (isWrappingKey(existing)) return existing;
+        const next = await createSecretWrappingKey();
+        const writeTx = db.transaction(API_SECRET_STORE_NAME, 'readwrite');
+        writeTx.objectStore(API_SECRET_STORE_NAME).put(next, API_SECRET_WRAP_KEY_ID);
+        await secretTransactionDone(writeTx);
+        return next;
+      } finally {
+        db.close();
+      }
+    })().catch((error) => {
+      wrapKeyPromise = null;
+      throw error;
+    });
+  }
+  return wrapKeyPromise;
+}
+
+const apiSecretStore = createApiSecretStore({
+  sessionStore: {
+    get: (key) => chrome.storage.session.get(key),
+    set: (items) => chrome.storage.session.set(items),
+    remove: (key) => chrome.storage.session.remove(key),
+  },
+  localStore: {
+    get: (key) => chrome.storage.local.get(key),
+    set: (items) => chrome.storage.local.set(items),
+    remove: (key) => chrome.storage.local.remove(key),
+  },
+  getWrappingKey: getSecretWrappingKey,
+});
+
+function enqueueSecretTask(task) {
+  const run = secretQueue.then(task, task);
+  secretQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+const secretRequestContext = {
+  extensionId: chrome.runtime.id,
+  extensionUrl: chrome.runtime.getURL(''),
+};
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const type = message?.type;
+  if (
+    type !== 'api-secret-save' &&
+    type !== 'api-secret-load' &&
+    type !== 'api-secret-clear'
+  ) {
+    return false;
+  }
+  if (!isAllowedSecretRequest(type, sender, secretRequestContext)) {
+    sendResponse({ ok: false, error: 'Not allowed.' });
+    return false;
+  }
+  const task =
+    type === 'api-secret-save'
+      ? () => apiSecretStore.save(message.secret)
+      : type === 'api-secret-load'
+        ? () =>
+            apiSecretStore
+              .load()
+              .then((secret) => ({ ok: true, secret }))
+        : () => apiSecretStore.clear();
+  enqueueSecretTask(task).then(
+    (result) => sendResponse(result),
+    (error) => {
+      console.warn('[Qumo] Could not update the API key store.', error);
+      sendResponse({ ok: false, error: 'Could not update the API key store.' });
+    },
+  );
+  return true;
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {

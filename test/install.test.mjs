@@ -149,6 +149,69 @@ test('install-windows.ps1 downloads the latest download-once release into the pe
   assert.doesNotMatch(source, /RunAsAdministrator|Verb RunAs|Start-Process[^\n]*-Verb RunAs/);
 });
 
+test('install-windows.ps1 asks for explicit consent before downloading or writing anything', async () => {
+  const source = await readFile(
+    path.join(ROOT, 'scripts', 'install-windows.ps1'),
+    'utf8',
+  );
+  assert.match(source, /\[switch\]\$Yes/);
+  assert.match(
+    source,
+    /function Confirm-QumoSetup\(\[string\]\$Dir, \[string\]\$Source, \[string\]\$NextStep\)/,
+  );
+  assert.match(source, /if \(\$Yes\) \{ return \$true \}/);
+  assert.match(source, /Read-Host 'Install Qumo now\? Type Y to continue \(anything else cancels\)'/);
+  assert.match(
+    source,
+    /return \(\[string\]\$answer\)\.Trim\(\) -match '\^\(\?i:y\|yes\)\$'/,
+  );
+  assert.match(source, /Write-Host 'Qumo setup will:'/);
+  assert.match(source, /Put the extension files in: \$Dir/);
+  assert.match(source, /Use: \$Source/);
+  assert.match(source, /Copy the folder path and try to open your browser extensions page\./);
+  assert.match(
+    source,
+    /Download only from GitHub, copy the folder path, and try to open your browser extensions page\./,
+  );
+  assert.match(source, /Never request administrator rights or change browser policies\./);
+  assert.match(source, /You will still confirm Developer mode and click Load unpacked in your browser yourself\./);
+  assert.match(
+    source,
+    /if \(-not \(Confirm-QumoSetup \$installPath \$sourceText \$downloadLine\)\) \{/,
+  );
+  assert.match(source, /Setup cancelled\. Nothing was changed\./);
+  assert.match(source, /sourceText = if \(\$zipPath\)/);
+  assert.match(source, /'the latest public GitHub release'/);
+
+  const code = source
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n');
+  const consentAt = code.indexOf('Confirm-QumoSetup $installPath $sourceText');
+  const lastValidationAt = code.indexOf(
+    'Stop-Setup "Zip file not found: $zipPath"',
+  );
+  assert.ok(lastValidationAt > 0 && lastValidationAt < consentAt, 'zip validated before consent');
+  for (const marker of [
+    "Write-Info 'Checking the latest Qumo release...'",
+    'Invoke-RestMethod',
+    'Invoke-WebRequest',
+    'New-Item -ItemType Directory -Path $tempRoot',
+    'Expand-Archive',
+    '$staging = Join-Path $parent',
+    'Move-Item -LiteralPath $staging -Destination $installPath',
+    'Set-Clipboard',
+  ]) {
+    const position = code.indexOf(marker);
+    assert.ok(
+      position > consentAt,
+      `${marker} must not run before the consent check`,
+    );
+  }
+  assert.match(source, /Setup cancelled\. Nothing was changed\./);
+  assert.match(source, /exit 0/);
+});
+
 test('package.json exposes installer and packager scripts', async () => {
   const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts.package, 'node scripts/package.mjs');
