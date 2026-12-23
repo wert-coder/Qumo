@@ -48,6 +48,11 @@ by the agent).
   feature/fix merge gets a `vX.Y.Z` tag on `main`. `CHANGELOG.md` headings are
   now versioned (`v0.2.0` for rebrand + compact mode, `v0.1.0` for the legacy
   `v0.1` tag).
+- Updated `README.md` on `readme-guide-disclaimer` (docs-only, no version bump)
+  with a quick-start table, step-by-step popup guide, a plain-language six-step
+  “How it works” walkthrough, and an **Acceptable use and disclaimer** section
+  covering permitted use, automatic agreement by use, sole user responsibility,
+  and release of the creator/contributors/third parties from liability.
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.

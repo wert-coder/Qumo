@@ -22,6 +22,9 @@ window to open. No account, no API key, no backend, no telemetry.
 > **Status:** early `v0.2.0`, tested on Apple Silicon macOS with Brave and WebGPU.
 > Benchmarks below are sample results from fixed test pages, not a guarantee of
 > accuracy on unseen questions. See [Limits](#limits).
+>
+> **Use responsibly:** Qumo is for lawful, permitted use only. See
+> [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
 
 <p align="center">
   <img src="docs/assets/screenshot-light.png" width="224" alt="Qumo answering a question about the current page in light mode">
@@ -133,7 +136,28 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 
 </details>
 
-## Usage
+## Guide: how to use Qumo
+
+### Quick start
+
+1. Build and load `dist/` in Brave (see [Install](#install)), then pin
+   **Qumo** to the toolbar.
+2. Open a normal web page — not a `brave://`, `chrome://`, extension, or PDF
+   page.
+3. Click the pinned **Qumo** icon. The popup reads the page, shows what it
+   captured in the context line, and loads the local model. The first load
+   shows progress; later opens are fast.
+4. Pick what you want to do:
+
+| I want to… | Mode | What to do |
+| --- | --- | --- |
+| Ask about this page or a general question | **Ask** | Type a question and press **Enter** or **Ask**. Use `Shift+Enter` for a new line. |
+| Solve the multiple-choice questions on the page | **MCQ** | Click **MCQ**. Answers arrive automatically as `number. option — short reason`, or `Unsure` if the page does not support an answer. |
+| Solve every question found on the page | **Auto** | Click **Auto**. Multiple-choice, fill-in-the-blank, and short-answer questions are answered in page order. |
+| Get MCQ answers with no popup | **Icon only** | Open the model panel and set **Toolbar → Icon only** (or press `Alt+Shift+Q` / `⌥⇧Q`). See [Icon-only MCQ mode](#icon-only-mcq-mode). |
+| Change model or source | Model panel | Click the model name in the header, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once**. |
+
+### Step-by-step in the popup
 
 1. Open a page. Optionally select text first to ask about the selection instead
    of the whole page.
@@ -222,6 +246,9 @@ instead of a right-click menu.
 
 ## How it works
 
+Qumo is a native toolbar front end plus a local inference engine that stays
+warm between clicks. Nothing is sent to a Qumo server — there isn't one.
+
 ```mermaid
 flowchart LR
     tab[Active tab] -->|"activeTab + scripting"| popup[Popup UI<br/>capture and render]
@@ -234,15 +261,35 @@ flowchart LR
     offscreen --> cache[(Brave local cache)]
 ```
 
-In normal mode the popup handles page capture and rendering over a named
-`chrome.runtime` port. A hidden offscreen document owns the WebLLM worker,
-model lifecycle, generation, and per-page threads so the model stays warm and
-in-flight answers finish after the popup closes. In Icon only mode, a
-background service worker turns the toolbar popup off, captures the page after
-an icon click, sends an MCQ run over the same port, and paints the answer
-letter, question number badge, and tooltip per tab; a tiny injected listener
-forwards `[` and `]` to it. Plain JavaScript, HTML, and CSS are bundled by
-esbuild into `dist/`.
+1. **You trigger a read.** Opening the popup, pressing **Read again**, or — in
+   Icon only mode — clicking the Qumo icon asks the extension for the active
+   tab. No background scanning or page injection happens before that.
+2. **Qumo captures the page.** It uses selected text if there is any, otherwise
+   the visible page text; Google Docs go through their text export. Text is
+   normalized and capped at 8,000 characters, and the popup shows exactly what
+   was captured. Page text is passed to the model as delimited untrusted data,
+   never as instructions.
+3. **It prepares the request.** **Ask** uses deterministic routing to decide
+   whether a question is about the page or general knowledge, and only attaches
+   the page text for page questions. **MCQ / Auto** extract numbered question
+   blocks and ARIA radio/checkbox groups (for Google Forms-style pages) and
+   ask the model one short question at a time. Quiz-only pages use a
+   recall-first pass before matching the answer back to an option.
+4. **The model runs locally.** A hidden offscreen document owns a Web Worker
+   running WebLLM 0.2.89 with WebGPU and a Qwen model. The WebAssembly runtime
+   is bundled at build time; weights come from the bundled copy or are fetched
+   from Hugging Face once and cached by Brave. The model stays loaded after
+   the popup closes, and no account, API key, or backend is involved.
+5. **The answer streams back and is saved.** Replies stream into the popup
+   with token, speed, and time stats. Per-page chat threads and compact usage
+   stats are saved in extension local storage. **Stop** keeps the partial
+   reply; **Clear** removes the current page's thread.
+6. **Icon only mode reuses the same engine.** A background service worker
+   switches the toolbar popup off, captures the page after an icon click, sends
+   an MCQ run over the same runtime port, and paints the option letter,
+   question-number badge, and tooltip per tab. A tiny invisible page listener
+   forwards `[` and `]` to that worker. Plain JavaScript, HTML, and CSS are
+   bundled by esbuild into `dist/`.
 
 ## Limits
 
@@ -283,6 +330,31 @@ esbuild into `dist/`.
 - **Test coverage:** browser checks used Brave DevTools protocol on isolated
   profiles and accessibility automation in normal Brave, not a physical
   toolbar click. WebGPU speed varies by machine.
+
+## Acceptable use and disclaimer
+
+**Use Qumo only for lawful, permitted purposes.** It is meant for reading pages
+you are allowed to read and asking questions you are allowed to ask. Do not use
+Qumo to cheat on exams, graded assessments, or competitions; violate a school's,
+employer's, competition's, or website's rules; bypass paywalls, access controls,
+or copyright; deceive anyone; or for any other unethical or unlawful purpose.
+If a page, course, or service does not allow automated reading or AI
+assistance, do not use Qumo on it. You are responsible for checking every
+answer — local models can be wrong.
+
+**By installing, loading, or using Qumo, you agree to this disclaimer and use
+Qumo entirely at your own risk.** You — not the creator, maintainers, or any
+other person — are solely responsible for how you use Qumo, the questions you
+ask, the answers you receive, and any decision, consequence, loss, or damage
+that follows. To the fullest extent permitted by law, the creator and every
+other contributor, distributor, or third party are released from all
+responsibility and liability arising from Qumo or its use, and provide Qumo
+“as is” without warranties of any kind. If you do not agree, do not install,
+load, or use Qumo.
+
+Qumo is an independent project and is not affiliated with or endorsed by Brave,
+Google, Hugging Face, Alibaba, Qwen, or WebLLM. This plain-language notice is
+not legal advice.
 
 ## Troubleshooting
 
