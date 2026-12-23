@@ -68,7 +68,15 @@ once while keeping the active run and Stop available, commit usage only from
 the successful attempt, and probe `getMessage()` after reload to catch
 WebLLM 0.2.89's empty-pipeline reload. It is verified with 160/160 unit tests
 and isolated headless Brave E2E using a temporary test-only worker unload
-hook, merged with tag `v0.12.1` (the current release version). The popup
+hook, merged with tag `v0.12.1`. `fix-windows-gpu-errors` adds a WebGPU
+adapter fallback (requested high-performance, then default, then low-power),
+recognizes disposed TVM/device-lost errors as recoverable local-model failures,
+retries a failed local load once in a fresh worker, translates
+no-compatible-GPU and exhausted disposed-runtime failures into short actionable
+messages, and is verified with 166/166 unit tests plus isolated headless Brave
+E2E using temporary test-only worker hooks for adapter fallback, no adapter,
+disposed load, and disposed streaming, merged with tag `v0.12.2` (the current
+release version). The popup
 remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
@@ -79,6 +87,38 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Fixed Windows `Object has already been disposed` and no-compatible-GPU
+  errors on `fix-windows-gpu-errors` (v0.12.2): `src/webgpu.js` wraps
+  `navigator.gpu.requestAdapter` in the model worker (`installAdapterFallback`)
+  so a requested `powerPreference` falls back to the default request (without
+  `powerPreference`) and then `'low-power'`, returning the first adapter,
+  logging fallback use, and rethrowing only when every request threw.
+  `src/models.js` adds `isGpuRuntimeLostError` (disposed `Object`/`Tensor`/
+  `Asyncify packed function`, device-lost errors, and Qumo's incomplete-load
+  error), `isRecoverableLocalModelError`, `isNoCompatibleGpuError`, and
+  `friendlyLocalModelError`. `src/offscreen.js` retries a failed local model
+  load once in a fresh worker (terminating the failed worker, showing `The GPU
+  reset while loading the model. Retrying…`), extends local streaming recovery
+  to disposed/device-lost errors, translates no-compatible-GPU and exhausted
+  failures into short actionable messages, and terminates failed workers. Unit
+  tests 166/166 (`test/webgpu.test.mjs`, `test/models.test.mjs`);
+  download-once build and `release/qumo-v0.12.2-download-once.zip` packaged
+  (31 files, 34,798,104 bytes, SHA-256
+  `f7c91da97b6957b748e371b27c995d00d7f99e4b6f14c50a332e548ac7ae5634`);
+  README, CHANGELOG, DECISIONS, PLAN, PROGRESS updated; version bumped to
+  `0.12.2`. Verified on macOS in isolated headless Brave (cached Qwen3.5 4B
+  WebGPU model, temporary test-only worker hooks, rebuilt clean before
+  packaging): adapter fallback (high-performance request returned null, worker
+  retried default, Ready in 5.5 s, answer appeared once); no-GPU (all three
+  adapter requests returned null, popup showed the short message with Retry and
+  no worker remained); disposed load (first `reload()` threw `Object has
+  already been disposed`, offscreen logged retry, posted retry progress,
+  loaded in 5.07 s in a fresh worker, answer appeared once); disposed stream
+  (first local streaming call threw the same error, worker replaced, model
+  reloaded in 4.64 s, answer appeared once with Stop visible/enabled and no
+  duplicate). Physical Windows GPU-driver resets, a real no-adapter Windows
+  machine, normal-profile Brave, and real API providers remain manual.
 
 - Fixed the Windows local `ModelNotLoadedError` on `fix-windows-model-reload`
   (v0.12.1): `isModelNotLoadedError` in `src/models.js` recognizes WebLLM's
@@ -566,6 +606,60 @@ reloaded by the agent).
     `dist/background.js` and requires the compact icon assets.
 
 ## Tested
+
+`fix-windows-gpu-errors` (v0.12.2, 2026-12-23):
+
+- **Unit tests:** `npm test` — **166 tests passed, 0 failed**
+  (`test/webgpu.test.mjs` covers adapter option fallback order, single
+  wrapping, fallback adapter selection, error continuation, all-null, and
+  rethrow; `test/models.test.mjs` covers disposed/device-loss/no-GPU
+  classification, friendly messages, and offscreen/worker source contracts).
+- **Build/package:** clean download-once `QUMO_BUNDLE_MODEL=0 npm run build`
+  and `npm run package` produced `dist/` with no bundled models and
+  `release/qumo-v0.12.2-download-once.zip` (31 files, 34,798,104 bytes,
+  SHA-256
+  `f7c91da97b6957b748e371b27c995d00d7f99e4b6f14c50a332e548ac7ae5634`).
+  The temporary test-only worker hooks were rebuilt away before packaging
+  (`dist/worker.js` contains no hook code).
+- **GPU resilience E2E (isolated headless Brave on macOS, cached Qwen3.5 4B
+  WebGPU model, temporary test-only worker hooks; each hook was rebuilt away
+  before packaging):**
+  - **Adapter fallback:** the hook returned null for `high-performance` and
+    delegated other requests to the real GPU. BroadcastChannel recorded
+    `adapter-request {preference:'high-performance'}` then
+    `adapter-request {preference:'default'}`; the model loaded Ready
+    (`loaded in 5.5 s`) with one worker and answered the example.com question
+    once (`This domain is for documentation examples without needing
+    permission.`).
+  - **No compatible GPU:** the hook returned null for every adapter request.
+    BroadcastChannel recorded `high-performance`, `default`, and `low-power`
+    requests; the popup entered `error` showing `No compatible GPU found.
+    Check hardware acceleration and your GPU driver, then restart Brave or
+    press Retry. Or switch Run on to API.` with **Retry** visible, and no
+    worker target remained.
+  - **Disposed during load:** the hook threw `Object has already been
+    disposed` on the first worker's `reload()` (IndexedDB marker allowed the
+    replacement worker to load). BroadcastChannel recorded
+    `disposed-load-throw`; popup status showed `Preparing model…` with detail
+    `The GPU reset while loading the model. Retrying…`; offscreen logged
+    `[Qumo] The GPU runtime was reset while loading the model; retrying with a
+    fresh worker.` and `[Qumo] Qwen3.5-4B-q4f16_1-MLC loaded in 5.07 s.`; the
+    single remaining worker loaded Ready and answered once.
+  - **Disposed during streaming:** the hook threw `Object has already been
+    disposed` on the first local streaming call (IndexedDB marker prevented a
+    second throw in the replacement worker). BroadcastChannel recorded
+    `disposed-stream-throw`; popup transitioned `working` → `Preparing
+    model…` with detail `Reloading the model after the browser unloaded it…`
+    (**Stop** visible and enabled) → `working` → `ready`; offscreen logs showed
+    initial load 6.85 s, the recovery warning, and reload in 4.64 s; the
+    worker target ID changed, and exactly one user turn and one assistant
+    answer appeared with no raw disposed error or duplicate.
+- **Limits:** The E2E simulated adapter absence and disposed runtimes with
+  test-only hooks; a physical Windows GPU-driver reset/device-loss trigger and
+  a real Windows machine with no compatible GPU were not reproduced (macOS
+  host). Real API providers, normal-profile Brave, physical shortcuts/Stop,
+  Edge/Vivaldi/Opera/other browsers, and physical Windows checks remain
+  manual.
 
 `fix-windows-model-reload` (v0.12.1, 2026-12-23):
 

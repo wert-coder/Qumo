@@ -1342,3 +1342,54 @@ decisions.
   in the background so the next question can use the warm model. API mode is
   unaffected (no local pipeline); real providers, normal-profile Brave, and
   physical Windows checks remain manual.
+
+## 2026-12-23 — Handle Windows GPU adapter absence and disposed WebGPU runtimes
+
+- **Decision:** Harden local-mode startup and recovery for two Windows errors
+  reported after v0.12.1: `Unable to find a compatible GPU...` from WebLLM's
+  `detectGPUDevice()` when `navigator.gpu.requestAdapter({ powerPreference:
+  'high-performance' })` returns null, and `Object has already been disposed`
+  from WebLLM's TVM runtime when a WebGPU device loss disposes its objects
+  mid-load or mid-reply.
+  - `src/webgpu.js` wraps `navigator.gpu.requestAdapter` in the model worker
+    before WebLLM initializes. When the caller passes a `powerPreference`, it
+    tries the requested options first, then the same options without
+    `powerPreference` (the browser default), then with `'low-power'`, returns
+    the first non-null adapter, logs when a fallback was used, and only
+    rethrows if every request threw. The wrapper is installed once per GPU
+    object and does not use `forceFallbackAdapter`.
+  - `src/models.js` recognizes disposed TVM objects (`Object`, `Tensor`, and
+    `Asyncify packed function has already been disposed`), device-loss errors
+    (`DeviceLostError`, `Device was lost`, `WebGPU device was lost`, `Device
+    lost, calling Instance.dispose`), and Qumo's incomplete-load error as
+    recoverable local-model errors alongside `ModelNotLoadedError`. It also
+    translates WebLLM's verbose no-GPU errors into a short message naming the
+    current browser and pointing to hardware acceleration, GPU driver,
+    restart/Retry, and switching **Run on** to **API**.
+  - `src/offscreen.js` terminates a failed load worker and retries the load
+    once in a fresh worker for recoverable errors, showing `The GPU reset
+    while loading the model. Retrying…`; local streaming recovery now fires for
+    the same recoverable errors, and exhausted retries surface the short
+    actionable message instead of raw WebLLM/TVM text. Failed workers are
+    terminated so no dead worker remains.
+- **Reason:** WebLLM 0.2.89 always requests a high-performance adapter; on
+  some Windows dual-GPU/integrated systems that request returns null while the
+  default adapter works. A device loss also triggers both `unload()` and
+  `dispose()` in WebLLM, so in-flight WASM calls can throw a disposed-object
+  error that previously escaped Qumo's `ModelNotLoadedError`-only recovery and
+  left a dead worker. Raw WebLLM no-GPU errors are long and blame the
+  computer's settings without telling the user what to do next.
+- **Alternatives rejected:** editing `node_modules/@mlc-ai/web-llm` (not
+  maintainable across installs); forcing the fallback/software adapter
+  (slow and not equivalent to a real GPU); treating disposed errors as generic
+  failures (leaves the dead worker and shows raw TVM text); catching only
+  `ModelNotLoadedError`; auto-switching to API mode (network use must stay an
+  explicit user choice).
+- **Limits:** Verified on macOS in isolated headless Brave with a cached
+  Qwen3.5 4B model and temporary test-only worker hooks for adapter fallback,
+  no adapter, disposed load, and disposed streaming; physical Windows
+  GPU-driver resets and a real Windows machine with no usable adapter remain
+  manual. One retry is attempted per load or streaming call; a persistent
+  failure surfaces the short error and Retry. The wrapper only varies
+  `powerPreference`; if no adapter is available at all, local mode needs
+  hardware acceleration/WebGPU/driver fixes or API mode.

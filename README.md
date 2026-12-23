@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="160 unit tests passing" src="https://img.shields.io/badge/tests-160_passing-15803d?style=flat-square">
+  <img alt="166 unit tests passing" src="https://img.shields.io/badge/tests-166_passing-15803d?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
@@ -23,17 +23,24 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.12.1`, tested on Apple Silicon macOS with WebGPU in
+> **Status:** early `v0.12.2`, tested on Apple Silicon macOS with WebGPU in
 > Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are
-> not independently verified. The v0.12.1 local-model recovery path was
-> verified in isolated headless Brave on macOS with a real cached Qwen3.5 4B
-> WebGPU model and a temporary test-only worker hook that unloaded WebLLM's
-> engine: asking a question showed reloading progress, the offscreen engine
-> replaced the worker, reloaded the model, retried once, and appended the
-> answer without `ModelNotLoadedError` or duplicate messages. A physical
-> Windows GPU-driver reset is still a manual check. API mode — including the
-> Cloudflare Workers AI preset, the background-owned key store, v0.10 key
+> not independently verified. The v0.12.2 GPU resilience paths were verified
+> in isolated headless Brave on macOS with a real cached Qwen3.5 4B WebGPU
+> model and temporary test-only worker hooks: when WebLLM's high-performance
+> adapter request returned null, the worker fell back to the default adapter
+> and loaded Ready; when every adapter request returned null, the popup showed
+> the short no-compatible-GPU message with Retry and no worker was left
+> running; when the first worker load threw `Object has already been
+> disposed`, Qumo retried in a fresh worker and loaded Ready; and when the
+> first local streaming call threw `Object has already been disposed`, Qumo
+> replaced the worker, reloaded the cached model, retried once, and appended
+> the answer once with **Stop** available. The v0.12.1 unload path is covered
+> by the same recovery flow. A physical Windows GPU-driver reset or a real
+> Windows machine with no usable adapter is still a manual check. API mode —
+> including the Cloudflare Workers AI preset, the background-owned key store,
+> v0.10 key
 > migration, and the post-save connection test — was verified in isolated
 > headless Chrome for Testing against a local mock server with a temporary
 > test-only host permission; connecting a real provider and allowing the
@@ -110,10 +117,14 @@ API mode sends page text and questions only to the endpoint you choose.
 - **Stays warm** — the model lives in an extension offscreen document, so it
   stays loaded when the popup closes and answers finish in the background.
 - **Recovers from a dropped local model** — if WebLLM reports the model is not
-  loaded (for example after a Windows WebGPU device loss), Qumo replaces its
-  worker, reloads the cached model, and retries the interrupted question once,
-  showing reload progress instead of failing with `ModelNotLoadedError`. If
-  reloading fails, **Retry** is one click away.
+  loaded or its GPU runtime was disposed after a Windows WebGPU device loss,
+  Qumo replaces its worker, reloads the cached model, and retries the
+  interrupted question once, showing reload progress instead of failing with
+  `ModelNotLoadedError` or `Object has already been disposed`. A model load
+  that fails with a recoverable GPU error also retries once in a fresh worker.
+  When the high-performance WebGPU adapter is unavailable, the worker falls
+  back to the default and then low-power adapter, and if no adapter works the
+  popup shows a short actionable error with **Retry** and API mode guidance.
 - **Per-page history** — conversations are saved locally per page. **Clear**
   removes the current page's thread; **Stop** keeps the partial reply.
 - **Easy install (including Windows)** — download the ready-to-load
@@ -664,10 +675,14 @@ flowchart LR
    offscreen document owns a Web Worker running WebLLM 0.2.89 with WebGPU and a
    Qwen model. The WebAssembly runtime is bundled at build time; weights come
    from the bundled copy or are fetched from Hugging Face once and cached by
-   the browser. If WebLLM reports that the local model is no longer loaded (for
-   example after a Windows WebGPU device reset), Qumo terminates the stale
-   worker, loads a fresh local engine, verifies it has a loaded model, and
-   retries the interrupted request once. If you configure API mode, the
+   the browser. The worker tries WebLLM's requested WebGPU adapter first, then
+   the default and low-power adapters if it is unavailable. If WebLLM reports
+   that the local model is no longer loaded, its GPU runtime was disposed, or
+   its device was lost (for example after a Windows WebGPU device reset), Qumo
+   terminates the stale worker, loads a fresh local engine, verifies it has a
+   loaded model, and retries the interrupted request once; a failed load with a
+   recoverable GPU error also retries once in a fresh worker. If you configure
+   API mode, the
    offscreen document instead skips the local engine and sends an
    OpenAI-compatible `fetch` request (streaming SSE when the endpoint supports
    it) directly to the endpoint you saved. Either way the setup stays loaded
@@ -747,12 +762,19 @@ flowchart LR
   Vivaldi, Opera); Firefox and Safari are not supported. Verified on Apple
   Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
   Edge, Vivaldi, Opera, Windows, and Linux checks are still pending.
-- **Local model recovery:** if WebLLM unloads its pipeline (for example after a
-  Windows WebGPU device reset), Qumo replaces the worker, reloads the cached
-  model, verifies it with `getMessage()`, and retries once. This path was
-  verified in isolated headless Brave on macOS with a temporary test-only
-  worker unload hook, not on a physical Windows GPU-driver reset. If recovery
-  or reload fails, the model shows an error and **Retry** starts a fresh load.
+- **Local model recovery:** if WebLLM unloads its pipeline or reports a
+  disposed runtime object (for example after a Windows WebGPU device reset),
+  Qumo replaces the worker, reloads the cached model, verifies it with
+  `getMessage()`, and retries once; a load that fails with a recoverable GPU
+  error also retries once in a fresh worker. When the high-performance WebGPU
+  adapter request returns null, the worker tries the default adapter and then
+  low-power before reporting that no compatible GPU was found. These paths
+  were verified in isolated headless Brave on macOS with temporary test-only
+  hooks for adapter fallback, no adapter, and disposed-object failures during
+  load and streaming, not on a physical Windows GPU-driver reset or a real
+  Windows no-adapter machine. If recovery or reload fails, the model shows a
+  short error and **Retry** starts a fresh load; API mode remains available
+  without WebGPU.
 - **Windows install:** the release zip, no-Node `install-windows.cmd`
   (PowerShell), cross-platform source-build helper, and zip packager are
   implemented. Node unit tests cover the packager, ZIP logic, and installer
@@ -773,12 +795,18 @@ flowchart LR
   a normal profile remains manual. The Minimal button and **Run on** toggle
   were verified in isolated headless Brave on macOS: clicking Minimal saved
   `compactMode`, closed the popup, and kept toolbar clicks in icon-only mode;
-  the On-device/API toggle remembered the chosen API provider. The local-model
-  recovery path was verified in isolated headless Brave on macOS with a cached
-  Qwen3.5 4B model and a temporary test-only worker hook that unloaded
-  WebLLM's engine: the question showed `Preparing model…` / `Reloading the
-  model after the browser unloaded it…`, the worker was replaced, the model
-  reloaded, and the answer appeared once; physical Windows GPU-driver resets
+  the On-device/API toggle remembered the chosen API provider. The v0.12.2
+  GPU resilience paths were verified in isolated headless Brave on macOS with
+  a cached Qwen3.5 4B model and temporary test-only worker hooks: with the
+  high-performance adapter request returning null, the worker retried the
+  default adapter and loaded Ready and answered; with every adapter request
+  returning null, the popup showed the short no-compatible-GPU message with
+  **Retry** visible and no worker left behind; with the first load throwing
+  `Object has already been disposed`, the engine showed the retry progress and
+  loaded Ready in a fresh worker and answered once; and with the first
+  streaming call throwing it, the worker was replaced, the model reloaded from
+  cache, and the answer appeared once with no raw disposed error or duplicate.
+  Physical Windows GPU-driver resets and a real Windows no-adapter machine
   remain manual.
 
 ## Acceptable use and disclaimer
@@ -814,21 +842,31 @@ notice is not legal advice.
   Chrome, or Edge build and check `brave://gpu`, `chrome://gpu`, or
   `edge://gpu`. API mode does not need WebGPU: open the settings panel, set
   **Run on** to **API**, and configure a provider.
+- **`No compatible GPU found` (WebLLM's `Unable to find a compatible GPU...`):**
+  Qumo's worker already retries the default and low-power WebGPU adapter
+  requests when the high-performance adapter request fails. If no adapter is
+  available, check that hardware acceleration is enabled and update your GPU
+  driver, then fully restart Brave, Chrome, or Edge and reopen Qumo (check
+  `brave://gpu`, `chrome://gpu`, or `edge://gpu`). Try **Qwen3 1.7B**, press
+  **Retry**, or switch **Run on** to **API**.
 - **First load is slow:** in a download-once build the first weight download
   runs once (~2.27 GB / ~2.17 GB / ~934 MB). In a bundled build the first load
   copies files from `dist/models/<modelId>/` into the browser's local cache.
   Progress shows in the popup; later opens use the cache. If a cached entry is
   missing, press **Retry** (if **Source** is set to **Download once** and the
   bundled files are available, switch it to **Bundled** first).
-- **`ModelNotLoadedError` or the local model was unloaded:** WebLLM can drop
-  its loaded pipeline (for example after a Windows WebGPU device reset) while
-  the popup still looks ready. Qumo detects the error, shows `Preparing
-  model…` with `Reloading the model after the browser unloaded it…`, reloads
-  the cached model in a fresh worker, and retries your question once; **Stop**
-  stays available during the reload. If reloading fails, Qumo shows a clear
-  error and the model changes to Error — click **Retry** to load it again. If
-  this keeps happening, update your GPU driver or try **Qwen3 1.7B** to use
-  less GPU memory.
+- **`ModelNotLoadedError`, `Object has already been disposed`, or the local
+  model was unloaded:** WebLLM can drop its loaded pipeline or dispose its GPU
+  runtime (for example after a Windows WebGPU device reset) while the popup
+  still looks ready. Qumo detects model-not-loaded, disposed-object, and
+  device-lost errors during load or replies. A failed load retries once in a
+  fresh worker with `Preparing model…` / `The GPU reset while loading the
+  model. Retrying…`; an interrupted reply shows `Preparing model…` with
+  `Reloading the model after the browser unloaded it…`, replaces the worker,
+  reloads the cached model, and retries your question once while **Stop** stays
+  available. If recovery fails, Qumo shows a short error and the model changes
+  to Error — click **Retry**, update your GPU driver, or try **Qwen3 1.7B** to
+  use less GPU memory; you can also switch **Run on** to **API**.
 - **The popup looks old or blank after rebuilding:** run `npm run build`, click
   **Reload** for Qumo on your browser's extensions page, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
@@ -942,7 +980,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (160)
+npm test                                        # Node unit tests (166)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -959,6 +997,7 @@ src/api.js            Pure API helpers: provider presets, Cloudflare preset, val
 src/secret-store.js   Background-owned API key store: AES-GCM helpers, sender guard, storage/rollback
 src/shortcut.js       Keyboard-command helpers (open popup, leave icon-only mode)
 src/browser.js        Chromium browser detection: names, extensions/shortcut URLs
+src/webgpu.js         WebGPU requestAdapter fallback (default, then low-power)
 src/worker.js         WebLLM worker handler with the local wasm model library
 src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers
@@ -968,7 +1007,7 @@ src/prompt.js         Page, general, quiz, recall, and chunk prompts
 src/router.js         Deterministic page-vs-general Ask routing
 src/questions.js      Question/option extraction for MCQ/Auto
 src/answer.js         Thinking-block stripping, option/recall mapping, formatting
-src/models.js         Model metadata, bundle manifests, model/source choices
+src/models.js         Model metadata, bundle manifests, model/source choices, error classification
 scripts/build.mjs     esbuild bundle, static assets, wasm, optional model bundle
 scripts/fetch-model.mjs  Developer helper to populate models/
 scripts/install.mjs   Cross-platform source-build helper (npm run install:local)
@@ -976,7 +1015,7 @@ scripts/install-windows.ps1  No-Node Windows installer: download once, extract, 
 scripts/package.mjs   Packages dist/ into release/ with version checks
 scripts/version.mjs   Bumps package, lockfile, and manifest versions together
 scripts/zip.mjs       Pure Node stored ZIP/ZIP64 writer
-test/                 Node test suites (19 files, incl. popup, secret store, installer, license)
+test/                 Node test suites (20 files, incl. popup, secret store, installer, license)
 install-windows.cmd   Windows double-click wrapper for scripts/install-windows.ps1
 LICENSE               MIT License
 THIRD_PARTY_NOTICES.md  License notice for bundled third-party software

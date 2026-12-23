@@ -23,8 +23,10 @@ import {
   MODEL_ID_KEY,
   MODEL_SOURCE_KEY,
   MODEL_SOURCES,
+  friendlyLocalModelError,
   getModel,
   isModelNotLoadedError,
+  isRecoverableLocalModelError,
   modelBundleManifestPath,
   normalizeBundleManifest,
   resolveModelId,
@@ -386,7 +388,7 @@ async function generate(run, { question, page, historyBefore }) {
           for (const chunkUsage of chunkUsages) collectUsage(chunkUsage);
           return text;
         } catch (error) {
-          if (!isModelNotLoadedError(error)) throw error;
+          if (!isRecoverableLocalModelError(error)) throw error;
           if (!recovered && !run.stopRequested) {
             recovered = true;
             const reloaded = await recoverLocalModel(run);
@@ -1245,9 +1247,11 @@ async function verifyLocalModelReady(nextEngine, modelId) {
 }
 
 // WebLLM unloads its pipelines when the WebGPU device is lost (common on
-// Windows with an integrated GPU or limited VRAM) but the worker and offscreen
-// state can still look ready. Reload a fresh worker, keeping the active run so
-// its request can be retried once instead of showing ModelNotLoadedError.
+// Windows with an integrated GPU or limited VRAM), and a lost GPU runtime can
+// also dispose TVM objects mid-request ("Object has already been disposed").
+// The worker and offscreen state can still look ready. Reload a fresh worker,
+// keeping the active run so its request can be retried once instead of showing
+// the raw WebLLM error.
 async function recoverLocalModel(run) {
   if (isRemoteMode() || run.stopRequested) return false;
   console.warn(
@@ -1285,7 +1289,7 @@ async function loadModel({ detail = '' } = {}) {
   if (!navigator.gpu) {
     model = createModelState('error');
     model.error =
-      `WebGPU is not available in ${currentBrowser().name}. Qumo needs WebGPU to run the model locally.`;
+      `WebGPU is not available in ${currentBrowser().name}. Enable hardware acceleration and WebGPU, or switch Run on to API.`;
     broadcastState();
     return;
   }
@@ -1308,58 +1312,114 @@ async function loadModel({ detail = '' } = {}) {
     }
 
     const started = performance.now();
-    const nextWorker = new Worker(chrome.runtime.getURL('worker.js'));
-    worker = nextWorker;
-    nextWorker.addEventListener('error', (event) => {
-      if (worker !== nextWorker || seq !== loadSeq) return;
-      console.error('[Qumo] Model worker error.', event);
-      const detail = `The model worker stopped: ${event.message || 'unknown worker error'}. Press Retry to reload the model.`;
-      if (current) appendAssistantMessage(current, { content: detail, isError: true });
-      if (model.status === 'error') return;
-      engine = null;
-      model = createModelState('error');
-      model.error = detail;
-      broadcastState();
-    });
+    // A device loss while loading can surface as "Object has already been
+    // disposed", a device-lost error, or model-not-loaded. Retry once in a
+    // fresh worker before showing an error.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (seq !== loadSeq) return;
+      const nextWorker = new Worker(chrome.runtime.getURL('worker.js'));
+      worker = nextWorker;
+      nextWorker.addEventListener('error', (event) => {
+        if (worker !== nextWorker || seq !== loadSeq) return;
+        console.error('[Qumo] Model worker error.', event);
+        const detail = `The model worker stopped: ${event.message || 'unknown worker error'}. Press Retry to reload the model.`;
+        if (current) appendAssistantMessage(current, { content: detail, isError: true });
+        if (model.status === 'error') return;
+        try {
+          nextWorker.terminate();
+        } catch {
+          // The worker already stopped.
+        }
+        worker = null;
+        engine = null;
+        model = createModelState('error');
+        model.error = detail;
+        broadcastState();
+      });
 
-    const nextEngine = new WebWorkerMLCEngine(nextWorker, {
-      initProgressCallback: (report) => {
-        if (seq !== loadSeq || model.status !== 'loading') return;
-        const fraction = Number.isFinite(report.progress) ? report.progress : 0;
-        const value = Math.max(0, Math.min(100, Math.round(fraction * 100)));
-        const text = report.text || 'Preparing model…';
-        const loading = /loading/i.test(text) && !/fetch/i.test(text);
+      const nextEngine = new WebWorkerMLCEngine(nextWorker, {
+        initProgressCallback: (report) => {
+          if (
+            worker !== nextWorker ||
+            seq !== loadSeq ||
+            model.status !== 'loading'
+          ) {
+            return;
+          }
+          const fraction = Number.isFinite(report.progress) ? report.progress : 0;
+          const value = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+          const text = report.text || 'Preparing model…';
+          const loading = /loading/i.test(text) && !/fetch/i.test(text);
+          model.progress = {
+            value,
+            detail: text,
+            phase: loading ? 'loading' : 'downloading',
+          };
+          broadcastState();
+        },
+      });
+      engine = nextEngine;
+
+      try {
+        await nextEngine.reload(modelDef.id);
+        if (seq !== loadSeq || model.status === 'error') return;
+        await verifyLocalModelReady(nextEngine, modelDef.id);
+        if (seq !== loadSeq || model.status === 'error') return;
+        const loadedInSeconds = (performance.now() - started) / 1000;
+        model = {
+          status: 'ready',
+          error: '',
+          loadedInSeconds,
+          progress: { value: 100, detail: '', phase: 'ready' },
+        };
+        console.info(
+          `[Qumo] ${modelDef.id} loaded in ${loadedInSeconds.toFixed(2)} s.`,
+        );
+        broadcastState();
+        return;
+      } catch (error) {
+        if (seq !== loadSeq || model.status === 'error') return;
+        const canRetry =
+          attempt === 0 && isRecoverableLocalModelError(error);
+        if (worker === nextWorker) {
+          try {
+            nextWorker.terminate();
+          } catch {
+            // The worker already stopped.
+          }
+          worker = null;
+          engine = null;
+        }
+        if (!canRetry) throw error;
+        console.warn(
+          '[Qumo] The GPU runtime was reset while loading the model; retrying with a fresh worker.',
+        );
         model.progress = {
-          value,
-          detail: text,
-          phase: loading ? 'loading' : 'downloading',
+          value: 0,
+          detail: 'The GPU reset while loading the model. Retrying…',
+          phase: 'preparing',
         };
         broadcastState();
-      },
-    });
-    engine = nextEngine;
-
-    await nextEngine.reload(modelDef.id);
-    if (seq !== loadSeq || model.status === 'error') return;
-    await verifyLocalModelReady(nextEngine, modelDef.id);
-    if (seq !== loadSeq || model.status === 'error') return;
-    const loadedInSeconds = (performance.now() - started) / 1000;
-    model = {
-      status: 'ready',
-      error: '',
-      loadedInSeconds,
-      progress: { value: 100, detail: '', phase: 'ready' },
-    };
-    console.info(
-      `[Qumo] ${modelDef.id} loaded in ${loadedInSeconds.toFixed(2)} s.`,
-    );
-    broadcastState();
+      }
+    }
   } catch (error) {
     if (seq !== loadSeq || model.status === 'error') return;
-    const detail = normalizeError(error);
+    const detail =
+      friendlyLocalModelError(error, currentBrowser().name) ||
+      normalizeError(error) ||
+      'Model load failed.';
     console.error('[Qumo] Model load failed.', error);
+    if (worker) {
+      try {
+        worker.terminate();
+      } catch {
+        // The failed worker is discarded either way.
+      }
+    }
+    worker = null;
+    engine = null;
     model = createModelState('error');
-    model.error = detail || 'Model load failed.';
+    model.error = detail;
     broadcastState();
   }
 }
