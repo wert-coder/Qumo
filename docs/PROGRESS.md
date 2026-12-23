@@ -93,6 +93,16 @@ reloaded by the agent).
 
 ## Done
 
+- Simplified documentation on `docs-readme-technical` (docs-only, no version
+  bump or tag): rewrote `README.md` for end users, added
+  `docs/TECHNICAL.md` for verified status, architecture/pipeline internals,
+  storage/API/key-store details, builds, installer reference, and development
+  notes; removed the hardcoded test-count badge, corrected stale model sizes/
+  MCQ format/Windows installer/Cloudflare default/browser minimum facts,
+  regenerated `docs/assets/banner-light.png` and `banner-dark.png` without the
+  `v0.10.0` version pill, and refreshed current-state sections in
+  `PROGRESS.md`, `PLAN.md`, and `DECISIONS.md` (historical items marked in
+  place). `npm test` 168/168.
 - Improved the Cloudflare Workers AI preset on `cf-fast-default` (v0.12.3):
   `src/api.js` defaults Cloudflare to `@cf/zai-org/glm-4.7-flash`, adds
   `chat_template_kwargs: { enable_thinking: false }` only for GLM-4.7 Flash
@@ -620,7 +630,8 @@ reloaded by the agent).
     so the worker can merge growing MCQ lines while they stream.
   - README adds an **Icon-only MCQ mode** section, updated permissions/privacy
     wording, and `docs/assets/screenshot-compact.png` (360×498, isolated
-    headless Brave). Tests: new `test/compact.test.mjs`; updated
+    headless Brave; later removed — the current settings-panel capture is
+    `docs/assets/screenshot-models.png`). Tests: new `test/compact.test.mjs`; updated
     `test/manifest.test.mjs`, `test/models.test.mjs`,
     `test/page-capture.test.mjs`. `scripts/build.mjs` bundles
     `dist/background.js` and requires the compact icon assets.
@@ -683,7 +694,9 @@ reloaded by the agent).
   `api-setup-feedback`, `cf-preset-secure-keys`, `fix-windows-model-reload`,
   `fix-windows-gpu-errors` and merged remotes `fix-windows-model-reload`,
   `fix-windows-gpu-errors`; `git fetch --prune` left only `main` tracking
-  `origin/main` before creating `cf-fast-default`.
+  `origin/main` before creating `cf-fast-default`. After merge,
+  `cf-fast-default` was deleted locally and remotely; `docs-readme-technical`
+  was likewise merged and deleted, leaving only `main`.
 
 `fix-windows-gpu-errors` (v0.12.2, 2026-12-23):
 
@@ -1195,14 +1208,17 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## Not yet tested / limitations
 
-- Cloudflare Workers AI preset, the background-owned API key store, remember/
-  migration behavior, and the Windows installer consent prompt were verified
-  in isolated headless Chrome for Testing against a local mock server (with a
+- Cloudflare Workers AI preset (including the v0.12.3 GLM-4.7 Flash request
+  shape, one-time saved-default migration, and numeric/boolean stream-token
+  handling), the background-owned API key store, remember/migration behavior,
+  the post-save connection test, and the Windows installer consent prompt were
+  verified in isolated headless Chrome for Testing against local mocks (with a
   temporary test-only `host_permissions` manifest entry) and PowerShell 7.7.1
-  on macOS. A real Cloudflare Workers AI call with a real token from a normal
-  browser profile, the real optional host-permission prompt, normal-profile
-  Brave visual/shortcut/Stop checks, and physical Windows PowerShell 5.1 /
-  `.cmd` / clipboard / browser launch / Load unpacked remain manual.
+  on macOS. Real Cloudflare Workers AI (or other provider) calls with a real
+  token and account from a normal browser profile, real model latency/quality/
+  billing, the real optional host-permission prompt, normal-profile Brave
+  visual/shortcut/Stop checks, and physical Windows PowerShell 5.1 / `.cmd` /
+  clipboard / browser launch / Load unpacked remain manual.
 - The toolbar action was triggered via CDP (isolated Brave) or macOS
   accessibility `AXPress` (normal Brave), not by a physical mouse click on the
   pinned toolbar icon; a human visual pass is still pending.
@@ -1213,22 +1229,26 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   answers MCQs only (no Ask/Auto) and a tab revisiting the same page reuses its
   saved MCQ answer.
 - Model switching, Source switching, the collapsible model panel, and the
-  unreadable-page state for the new build were tested in isolated headless
-  Brave, not in normal Brave. The new build's popup was not opened in normal
-  Brave after the final reload. A download-once-only `dist/` with all three
-  models was tested in a profile whose cache already held all three; fetching
-  the new default (Qwen3.5 4B) or the other models from Hugging Face on a fresh
-  profile was not browser-tested in this build. Light/dark screenshots of the
-  new panel were reviewed locally, not by a human.
+  unreadable-page state were tested in isolated headless Brave, not in normal
+  Brave; a human visual pass across light/dark themes is still pending. A
+  download-once-only `dist/` with all three models was tested in a profile
+  whose cache already held all three; fetching each model from Hugging Face on
+  a brand-new profile was not browser-tested in this build.
 - Real signed-in Google Docs success and a real Google sign-in redirect are
   untested; URL construction and error classification are unit tested, and a
   missing-document HTTP 404 was observed in Brave.
-- WebGPU-unavailable, forced model-load failure, and forced generation failure
-  states are implemented but were not forced in a browser test. (A real
-  download failure was observed and Retry recovered from it.)
+- WebGPU adapter fallback, no-compatible-GPU, and recoverable load/reply
+  failures (including the v0.12.1 unload recovery and v0.12.2 disposed-runtime
+  paths) were verified in isolated headless Brave using temporary test-only
+  worker hooks (see above). A physical Windows GPU-driver reset or device
+  loss, a real Windows machine with no usable adapter, and a fresh-profile
+  model download failure remain manual. (A real download failure was observed
+  earlier and Retry recovered from it.)
 - Prompt-injection resistance has prompt instructions and unit tests but no
   adversarial browser test.
-- Stop was verified during Ask generation, not during an MCQ/Auto run.
+- Stop was verified during Ask generation, long-page chunked summaries and
+  chunk scans, and MCQ/Auto generation (keeping the partial first line), but a
+  physical Stop click on hardware remains manual.
 - Model accuracy is not guaranteed: with recall-first quiz answering, Qwen3.5
   4B scored 30/30 on both 30-question benchmarks and Qwen3 4B scored 30/30 on
   the science quiz but 27/30 on the harder mixed benchmark; Qwen3 1.7B scored
@@ -1253,20 +1273,21 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   `localStorage` (`qumo.settings.v1`) and mirrored to
   `chrome.storage.local` (`modelId`, `modelSource`); thread history uses
   offscreen `localStorage` (`qumo.threads.v1`).
-- A bundled build carries all three models (~5.4 GB in `dist/`: Qwen3.5 4B 81
-  files / 2,269.9 MB, Qwen3 4B 77 files / 2,169.2 MB, Qwen3 1.7B 33 files /
-  934.2 MB) and three wasm runtimes; each model is copied into Brave's cache
-  the first time it loads (~2.27 GB / ~2.17 GB / ~934 MB). A download-once
-  build is ~33 MB (all three wasm runtimes) but needs network access for the
-  first load of each model.
+- A bundled build carries all three models (5.63 GB decimal in `dist/`:
+  Qwen3.5 4B 81 files / 2,380,165,548 bytes / 2.38 GB, Qwen3 4B 77 files /
+  2,274,525,373 bytes / 2.27 GB, Qwen3 1.7B 33 files / 979,560,600 bytes /
+  980 MB) and three wasm runtimes; each model is copied into the browser's
+  cache the first time it loads. A download-once build is about 35 MB
+  (v0.12.3 release zip: 34,799,670 bytes / 33.2 MiB) but needs network access
+  for the first load of each model.
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (155 tests). For a bundled build, populate
+1. Run `npm ci` and `npm test` (168 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
-   ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
-   run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
-   build use `QUMO_BUNDLE_MODEL=0 npm run build` (~33 MB).
+   2.38 GB, Qwen3 4B 2.27 GB, Qwen3 1.7B 980 MB) or a single model ID; then
+   run `npm run build` (full `dist/` 5.63 GB). For a smaller download-once
+   build use `QUMO_BUNDLE_MODEL=0 npm run build` (~35 MB).
 2. Open `brave://extensions`, enable Developer mode, load `dist/` unpacked (or
    click Reload if already loaded), and pin Qumo. After a rebuild, click
    Reload and reopen the popup.
@@ -1327,15 +1348,22 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     `brave://extensions/shortcuts`.
 16. Optional API mode: open the settings panel, set **Run on** to **API**,
     choose a **Provider**, enter a model and key (or use Ollama (local)), press
-    **Save**, and allow the host permission prompt. Confirm the header shows
-    the API model, the status shows `API · <model>`, Ask/MCQ/Auto stream replies,
-    `Stop` cancels, and a wrong key shows `API error 401` in the thread. For
-    **Cloudflare Workers AI**, confirm a bad Account ID is rejected in the
-    panel, a valid 32-hex Account ID + scoped token derives
+    **Save**, and allow the host permission prompt. Confirm the panel shows
+    `Saving…` then `Saved. Testing <provider> connection…`, a successful test
+    closes the panel with `Connected to <provider>. Type a question below, or
+    choose MCQ or Auto.`, and the header/status show the API model
+    (`API · <model>`). Ask/MCQ/Auto stream replies and `Stop` cancels. Reopen
+    the panel and press **Save** with a wrong key: settings stay saved, the
+    panel stays open, and it shows `Saved, but the connection test failed:
+    <error>`; if a saved key is later rejected, the thread shows `API error
+    401`. For **Cloudflare Workers AI**, confirm a bad Account ID is rejected
+    in the panel, a valid 32-hex Account ID + scoped token derives
     `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`, the
-    default model is
-    `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, and a provider error message
-    is readable. With **Remember key on this device** unchecked, restart the
+    default model is `@cf/zai-org/glm-4.7-flash` with the note `Default is
+    GLM-4.7 Flash; change Model only for another @cf/... model.`, an old saved
+    Llama 3.3 preset default migrates once to GLM-4.7 Flash while keeping its
+    key, and a provider error message is readable. With **Remember key on this
+    device** unchecked, restart the
     browser and confirm the panel shows `API key needed`, Ask/MCQ/Auto and
     Minimal are disabled, and entering the key again (without retyping the
     provider/endpoint/model) restores replies; check `chrome.storage.local`
@@ -1369,10 +1397,11 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     reports SHA-256 verification, extracts to
     `%LOCALAPPDATA%\Programs\Qumo`, copies the path, opens the installed
     Chromium browser's extensions page, and prints the Load unpacked steps;
-    test `install-windows.cmd -ZipFile <path>` (or `GITHUB_TOKEN` while the
-    repository is private), `-InstallDir`, `-NoOpen`, an in-place re-run, and
-    rejection of a non-Qumo non-empty folder. Creating a local Qumo folder is
-    not a substitute for the same checks under Windows PowerShell 5.1.
+    test `install-windows.cmd -ZipFile <path>` (or `GITHUB_TOKEN` if the
+    release API is rate-limited or the repository later becomes private),
+    `-InstallDir`, `-NoOpen`, an in-place re-run, and rejection of a non-Qumo
+    non-empty folder. Creating a local Qumo folder is not a substitute for the
+    same checks under Windows PowerShell 5.1.
 19. Other Chromium browsers (manual, beyond the headless Chrome for Testing
     check): load `dist/` unpacked in Google Chrome, Microsoft Edge, Chromium,
     Vivaldi, or Opera, and confirm the popup captures the page, the model loads
@@ -1397,6 +1426,8 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     Error state and **Retry** reloads it.
 
 No raw browser profiles, logs, or performance captures are committed. The
-curated README artwork in `docs/assets/` (two banners and five popup captures)
-is generated from isolated headless Brave and synthetic demo pages; no
-normal-profile content is included.
+curated README artwork in `docs/assets/` (two banners and five popup captures;
+`screenshot-ask-dark.png` is the dark banner's source image) is generated from
+isolated headless Brave and synthetic demo pages; no normal-profile content is
+included. The banners were regenerated in `docs-readme-technical` without the
+hardcoded version pill so they do not drift on each release.
