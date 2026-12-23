@@ -12,9 +12,10 @@ is merged to `main`. The current branch, **`phase-1-accuracy-ui`**, adds the
 three-model lineup (**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**),
 recall-first quiz answering, a redesigned minimal collapsible model panel, and
 offscreen settings persistence. It is implemented, verified in isolated
-headless Brave (unit tests **73/73**, both build modes), and reloaded in normal
-Brave; its popup has not been opened on the new build in normal Brave and it is
-not merged to `main` yet. The popup is a 360 px native toolbar popup with
+headless Brave (unit tests **73/73**, both build modes), reloaded in normal
+Brave, and merged to `main` on 2026-12-23 after user confirmation (the popup
+was not opened on the new build in normal Brave by the agent). The popup is a
+360 px native toolbar popup with
 automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
 per-page chat history. An optional bundled-model mode shows a **Source**
 selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also

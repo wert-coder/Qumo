@@ -170,7 +170,8 @@ Acceptance checks:
 ## Follow-up — Accuracy, recall-first quizzes, and minimal UI (2026-12-22, `phase-1-accuracy-ui`)
 
 **Status:** Implemented and verified in isolated headless Brave on 2026-12-22;
-reloaded in normal Brave, awaiting user confirmation. Not merged to `main` yet.
+reloaded in normal Brave, and merged to `main` on 2026-12-23 after user
+confirmation.
 
 Requested after the 4B default still missed four science-quiz questions:
 “we need more better models i need 99% atleast accuracy also ui needs tobe
@@ -208,10 +209,10 @@ Acceptance checks:
       headless Brave; fresh-network download not re-tested.)
 - [x] Final full build: 3 models bundled (81/77/33 files; 2,269.9 / 2,169.2 /
       934.2 MB), 3 wasms in `dist/wasm/`, `dist/` 5.4 GB; `npm test` 73/73.
-- [ ] Normal Brave: extension reloaded from final `dist/`; popup not yet opened
-      on the new build (to avoid seeding the normal profile cache without
-      approval). User test and confirmation pending.
-- [ ] Merge to `main` (held until user confirms).
+- [x] Normal Brave: extension reloaded from final `dist/`; popup not opened
+      by the agent on the new build (to avoid seeding the normal profile cache
+      without approval). User confirmed and asked to merge on 2026-12-23.
+- [x] Merge to `main` (merged 2026-12-23; tag `v0.1`).
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
