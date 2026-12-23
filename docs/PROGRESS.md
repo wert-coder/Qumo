@@ -16,9 +16,9 @@ tagged `v0.1`. The current branch, **`qumo-rebrand-readme`**, renames the
 project to **Qumo** (including the GitHub repo `wert-coder/qumo`), adds a Q
 monogram icon, and rebuilds the README with real product artwork. It is
 implemented, verified in isolated headless Brave (unit tests **73/73**, full
-3-model build **5.4 GB**, 3 wasm runtimes), pushed to the branch, and awaiting
-merge; normal Brave still needs an extension reload to show the new name/icon
-(the popup was not opened there on the new build by the agent). The popup is a
+3-model build **5.4 GB**, 3 wasm runtimes), pushed to the branch, and merged to
+`main` on 2026-12-23; normal Brave still needs an extension reload to show the
+new name/icon (the popup was not opened there on the new build by the agent). The popup is a
 360 px native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the model

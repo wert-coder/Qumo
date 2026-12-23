@@ -217,8 +217,8 @@ Acceptance checks:
 ## Follow-up — Qumo branding, icon, and README (2026-12-23, `qumo-rebrand-readme`)
 
 **Status:** Implemented on `qumo-rebrand-readme`, verified in isolated headless
-Brave, pushed to the branch, and ready to merge after checks; normal Brave still
-needs an extension reload to show the new name/icon.
+Brave, pushed to the branch, and merged to `main` on 2026-12-23; normal Brave
+still needs an extension reload to show the new name/icon.
 
 Requested: pick a name (Qumo), clean the GitHub repo, and make the README look
 like a polished public project with real graphical elements.
@@ -236,7 +236,7 @@ Acceptance checks:
 - [x] `npm test` (73/73), full bundled build (3 models, 3 wasm runtimes,
       `dist/` 5.4 GB), and isolated headless Brave checks pass after the
       rename.
-- [ ] Merge to `main` after branch checks pass.
+- [x] Merge to `main` (merged 2026-12-23 after branch checks passed).
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
