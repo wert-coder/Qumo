@@ -209,6 +209,8 @@ test('validateDist rejects missing files and stale manifest versions', async (t)
     'popup.html',
     'offscreen.html',
     'styles.css',
+    'LICENSE',
+    'THIRD_PARTY_NOTICES.md',
   ];
   for (const file of files) {
     await writeFile(

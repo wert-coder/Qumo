@@ -1004,3 +1004,101 @@ decisions.
 - **Alternatives rejected:** Editing only the version number in the banner
   source while leaving outdated Brave/Mac/100%-on-device claims and old UI
   screenshots (inconsistent with the shipped `v0.9.0` extension).
+
+## 2026-12-23 — MIT License and third-party notices
+
+- **Decision:** License Qumo's own source under the MIT License (`LICENSE`,
+  `Copyright (c) 2026 Qumo contributors`), declare `"license": "MIT"` in
+  `package.json` and the lockfile, show a license badge and section in the
+  README, and ship `LICENSE` plus `THIRD_PARTY_NOTICES.md` inside `dist/`.
+  `THIRD_PARTY_NOTICES.md` covers the bundled `@mlc-ai/web-llm` 0.2.89 package
+  (Apache License 2.0, Copyright 2023-2026 WebLLM Team) and notes that the
+  `wasm/` runtimes come from the WebLLM project's binary runtime repository and
+  that downloaded model weights follow their own licenses. `npm run build`
+  copies both files and `scripts/package.mjs` requires them in `dist/`.
+- **Reason:** The user asked for MIT or a better suggestion. MIT is the
+  simplest permissive license that allows use, modification, redistribution,
+  and commercial use with attribution and no warranty, which matches a small
+  local-first browser extension. Bundled `@mlc-ai/web-llm` code is Apache-2.0,
+  which requires including its license and attribution when distributing the
+  built extension; keeping the notice inside `dist/` makes release zips
+  self-contained.
+- **Alternatives rejected:** MPL-2.0 (a good choice only if file-level
+  copyleft is wanted; MIT keeps reuse simpler); Apache-2.0 (adds patent/notice
+  mechanics not needed for Qumo's own code and does not replace the WebLLM
+  notice); GPL/AGPL (stronger copyleft than desired); Unlicense/CC0 (drops
+  attribution and warranty language); documenting the third-party license only
+  in the repository README (would omit it from distributed zips).
+
+## 2026-12-23 — Fast Windows installer: no Node.js, PowerShell wrapper
+
+- **Decision:** Make `install-windows.cmd` an ASCII/CRLF double-click wrapper
+  around `scripts/install-windows.ps1` (Windows PowerShell 5.1+, no
+  administrator rights). The PowerShell installer asks the GitHub Releases API
+  for the latest release, downloads the `qumo-v<version>-download-once.zip`
+  asset (~33 MB), verifies the asset's SHA-256 digest when GitHub reports one,
+  extracts into a staging folder next to the target, validates the manifest
+  name/version and required runtime files, and moves it into
+  `%LOCALAPPDATA%\Programs\Qumo` (with a backup/rollback for in-place updates).
+  It refuses drive roots, shared profile/Program Files folders, and non-empty
+  folders that are not existing Qumo installs. It copies the folder path to the
+  clipboard and launches the extensions page in the default Chromium browser
+  when detected (else the first installed Chromium browser). `-InstallDir`,
+  `-ZipFile`, `-NoOpen`, and `GITHUB_TOKEN` (for private repositories) are
+  supported. `scripts/install.mjs` remains the cross-platform source-build
+  helper for bundled offline builds (`npm run install:local`). Hero banners were
+  re-rendered for `v0.10.0`.
+- **Reason:** The user chose the fast download-once installer over a Node/npm
+  build and asked for extraction to a best-practice location, opening the
+  extensions page, and guidance. Windows 10/11 ships PowerShell 5.1, so this
+  removes the Node.js, `npm ci`, multi-GB model download, and build wait while
+  keeping the release zip as the single source of truth. The repository is
+  currently private, so anonymous release API requests return 404;
+  `GITHUB_TOKEN` or `-ZipFile` covers that until the repository is public.
+- **Supersedes:** the parts of the 2026-12-23 "Easy install" decision that made
+  `install-windows.cmd` depend on Node.js and rejected a PowerShell-only
+  installer. The release zip, pure Node packager, and `scripts/install.mjs`
+  helper remain.
+- **Limits:** Chromium does not allow scripts, administrators, or UAC elevation
+  to turn on Developer mode or silently install an unpacked extension. The
+  final **Developer mode → Load unpacked** confirmation remains manual; the
+  installer never requests elevation, edits enterprise policies, or installs a
+  browser. Windows PowerShell 5.1, the `.cmd` wrapper, Windows clipboard/browser
+  launch, and physical Windows paths are manual checks (the script was
+  exercised under PowerShell 7.7.1 on macOS).
+- **Alternatives rejected:** requesting elevation/UAC or using enterprise
+  policy `ExtensionInstallForcelist` (does not bypass Developer mode for
+  unpacked extensions, adds security and admin friction); a native `.exe`/MSI
+  installer (signing/SmartScreen cost, same manual Load unpacked step); keeping
+  Node.js required (slow first install and unrelated toolchain); requiring
+  PowerShell 7 (not built into Windows); auto-installing into a shared folder
+  or drive root (unsafe update/removal behavior).
+
+## 2026-12-23 — Cloudflare Workers AI: Custom API docs, no OAuth login
+
+- **Decision:** Document Cloudflare Workers AI as an existing **Run on → API →
+  Custom API** setup: Cloudflare Account ID, a Workers AI scoped API token,
+  endpoint `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`,
+  and a `@cf/...` model such as
+  `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Do not add a "Sign in with
+  Cloudflare" OAuth flow or a dedicated provider preset yet. No provider code
+  changes were made.
+- **Reason:** Cloudflare's OAuth Authorization Code + PKCE flow requires a
+  registered OAuth client and verified redirect/domain ownership; a public
+  client cannot be shipped safely in an unpacked, serverless extension with
+  path/browser-ID-dependent `chromiumapp.org` redirects and no Qumo domain or
+  backend. A Workers AI preset (Account ID + token fields, default model) is
+  possible later but was not authorized. Privacy expectations documented in the
+  README: API mode sends page text/questions only to the configured endpoint;
+  with Workers AI that is Cloudflare over TLS, so passive network observers see
+  only connection metadata (destination host/IP, DNS/SNI, timing/size), not
+  prompt contents, while Cloudflare itself processes the prompts. Cloudflare's
+  Workers AI policy states zero data retention and no training on customer
+  content for standard inference, subject to legal/safety exceptions, with
+  operational metadata retained; the API token is stored in local extension
+  storage and is accessible to anyone with access to that browser profile or
+  device.
+- **Alternatives rejected:** implementing OAuth login without a registered
+  public client and verified domain (broken redirects and client-secret
+  exposure); embedding a Cloudflare API token in the extension (not user
+  specific); adding an undocumented preset (scope/UX not requested).

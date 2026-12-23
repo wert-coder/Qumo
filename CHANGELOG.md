@@ -5,6 +5,43 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.10.0 — 2026-12-23
+
+- **MIT License.** Added a root `LICENSE` (MIT, Copyright (c) 2026 Qumo
+  contributors), declared `"license": "MIT"` in `package.json` and the lockfile,
+  and added a README license section and badge. Because the extension bundle
+  includes `@mlc-ai/web-llm` 0.2.89 (Apache-2.0), added
+  `THIRD_PARTY_NOTICES.md`; `npm run build` copies `LICENSE` and the notices into
+  `dist/` and packaging requires both.
+- **Fast, no-Node Windows installer.** `install-windows.cmd` is now a small
+  ASCII/CRLF wrapper around `scripts/install-windows.ps1` (Windows PowerShell
+  5.1+, no administrator rights). It asks GitHub for the latest Release,
+  downloads `qumo-v*-download-once.zip` (~33 MB), verifies the asset's SHA-256
+  digest when GitHub reports one, extracts to
+  `%LOCALAPPDATA%\Programs\Qumo` (staging plus a backup for in-place updates),
+  copies the path to the clipboard, tries to open the extensions page in the
+  default or first installed Chromium browser, and prints the Developer mode →
+  Load unpacked steps. Options: `-InstallDir`, `-ZipFile` (use a downloaded
+  release zip), `-NoOpen`, and `GITHUB_TOKEN` when the repository is private.
+  Chromium still requires the manual Developer mode → Load unpacked confirmation;
+  the installer never requests elevation or changes browser policies.
+  `scripts/install.mjs` remains the cross-platform source-build helper
+  (`npm run install:local`).
+- **Cloudflare Workers AI setup and OAuth note.** README now documents Workers AI
+  via **Run on → API → Custom API** (Cloudflare Account ID, scoped Workers AI
+  token, OpenAI-compatible endpoint) and explains that "Sign in with Cloudflare"
+  OAuth is not feasible for this unpacked, serverless extension without a
+  registered public OAuth client and verified domain.
+- Unit tests are now 141 (license/third-party notices and no-Node installer
+  contracts).
+- Verified on macOS: `npm test` (141/141), full 3-model build, download-once zip
+  packaging and extraction, and the PowerShell installer under PowerShell 7.7.1
+  (local `-ZipFile`, online latest-release download with `GITHUB_TOKEN` and
+  SHA-256 verification, in-place update, and non-Qumo folder rejection).
+  Physical Windows 10/11 PowerShell 5.1, the `.cmd` wrapper, Windows clipboard /
+  browser launch, normal-profile Brave, and real API-provider checks remain
+  manual.
+
 ## v0.9.0 — 2026-12-23
 
 - **Simpler popup settings and one-click Minimal mode.**

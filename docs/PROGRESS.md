@@ -45,7 +45,16 @@ with 135/135 unit tests and isolated headless Brave E2E, merged with tag
 header, replaces the mixed Provider select with a **Run on** (**On-device** /
 **API**) toggle, removes the Toolbar dropdown, and refreshes the README, hero
 banners, and screenshots; it is verified with 138/138 unit tests and isolated
-headless Brave E2E, merged with tag `v0.9.0` (the current release version). The popup remains the normal mode: a 360 px
+headless Brave E2E, merged with tag `v0.9.0`. `fast-windows-installer` adds an
+MIT license with third-party notices (`@mlc-ai/web-llm` is Apache-2.0), replaces
+`install-windows.cmd` with a no-Node PowerShell fast installer that downloads
+the latest release zip, verifies its SHA-256 digest, extracts to
+`%LOCALAPPDATA%\Programs\Qumo`, copies the path, opens the extensions page, and
+guides the user, and documents Cloudflare Workers AI via Custom API (no OAuth
+login or provider preset). It is verified with 141/141 unit tests, isolated
+headless Brave loading of the extracted v0.10.0 release zip, and PowerShell
+7.7.1 checks on macOS (download, digest, extract, in-place update); merged with
+tag `v0.10.0` (the current release version). The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the
@@ -55,6 +64,36 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Added the MIT License and a no-Node Windows fast installer on
+  `fast-windows-installer` (v0.10.0): `LICENSE` (MIT, Copyright (c) 2026 Qumo
+  contributors), `"license": "MIT"` in `package.json` and `package-lock.json`,
+  README license badge/section, and `THIRD_PARTY_NOTICES.md` covering bundled
+  `@mlc-ai/web-llm` 0.2.89 (Apache-2.0); `scripts/build.mjs` copies `LICENSE`
+  and `THIRD_PARTY_NOTICES.md` into `dist/`, and `scripts/package.mjs` requires
+  them. `install-windows.cmd` is now an ASCII/CRLF wrapper for
+  `scripts/install-windows.ps1` (PowerShell 5.1+, no Node.js, no admin):
+  queries the latest GitHub Release, downloads `qumo-v*-download-once.zip`,
+  verifies GitHub's SHA-256 digest when present, extracts with staging and
+  backup/rollback into `%LOCALAPPDATA%\Programs\Qumo`, refuses drive roots,
+  shared folders, and non-Qumo non-empty folders, copies the path to the
+  clipboard, launches the default or first installed Chromium browser at its
+  extensions page, and prints Developer mode → Load unpacked steps. Supports
+  `-InstallDir`, `-ZipFile`, `-NoOpen`, and `GITHUB_TOKEN` for private
+  repositories. `scripts/install.mjs` remains the cross-platform source-build
+  helper (`npm run install:local`). README documents the new Windows flow,
+  private-repository options, Cloudflare Workers AI via **Run on → API → Custom
+  API**, and why "Sign in with Cloudflare" OAuth is not feasible without a
+  registered public client and verified domain; hero banners re-rendered with
+  `v0.10.0`. Unit tests 141/141 (`test/install.test.mjs`,
+  `test/license.test.mjs`, `test/package.test.mjs` updated). Verified on macOS:
+  full 3-model build; download-once `qumo-v0.10.0-download-once.zip` built,
+  extracted, and loaded in isolated headless Brave; PowerShell 7.7.1 verified
+  `-ZipFile` install, online latest-release download with `GITHUB_TOKEN` and
+  SHA-256 verification, in-place update, and non-Qumo folder rejection.
+  Physical Windows 10/11 PowerShell 5.1, the `.cmd` wrapper, Windows
+  clipboard/browser launch, normal Brave, and real API-provider checks remain
+  manual.
 
 - Added the simplified popup UX on `minimal-mode-ui` (v0.9.0): a topbar
   **Minimal** button outside the settings panel saves `compactMode: true` in
@@ -135,7 +174,8 @@ reloaded by the agent).
 - Added easy install paths on `windows-install` (v0.6.0):
   `install-windows.cmd` (ASCII/CRLF double-click wrapper that checks for
   `node`, calls `node scripts\install.mjs %*`, and points to the releases page
-  when Node is missing), `scripts/install.mjs` (Node 20+ check, `npm ci`,
+  when Node is missing; superseded in v0.10.0 by the no-Node PowerShell fast
+  installer above), `scripts/install.mjs` (Node 20+ check, `npm ci`,
   default/all/none/model-ID model download, build, Load unpacked steps;
   `npm run install:local`), `scripts/package.mjs` + `scripts/zip.mjs` (validates
   `dist/` and manifest version, counts bundled models, writes stored ZIP or
@@ -783,7 +823,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (138 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (141 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -865,10 +905,16 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     the latest `qumo-v<version>-download-once.zip` release asset from
     `https://github.com/wert-coder/Qumo/releases/latest`, extract it, load the
     extracted folder unpacked in Brave, and confirm the popup, model download,
-    API mode, and shortcuts. On a copy of the repository with Node.js 20+ LTS,
-    double-click `install-windows.cmd` (default model), then test
-    `install-windows.cmd --models none`; confirm `dist\` builds and loads
-    unpacked.
+    API mode, and shortcuts. Then, with the repository folder extracted (or
+    cloned) and no Node.js installed, double-click `install-windows.cmd` and
+    confirm PowerShell 5.1 queries the latest release, downloads the zip,
+    reports SHA-256 verification, extracts to
+    `%LOCALAPPDATA%\Programs\Qumo`, copies the path, opens the installed
+    Chromium browser's extensions page, and prints the Load unpacked steps;
+    test `install-windows.cmd -ZipFile <path>` (or `GITHUB_TOKEN` while the
+    repository is private), `-InstallDir`, `-NoOpen`, an in-place re-run, and
+    rejection of a non-Qumo non-empty folder. Creating a local Qumo folder is
+    not a substitute for the same checks under Windows PowerShell 5.1.
 19. Other Chromium browsers (manual, beyond the headless Chrome for Testing
     check): load `dist/` unpacked in Google Chrome, Microsoft Edge, Chromium,
     Vivaldi, or Opera, and confirm the popup captures the page, the model loads

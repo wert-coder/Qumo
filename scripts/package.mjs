@@ -14,6 +14,8 @@ export const REQUIRED_DIST_FILES = [
   'popup.html',
   'offscreen.html',
   'styles.css',
+  'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
 ];
 
 export function packageOutputName(version, bundled) {

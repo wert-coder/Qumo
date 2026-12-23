@@ -1,7 +1,8 @@
 {
   "name": "qumo",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
+  "license": "MIT",
   "description": "Minimal browser-extension popup that reads the current page and answers with a local WebGPU model or an optional API model.",
   "type": "module",
   "scripts": {
