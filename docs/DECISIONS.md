@@ -1505,3 +1505,21 @@ decisions.
   deleting the provider or model information (useful user-facing choices);
   keeping technical troubleshooting detail in the README (belongs in
   `TECHNICAL.md`).
+
+
+## 2026-12-23 — README spacing and readability polish
+
+- **Decision:** Restructure `README.md` for scannability without adding new
+  content: horizontal rules between major sections, tables for extension-page
+  addresses, browser support, modes, Minimal-mode states, and API providers,
+  a nested browser list in the install steps, split dense bullets in Privacy
+  and Limits, separated API and Windows installer troubleshooting, and a short
+  linked documentation list. Preserved the full disclaimer and license text
+  and all required headings, anchors, and license strings.
+- **Reason:** The shortened README was still visually dense in plain prose and
+  long bullets; spaced sections and tables read more professionally and help
+  non-technical users scan the download steps, modes, and states.
+- **Alternatives rejected:** cutting more sections (loses required notices or
+  useful user choices); shrinking text or using HTML layout hacks (fragile on
+  GitHub); trimming the disclaimer or license wording (existing policy and
+  tests).

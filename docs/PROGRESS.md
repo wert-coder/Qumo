@@ -93,6 +93,13 @@ reloaded by the agent).
 
 ## Done
 
+- Polished `README.md` on `docs-readme-polish` (docs-only, no version bump or
+  tag) for spacing and professional readability: horizontal rules between
+  sections, tables for browser extension pages, supported browsers, modes,
+  Minimal-mode states, and API providers, split dense bullets in Privacy and
+  Limits, and a linked documentation list. Disclaimer and license text,
+  required headings/anchors, license strings, and install steps preserved.
+  `npm test` 168/168.
 - Shortened `README.md` on `docs-readme-short` (docs-only, no version bump or
   tag): cut it from ~450 to ~295 lines, moved `## Install` up front as a
   plain-language 7-step download/load walkthrough for non-technical users

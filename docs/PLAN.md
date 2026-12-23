@@ -917,6 +917,21 @@ clearer and readable for non-technical users.
       `npm test` 168/168; merged `--no-ff` to `main` without a version bump,
       tag, or release, and deleted the branch.
 
+## Follow-up — README spacing and readability polish (2026-12-23, `docs-readme-polish`, docs-only)
+
+Requested: better spacing and a more professional, readable README.
+
+- [x] Added horizontal rules between major sections and converted dense prose
+      and bullets into scannable lists and tables (browser extension pages,
+      supported browsers, modes, Minimal-mode states, API providers).
+- [x] Kept the full disclaimer and license sections unchanged, all required
+      headings/anchors and license strings, and the download-first install
+      flow; separated API and Windows installer troubleshooting; linked the
+      documentation list.
+- [x] Updated `PROGRESS.md`/`DECISIONS.md`; verified links/anchors and
+      `npm test` 168/168; merged `--no-ff` to `main` without a version bump,
+      tag, or release, and deleted the branch.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches

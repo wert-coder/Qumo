@@ -22,9 +22,9 @@ backend, or telemetry.
 unzip it, and follow the [install steps](#install).** No Node.js or coding
 needed.
 
-> **Status:** early `v0.12.3`, tested on Apple Silicon macOS in isolated
+> **Status (early `v0.12.3`):** tested on Apple Silicon macOS in isolated
 > headless Brave and Chrome for Testing. Real API accounts, a normal Brave
-> visual pass, other browsers, and physical Windows remain manual checks; see
+> visual pass, other browsers, and physical Windows remain manual checks — see
 > [Verified status](docs/TECHNICAL.md#verified-status) and [Limits](#limits).
 >
 > **Use responsibly:** for lawful, permitted use only — see
@@ -39,10 +39,12 @@ needed.
 </p>
 <p align="center"><sub>Ask about the page · Solve MCQs in dark mode · Switch models and source</sub></p>
 
+---
+
 ## Install
 
 Qumo is an unpacked browser extension: you load it once from a folder. The
-download below is small and includes everything except the AI model.
+download is small and includes everything except the AI model.
 
 ### Download and load the extension (recommended)
 
@@ -51,33 +53,37 @@ download below is small and includes everything except the AI model.
    under **Assets**, click the file ending in `-download-once.zip` (about
    35 MB).
 2. **Unzip the download** into a folder you can find again.
-3. **Open your browser's extensions page** by typing its address into the
-   address bar and pressing Enter: `brave://extensions` (Brave),
-   `chrome://extensions` (Chrome), `edge://extensions` (Edge),
-   `vivaldi://extensions` (Vivaldi), or `opera://extensions` (Opera).
+3. **Open your browser's extensions page.** Paste the matching address into
+   your address bar and press Enter:
+   - **Brave:** `brave://extensions`
+   - **Chrome:** `chrome://extensions`
+   - **Edge:** `edge://extensions`
+   - **Vivaldi:** `vivaldi://extensions`
+   - **Opera:** `opera://extensions`
 4. **Turn on Developer mode.** The switch is in the top-right corner of the
    extensions page.
 5. **Click Load unpacked** and select the unzipped folder — the folder that
    directly contains `manifest.json`.
 6. **Pin Qumo to your toolbar.** Click the puzzle-piece icon in the browser
    toolbar, then the pin next to **Qumo**.
-7. **Open any normal web page** (not a `brave://`, `chrome://`, or PDF page),
+7. **Open a normal web page** (not a `brave://`, `chrome://`, or PDF page),
    click the **Qumo** icon, and ask a question.
 
-**First use:** the zip does not contain the AI model. Qumo downloads Qwen3.5 4B
-(2.38 GB) from Hugging Face once and caches it, so the first answer takes a
-little longer; later opens are fast. To use an API model instead, set **Run on**
-to **API** in settings — API mode needs no local model download.
+> **First use:** the zip does not contain the AI model. Qumo downloads Qwen3.5 4B
+> (2.38 GB) from Hugging Face once and caches it, so the first answer takes a
+> little longer; later opens are fast. To skip the download, set **Run on** to
+> **API** in settings — API mode needs no local model download.
 
 ### Windows: one-click installer (no Node.js)
 
-On Windows 10/11, you can let a script download and unpack the same zip:
-download this repository (**Code** → **Download ZIP**), extract it, and
+On Windows 10/11, a script can download and unpack the same release zip.
+Download this repository (**Code** → **Download ZIP**), extract it, and
 double-click **`install-windows.cmd`**. It asks before changing anything,
 installs to `%LOCALAPPDATA%\Programs\Qumo`, and opens your browser's extensions
 page. Then turn on **Developer mode**, click **Load unpacked**, and choose that
-folder. Options and errors:
-[Windows installer reference](docs/TECHNICAL.md#windows-installer-reference).
+folder. See the
+[Windows installer reference](docs/TECHNICAL.md#windows-installer-reference) for
+options and error details.
 
 ### Developers: build from source
 
@@ -92,7 +98,10 @@ npm run build
 ```
 
 Load `dist/` as in step 5 above. For single-model or download-once builds and
-packaging, see [Models, bundling, and builds](docs/TECHNICAL.md#models-bundling-and-builds).
+packaging, see
+[Models, bundling, and builds](docs/TECHNICAL.md#models-bundling-and-builds).
+
+---
 
 ## Models
 
@@ -102,111 +111,144 @@ packaging, see [Models, bundling, and builds](docs/TECHNICAL.md#models-bundling-
 | **Qwen3 4B** | Faster answers | 2.27 GB | ~13–16 tok/s | 30/30 science quiz · 27/30 mixed benchmark |
 | **Qwen3 1.7B** | Lightweight | 980 MB | ~29 tok/s | 24/30 science quiz |
 
-Sizes are decimal (all three total 5.63 GB). \* 30-question tests on fixed pages
-with recall-first quiz answering, measured on an 8 GB Apple Silicon Mac. Sample
-results only — not an accuracy guarantee. Your model choice is remembered.
+Sizes are decimal (1 GB = 1,000,000,000 bytes; all three total 5.63 GB).
+\* 30-question tests on fixed pages with recall-first quiz answering, measured on
+an 8 GB Apple Silicon Mac. Sample results only — not an accuracy guarantee.
+Your model choice is remembered.
+
+---
 
 ## Requirements
 
-- Chromium 116+ with WebGPU for local models (Brave, Chrome, Edge, Chromium,
-  Vivaldi, or Opera); API mode needs no WebGPU.
-- Node.js 20+ only for source builds; the release zip and Windows installer
-  need no Node.js.
-- Disk: ~12 GB free for all three local models plus browser cache (the zip is
-  ~35 MB); GPU memory: ~4 GB for a 4B model, ~1.4 GB for Qwen3 1.7B.
+- **Browser:** Chromium 116+ with WebGPU for local models (Brave, Chrome, Edge,
+  Chromium, Vivaldi, or Opera). API mode needs no WebGPU.
+- **Node.js:** 20+ for source builds only; the release zip and Windows
+  installer need no Node.js.
+- **Disk:** ~12 GB free for all three local models plus browser cache (the zip
+  is ~35 MB).
+- **GPU memory:** ~4 GB for a 4B model, ~1.4 GB for Qwen3 1.7B.
+
+---
 
 ## Supported browsers
 
-Qumo is a Chromium Manifest V3 extension; **Firefox and Safari are not
-supported**. Tested on Apple Silicon macOS in Brave and Chrome for Testing;
-Edge, Chromium, Vivaldi, and Opera use the same engine but are not yet
-independently verified. Chromium 116+ is required; opening the popup from a
-shortcut may fail before Chromium 127 (older versions still leave Minimal mode,
-so click the toolbar icon next).
+Qumo is a Chromium Manifest V3 extension. **Firefox and Safari are not
+supported.**
+
+| Browser | Status |
+| --- | --- |
+| Brave | Tested on Apple Silicon macOS (primary) |
+| Chrome for Testing | Tested on Apple Silicon macOS |
+| Edge, Chromium, Vivaldi, Opera | Same Chromium engine; not yet independently verified |
+| Firefox, Safari | Not supported |
+
+Chromium 116+ is required. Opening the popup from a shortcut uses
+`chrome.action.openPopup()`, which may fail before Chromium 127; older versions
+still leave Minimal mode, so click the toolbar icon next.
+
+---
 
 ## Guide: how to use Qumo
 
 ### Quick start
 
 Open a normal web page (not a `brave://`, `chrome://`, or PDF page) and click
-the pinned **Qumo** icon (select text first to ask about just the selection).
-Then:
+the pinned **Qumo** icon. Select text first to ask about just that selection.
 
-- **Ask** — type a question; press **Enter** to send (`Shift+Enter` for a new
-  line).
-- **MCQ** — answers multiple-choice questions as
-  `number. letter. option — short reason`, or `number. Unsure`.
-- **Auto** — answers multiple-choice, fill-in-the-blank, and short-answer
-  questions in page order.
-- **Minimal** — icon-only MCQ mode; see below.
+| Mode | What it does |
+| --- | --- |
+| **Ask** | Type a question and press **Enter** to send (`Shift+Enter` for a new line). |
+| **MCQ** | Answers multiple-choice questions as `number. letter. option — short reason`, or `number. Unsure`. |
+| **Auto** | Answers multiple-choice, fill-in-the-blank, and short-answer questions in page order. |
+| **Minimal** | Icon-only MCQ mode; see [Icon-only MCQ mode](#icon-only-mcq-mode). |
 
 **Stop** keeps the partial reply, **Read again** rereads the page, **Answer**
 reruns the current mode, and **Clear** removes that page's history. Closing the
-popup leaves the model loaded and answers finish in the background. Shortcuts:
-`Alt+Shift+P` (`⌥⇧P`) opens the popup and leaves Minimal mode; `Alt+Shift+Q`
-(`⌥⇧Q`) toggles Minimal mode. Change them at `brave://extensions/shortcuts` or
-the equivalent.
+popup leaves the model loaded, and answers finish in the background.
+
+**Shortcuts:** `Alt+Shift+P` (`⌥⇧P` on macOS) opens the popup and leaves Minimal
+mode; `Alt+Shift+Q` (`⌥⇧Q`) toggles Minimal mode. Change them at
+`brave://extensions/shortcuts` or the matching page in your browser.
 
 ### Icon-only MCQ mode
 
 Click **Minimal** in the popup header (or press `Alt+Shift+Q` / `⌥⇧Q`). The
-popup closes and the toolbar icon becomes the answer sheet:
+popup closes and the toolbar icon becomes the answer sheet.
 
-- **Click the Qumo icon** on a quiz page. The badge shows `…` while working,
-  then the question number; the icon shows the option letter (`A`–`F`, or `?`
-  for `Unsure` / `Not in the page.`). Hover for the answer and reason.
+- **Answer a quiz:** on a quiz page, click the **Qumo** icon. Hover the icon to
+  see the answer and reason.
 - **Move between answers:** click the icon to advance, or press `[` / `]` for
-  previous/next. Each tab keeps its position; revisiting a page reuses its
+  previous/next. Each tab keeps its own position; revisiting a page reuses its
   saved answer.
-- **States:** plain icon = idle; `?` with badge `0` = no MCQs found; `?` with
-  red `!` = page unreadable or model error; `…` badge = progress.
-- **Back to the popup:** `Alt+Shift+P` leaves Minimal mode and opens the popup;
+- **Return to the popup:** `Alt+Shift+P` leaves Minimal mode and opens the popup;
   `Alt+Shift+Q` also leaves Minimal mode.
+
+| Icon or badge | Meaning |
+| --- | --- |
+| Plain icon | Idle |
+| `…` badge | Working |
+| Option letter (`A`–`F`) + question number | Answer ready |
+| `?` icon + `0` badge | No MCQs found |
+| `?` icon + red `!` badge | Page unreadable or model error |
 
 Minimal mode answers multiple-choice questions only.
 
 ### Optional API mode
 
 Prefer a hosted or self-hosted model, or have no WebGPU? Connect an
-OpenAI-compatible API: **OpenAI**, **Cloudflare Workers AI**
-(`@cf/zai-org/glm-4.7-flash`), **OpenRouter**, **Groq**, local **Ollama**
-(`qwen3:4b`), or **Custom API**. Qumo has no server and loads no remote code.
+OpenAI-compatible API. Qumo has no server and loads no remote code; it talks
+directly to the endpoint you configure.
 
-1. Open settings, set **Run on** to **API**, and enter **Provider**, **Model**,
-   endpoint or Account ID if asked, and **API key**. Leave **Remember key on
-   this device** unchecked for a memory-only key, or check it to keep an
-   encrypted key across restarts. For Cloudflare, use a 32-character Account ID
-   and a Workers AI token.
+| Provider | Default model | Notes |
+| --- | --- | --- |
+| **OpenAI** | `gpt-4o-mini` | API key required |
+| **Cloudflare Workers AI** | `@cf/zai-org/glm-4.7-flash` | API key and 32-character Account ID required |
+| **OpenRouter** | `openai/gpt-4o-mini` | API key required |
+| **Groq** | `llama-3.3-70b-versatile` | API key required |
+| **Ollama (local)** | `qwen3:4b` | No key; `http://localhost:11434/v1` |
+| **Custom API** | Any compatible model | `https://` or loopback `http://` URL; key optional |
+
+1. Open settings, set **Run on** to **API**, and fill in **Provider**, **Model**,
+   the endpoint or Account ID if asked, and **API key**. Leave **Remember key on
+   this device** unchecked for a memory-only key that clears when the browser
+   closes, or check it to keep an encrypted key across restarts.
 2. Press **Save**. Qumo requests permission for that endpoint only and sends a
-   tiny test (`Reply with OK.`, no page text). Success closes the panel; failure
-   keeps the settings saved and shows the error to fix before saving again.
-3. Ask, MCQ, Auto, and Minimal mode now use the API model. **On-device**
-   switches back, clears the key, and removes host permission.
+   tiny test (`Reply with OK.`, no page text). On success the panel closes; on
+   failure the settings stay saved and the error is shown so you can fix it and
+   press **Save** again.
+3. Ask, MCQ, Auto, and Minimal mode now use the API model. Choosing **On-device**
+   switches back immediately, clears the stored key, and removes host permission.
 
-Page text, questions, and recent chat context go only to the provider you
-chose. Keys are memory-only or AES-256-GCM encrypted when remembered
-([API key store](docs/TECHNICAL.md#api-key-store)). Cloudflare migration,
-Ollama setup, and request details:
+Page text, questions, and recent chat context go only to the provider you chose.
+Keys are memory-only by default, or AES-256-GCM encrypted when remembered
+([API key store](docs/TECHNICAL.md#api-key-store)). For Cloudflare migration,
+Ollama setup, and request details, see
 [API mode details](docs/TECHNICAL.md#api-mode-details).
+
+---
 
 ## Privacy and permissions
 
-- **Local by default.** Local models run in a Web Worker with WebGPU; no
-  backend, account, analytics, telemetry, or remote JavaScript.
-- **API mode is opt-in.** Only after **Save** does Qumo contact the endpoint
-  you chose: first the tiny `Reply with OK.` test (no page text), then page
-  text, questions, and recent chat context when you ask. The key is sent only
-  in the `Authorization` header. Switching to **On-device** stops API use,
+- **Local by default.** Local models run in a Web Worker with WebGPU. There is
+  no backend, account, analytics, telemetry, or remote JavaScript.
+- **API mode is opt-in.** Only after you press **Save** does Qumo contact the
+  endpoint you chose: first the tiny `Reply with OK.` test (no page text), then
+  page text, questions, and recent chat context when you ask. The key is sent
+  only in the `Authorization` header. Switching to **On-device** stops API use,
   clears the key, and removes host permission.
-- **On demand and local.** Page text is read only when you open the popup,
-  press **Read again**, or click the icon in Minimal mode. History stays on
-  your machine (15 pages, 24 messages per page, 4,000 characters each). API
-  keys never live in `localStorage`; see the
-  [API key store](docs/TECHNICAL.md#api-key-store).
+- **Reading on demand.** Page text is read only when you open the popup, press
+  **Read again**, or click the Qumo icon in Minimal mode. Qumo adds no overlays
+  or background monitoring.
+- **Local data.** History stays on your machine (up to 15 pages, 24 messages per
+  page, and 4,000 characters per message). API keys never live in
+  `localStorage`; see the [API key store](docs/TECHNICAL.md#api-key-store).
 
-Qumo requests only `activeTab`, `scripting`, `offscreen`, and `storage`, plus
-optional host access for a saved API endpoint. Full storage map and network
-details: [Privacy, permissions, and network activity](docs/TECHNICAL.md#privacy-permissions-and-network-activity).
+Qumo requests only `activeTab`, `scripting`, `offscreen`, and `storage`. Host
+access is optional and requested only for the API endpoint you save. See
+[Privacy, permissions, and network activity](docs/TECHNICAL.md#privacy-permissions-and-network-activity)
+for the full storage map and network details.
+
+---
 
 ## Limits
 
@@ -214,41 +256,50 @@ details: [Privacy, permissions, and network activity](docs/TECHNICAL.md#privacy-
   N of M chars` after that). Long pages are read in ~8,000-character chunks, so
   answers take longer and excerpts may be partial.
 - **Accuracy:** local models can be wrong. Quiz-only pages use model knowledge;
-  Ask chooses page vs. general with simple rules; benchmarks are samples only.
-- **Questions:** up to 40 questions and 6 options each; unnumbered layouts,
-  plain HTML radio buttons, and iframes may be missed. Browser-internal pages
-  and PDFs show `Can't read this page.`; Google Docs use the tab's text export.
-- **Modes:** Minimal is multiple-choice only, one answer at a time. API replies
-  come from your provider and follow its accuracy, limits, privacy, and
-  billing; each **Save** sends a small test. Remembered keys are not an OS
-  vault. [Limits and benchmarks](docs/TECHNICAL.md#limits-and-benchmarks).
+  Ask chooses page vs. general with simple rules. Benchmarks are samples only.
+- **Questions:** extraction supports up to 40 questions with 6 options each;
+  unnumbered layouts, plain HTML radio buttons, and iframes may be missed.
+- **Pages:** browser-internal pages and PDF viewers show `Can't read this page.`;
+  Google Docs are read through the tab's text export.
+- **Modes:** Minimal mode is multiple-choice only, one answer at a time. API
+  replies come from your provider and follow its accuracy, limits, privacy, and
+  billing; each **Save** sends a small test. Remembered API keys are not an OS
+  vault.
+
+More detail: [Limits and benchmarks](docs/TECHNICAL.md#limits-and-benchmarks).
+
+---
 
 ## Troubleshooting
 
-- **WebGPU or GPU errors:** use a recent Brave, Chrome, or Edge, check
-  `brave://gpu` / `chrome://gpu` / `edge://gpu`, enable hardware acceleration,
-  update your GPU driver, restart the browser, and try **Qwen3 1.7B**,
+- **WebGPU or GPU errors:** use a recent Brave, Chrome, or Edge; check
+  `brave://gpu` / `chrome://gpu` / `edge://gpu`; enable hardware acceleration;
+  update your GPU driver; restart the browser. Then try **Qwen3 1.7B**,
   **Retry**, or **Run on → API** (API mode needs no WebGPU).
 - **Slow first load or model errors:** the model downloads once on first use
   (2.38 GB for Qwen3.5 4B) or copies from bundled files; later opens are fast.
   `ModelNotLoadedError` or a disposed model reloads automatically and retries
-  once; if it still fails, press **Retry** or use **Qwen3 1.7B** / **Run on →
+  once. If it still fails, press **Retry** or use **Qwen3 1.7B** / **Run on →
   API**.
 - **`Can't read this page.` / `Not in the page.`:** switch to a normal web page
   (internal pages and PDFs cannot be read). If the context line says `Part of
   page`, the page exceeded 60,000 characters; include a few words from the page
-  in your question. **Read again** rereads; **Clear** deletes history.
+  in your question. **Read again** rereads the page; **Clear** deletes its
+  history.
 - **Minimal mode or shortcuts:** press `Alt+Shift+Q` to toggle Minimal mode and
   `Alt+Shift+P` to open the popup; assign missing shortcuts at your browser's
   shortcut page. A red `!` badge means the page could not be read or the model
   errored; `0` means no MCQs were found.
-- **API or installer errors:** `API key needed` means a memory-only key was
-  cleared when the browser closed; paste it again and press **Save**. `Saved,
-  but the connection test failed:` usually means a wrong key, model, or URL, a
-  missing host permission, or rate limiting. For Windows installer help, use
-  the latest zip from
-  [GitHub Releases](https://github.com/wert-coder/Qumo/releases/latest) or see
-  the [Windows installer reference](docs/TECHNICAL.md#windows-installer-reference).
+- **API errors:** `API key needed` means a memory-only key was cleared when the
+  browser closed; paste it again and press **Save**. `Saved, but the connection
+  test failed:` usually means a wrong key, model, or URL, a missing host
+  permission, or rate limiting. Fix the field and press **Save** again.
+- **Windows installer:** download the latest `qumo-v<version>-download-once.zip`
+  from [GitHub Releases](https://github.com/wert-coder/Qumo/releases/latest) and
+  pass it with `install-windows.cmd -ZipFile`, or see the
+  [Windows installer reference](docs/TECHNICAL.md#windows-installer-reference).
+
+---
 
 ## Acceptable use and disclaimer
 
@@ -288,9 +339,13 @@ under its Apache License 2.0; see
 [third-party notices](THIRD_PARTY_NOTICES.md). Model weights downloaded from
 Hugging Face are governed by each model's own license.
 
+---
+
 ## Documentation
 
-Technical details live in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). Also see
-[`PROGRESS.md`](docs/PROGRESS.md) (test evidence), [`DECISIONS.md`](docs/DECISIONS.md)
-(design choices), [`PLAN.md`](docs/PLAN.md) (roadmap), and
-[`CHANGELOG.md`](CHANGELOG.md) (changes).
+Technical details live in [`docs/TECHNICAL.md`](docs/TECHNICAL.md).
+
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — test evidence and manual checks
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — design choices
+- [`docs/PLAN.md`](docs/PLAN.md) — roadmap
+- [`CHANGELOG.md`](CHANGELOG.md) — user-visible changes
