@@ -914,3 +914,40 @@ decisions.
   Vivaldi, Opera, or Chromium as tested (only Brave and Chrome for Testing are
   verified on this macOS machine; the others remain "same engine, not
   independently tested").
+
+## 2026-12-23 — Chunk long pages instead of truncating at 8,000 characters
+
+- **Decision:** Keep the 60,000-raw-character transport slice but stop cutting
+  normalized page text at 8,000 characters. `buildPageContext` now returns the
+  whole normalized capture up to that transport limit with a `chunkCount`;
+  `src/chunks.js` splits text into ordered ~8,000-character chunks at
+  paragraph, line, sentence, then word boundaries (hard cut only for unbroken
+  strings). Ask on a multi-chunk page ranks chunks by query-term overlap
+  (stopwords removed, simple stemming), keeps at most 3 chunks / 8,000 chars in
+  page order, and marks the request partial if any chunk was left out. If no
+  chunk matches lexically, Qumo asks each chunk for a short relevant fact or
+  `NONE`, then answers once from the collected excerpts (or replies
+  `Not in the page.` when none are found). Summary requests map-reduce:
+  summarize each chunk in 1–3 bullets, then combine the notes into 2–4 bullets.
+  MCQ/Auto select relevant chunks per question. `cleanPage` in the offscreen
+  document keeps the full transport slice (still capped at 60,000) instead of
+  slicing to 8,000. Stop is checked between chunks and during streaming, so it
+  stops chunked work and preserves produced text. The popup shows
+  `Page · N chars` with a `Read in N chunks.` tooltip; `truncated` now means
+  only that the 60,000-char transport cap was hit.
+- **Reason:** The 4,096-token context cannot hold a normal long article, and
+  answers or summaries restricted to the first 8,000 characters silently miss
+  later content. Lexical ranking handles most fact questions in one model call;
+  a per-chunk scan handles questions phrased with different words without
+  always paying for map-reduce; map-reduce is reserved for whole-page summaries.
+  Reusing the existing prompts with the `partial` flag keeps the
+  `Not in the page.` / partial-read contract visible.
+- **Supersedes:** the 2026-12-22 decision "Capture the page automatically on
+  popup open; cap at 8,000 characters" where it caps normalized context at
+  8,000 and labels every longer page partial.
+- **Alternatives rejected:** embedding/vector retrieval (needs another model or
+  download and is overkill for a 60,000-character cap); stuffing all 60,000
+  characters into a 4,096-token context (overflows); map-reducing every Ask
+  question (slow and lossy for simple facts); summarizing only the first chunk
+  or silently ignoring the rest; raising the model context window (fixed
+  model lineup, memory, and speed constraints).

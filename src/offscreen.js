@@ -26,9 +26,18 @@ import {
   resolveModelId,
   resolveModelSource,
 } from './models.js';
-import { MAX_PAGE_CHARS } from './page-capture.js';
+import {
+  CHUNK_CHARS,
+  isSummaryRequest,
+  selectRelevantChunks,
+  splitIntoChunks,
+} from './chunks.js';
+import { MAX_RAW_PAGE_CHARS } from './page-capture.js';
 import {
   buildChatMessages,
+  buildChunkScanMessages,
+  buildChunkSummaryMessages,
+  buildCombinedSummaryMessages,
   buildQuestionChatMessages,
   buildQuizRecallMessages,
   userMessageForMode,
@@ -223,13 +232,13 @@ function broadcastThread(pageKey) {
 
 function cleanPage(raw) {
   if (!raw || typeof raw.text !== 'string' || !raw.text) return null;
-  const text = raw.text.slice(0, MAX_PAGE_CHARS);
+  const clipped = raw.text.slice(0, MAX_RAW_PAGE_CHARS);
   const kind = raw.kind === 'selection' ? 'selection' : 'page';
   return {
     kind,
-    text,
+    text: clipped,
     totalChars: Number.isFinite(raw.totalChars) ? raw.totalChars : raw.text.length,
-    truncated: Boolean(raw.truncated),
+    truncated: Boolean(raw.truncated) || clipped.length < raw.text.length,
     questions:
       kind === 'page' ? normalizeStructuredQuestions(raw.questions) : [],
   };
@@ -376,18 +385,31 @@ async function generate(run, { question, page, historyBefore }) {
     }
   };
 
+  const publishDraft = (text, complete = false) => {
+    if (current !== run) return;
+    run.text = text;
+    broadcast({
+      type: 'delta',
+      pageKey: run.pageKey,
+      requestId: run.id,
+      text,
+      complete,
+    });
+  };
+
+  const publishRaw = (text, complete = false) => {
+    raw = text;
+    publishDraft(text, complete);
+  };
+
   if (run.mode !== 'ask') {
     const answers = [];
+    const referenceChunks = referenceText
+      ? splitIntoChunks(referenceText, CHUNK_CHARS)
+      : [];
     const publish = () => {
-      run.text = answers.join('\n');
-      raw = run.text;
-      broadcast({
-        type: 'delta',
-        pageKey: run.pageKey,
-        requestId: run.id,
-        text: run.text,
-        complete: true,
-      });
+      raw = answers.join('\n');
+      publishDraft(raw, true);
     };
     for (let index = 0; index < questions.length; index += 1) {
       if (current !== run || run.stopRequested) break;
@@ -404,16 +426,39 @@ async function generate(run, { question, page, historyBefore }) {
           if (matched) line = formatQuestionLine(matched.text, index, item);
         }
         if (!line) {
+          let questionReference = referenceText;
+          let partial = Boolean(page.truncated);
+          if (referenceChunks.length > 1) {
+            const query = [
+              item.text,
+              ...(item.options ?? []).map((option) => option.text),
+            ].join(' ');
+            const selection = selectRelevantChunks(referenceChunks, query, {
+              maxChars: CHUNK_CHARS,
+            });
+            if (selection.text) {
+              questionReference = selection.text;
+              partial = partial || selection.partial;
+            } else {
+              questionReference = referenceChunks[0];
+              partial = true;
+            }
+          }
           const part = await streamAnswer(
-            buildQuestionChatMessages(item, quizFallback ? '' : referenceText, {
-              partial: Boolean(page.truncated),
-              quiz: quizFallback,
-            }),
+            buildQuestionChatMessages(
+              item,
+              quizFallback ? '' : questionReference,
+              {
+                partial,
+                quiz: quizFallback,
+              },
+            ),
             item.kind === 'open' ? 96 : 160,
             (partialRaw) => {
-              const partial = cleanQuestionAnswer(partialRaw, item);
-              if (!partial) return;
-              run.text = [...answers, `${index + 1}. ${partial}`].join('\n');
+              if (current !== run) return;
+              const partialAnswer = cleanQuestionAnswer(partialRaw, item);
+              if (!partialAnswer) return;
+              run.text = [...answers, `${index + 1}. ${partialAnswer}`].join('\n');
               raw = run.text;
               broadcast({
                 type: 'delta',
@@ -436,30 +481,171 @@ async function generate(run, { question, page, historyBefore }) {
       }
     }
   } else if (!run.stopRequested) {
-    try {
-      await streamAnswer(
-        buildChatMessages(question, effectivePage, {
-          mode: run.mode,
-          history: historyBefore,
-          route: run.route,
-          questions,
-        }),
-        384,
-        (partialRaw) => {
-          raw = partialRaw;
-          if (current === run) {
-            run.text = stripEmptyThinkingBlock(raw);
-            broadcast({
-              type: 'delta',
-              pageKey: run.pageKey,
-              requestId: run.id,
-              text: run.text,
-            });
+    const chunks = effectivePage?.text
+      ? splitIntoChunks(effectivePage.text, CHUNK_CHARS)
+      : [];
+
+    if (chunks.length > 1 && isSummaryRequest(question)) {
+      // Long-page summary: summarize each chunk separately, then combine.
+      const notes = [];
+      for (let index = 0; index < chunks.length; index += 1) {
+        if (current !== run || run.stopRequested) break;
+        publishDraft(
+          notes.length
+            ? notes.join('\n')
+            : `Summarizing part ${index + 1} of ${chunks.length}…`,
+        );
+        try {
+          const part = await streamAnswer(
+            buildChunkSummaryMessages(chunks[index], index, chunks.length),
+            128,
+            null,
+          );
+          if (current !== run) return;
+          if (run.stopRequested) break;
+          const note = stripEmptyThinkingBlock(String(part ?? '')).trim();
+          if (note) notes.push(note);
+          publishRaw(notes.join('\n'));
+        } catch (error) {
+          if (run.stopRequested) break;
+          failure = error;
+          break;
+        }
+      }
+      if (current !== run) return;
+      if (!failure && !run.stopRequested && notes.length) {
+        try {
+          await streamAnswer(
+            buildCombinedSummaryMessages(notes),
+            256,
+            (partialRaw) => {
+              if (current !== run) return;
+              raw = partialRaw;
+              publishDraft(stripEmptyThinkingBlock(raw));
+            },
+          );
+        } catch (error) {
+          if (!run.stopRequested) failure = error;
+        }
+      }
+    } else if (chunks.length > 1) {
+      const selection = selectRelevantChunks(chunks, question, {
+        maxChars: CHUNK_CHARS,
+      });
+      if (selection.text) {
+        try {
+          await streamAnswer(
+            buildChatMessages(
+              question,
+              {
+                ...effectivePage,
+                text: selection.text,
+                truncated: Boolean(effectivePage.truncated) || selection.partial,
+              },
+              {
+                mode: run.mode,
+                history: historyBefore,
+                route: run.route,
+                questions,
+              },
+            ),
+            384,
+            (partialRaw) => {
+              if (current !== run) return;
+              raw = partialRaw;
+              publishDraft(stripEmptyThinkingBlock(raw));
+            },
+          );
+        } catch (error) {
+          if (!run.stopRequested) failure = error;
+        }
+      } else {
+        // No lexical match: scan every chunk for a relevant fact, then answer
+        // once from the collected excerpts. This keeps Ask grounded in the
+        // whole page even when the question uses different words.
+        const candidates = [];
+        for (let index = 0; index < chunks.length; index += 1) {
+          if (current !== run || run.stopRequested) break;
+          publishDraft(`Searching part ${index + 1} of ${chunks.length}…`);
+          try {
+            const found = await streamAnswer(
+              buildChunkScanMessages(question, chunks[index], index, chunks.length),
+              96,
+              null,
+            );
+            if (current !== run) return;
+            if (run.stopRequested) break;
+            const cleaned = stripEmptyThinkingBlock(String(found ?? ''))
+              .trim()
+              .replace(/^["'`]+|["'`]+$/g, '')
+              .trim();
+            if (cleaned && !/^(?:NONE|Not in the page)\.?$/i.test(cleaned)) {
+              candidates.push(cleaned.slice(0, 600));
+            }
+          } catch (error) {
+            if (run.stopRequested) break;
+            failure = error;
+            break;
           }
-        },
-      );
-    } catch (error) {
-      failure = error;
+        }
+        if (current !== run) return;
+        if (run.stopRequested) {
+          if (candidates.length) {
+            publishRaw(candidates.join('\n\n').slice(0, CHUNK_CHARS));
+          }
+        } else if (!failure) {
+          if (!candidates.length) {
+            publishRaw('Not in the page.');
+          } else {
+            const excerpts = candidates.join('\n\n').slice(0, CHUNK_CHARS);
+            try {
+              await streamAnswer(
+                buildChatMessages(
+                  question,
+                  {
+                    ...effectivePage,
+                    text: excerpts,
+                    truncated: true,
+                  },
+                  {
+                    mode: run.mode,
+                    history: historyBefore,
+                    route: run.route,
+                    questions,
+                  },
+                ),
+                384,
+                (partialRaw) => {
+                  if (current !== run) return;
+                  raw = partialRaw;
+                  publishDraft(stripEmptyThinkingBlock(raw));
+                },
+              );
+            } catch (error) {
+              if (!run.stopRequested) failure = error;
+            }
+          }
+        }
+      }
+    } else {
+      try {
+        await streamAnswer(
+          buildChatMessages(question, effectivePage, {
+            mode: run.mode,
+            history: historyBefore,
+            route: run.route,
+            questions,
+          }),
+          384,
+          (partialRaw) => {
+            if (current !== run) return;
+            raw = partialRaw;
+            publishDraft(stripEmptyThinkingBlock(raw));
+          },
+        );
+      } catch (error) {
+        if (!run.stopRequested) failure = error;
+      }
     }
   }
 

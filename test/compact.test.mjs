@@ -261,6 +261,6 @@ test('background worker switches the popup off and paints only per-tab toolbar s
   assert.doesNotMatch(source, /chrome\.contextMenus|<all_urls>|fetch\(['"]https?:/);
   assert.match(offscreen, /contextKey: current\.contextKey \|\| ''/);
   assert.match(offscreen, /total: Number\.isFinite\(current\.total\) \? current\.total : 0/);
-  assert.match(offscreen, /complete: true/);
-  assert.match(offscreen, /complete: false/);
+  assert.match(offscreen, /publishDraft\(raw, true\)/);
+  assert.match(offscreen, /complete = false/);
 });

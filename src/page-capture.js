@@ -1,9 +1,10 @@
 // Page capture helpers. The two functions passed to chrome.scripting.executeScript
 // must stay self-contained: they are serialized and run inside the page.
 
+import { CHUNK_CHARS, splitIntoChunks } from './chunks.js';
 import { normalizeStructuredQuestions } from './questions.js';
 
-export const MAX_PAGE_CHARS = 8000;
+export const MAX_PAGE_CHARS = CHUNK_CHARS;
 export const MAX_RAW_PAGE_CHARS = 60000;
 
 export function buildGoogleDocsExportUrl(urlString) {
@@ -29,23 +30,22 @@ export function normalizePageText(text) {
     .trim();
 }
 
-export function buildPageContext(raw, maxChars = MAX_PAGE_CHARS) {
+export function buildPageContext(raw, chunkChars = MAX_PAGE_CHARS) {
   const kind = raw?.kind === 'selection' ? 'selection' : 'page';
   const rawText = String(raw?.text ?? '');
   const normalized = normalizePageText(rawText);
   const reportedTotal = Number.isFinite(raw?.totalChars) ? raw.totalChars : rawText.length;
   const totalChars = Math.max(reportedTotal, rawText.length);
   if (!normalized) {
-    return { kind, text: '', totalChars: 0, truncated: false, questions: [] };
+    return { kind, text: '', totalChars: 0, truncated: false, chunkCount: 0, questions: [] };
   }
-  const textClipped = normalized.length > maxChars;
   const rawClipped = totalChars > rawText.length;
-  const clipped = textClipped ? normalized.slice(0, maxChars).trimEnd() : normalized;
   return {
     kind,
-    text: clipped,
-    totalChars: Math.max(totalChars, clipped.length),
-    truncated: textClipped || rawClipped,
+    text: normalized,
+    totalChars: Math.max(totalChars, normalized.length),
+    truncated: rawClipped,
+    chunkCount: splitIntoChunks(normalized, chunkChars).length,
     questions: kind === 'page' ? normalizeStructuredQuestions(raw?.questions) : [],
   };
 }

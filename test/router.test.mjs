@@ -29,6 +29,8 @@ test('page questions and summaries route to page when text is available', () => 
     'What gas do plants release?',
     'What is photosynthesis?',
     'Summarize this page.',
+    'Give me an overview.',
+    'What is the gist?',
     'What does the text say about energy?',
     'Who wrote this?',
     'What website is this?',

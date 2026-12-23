@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="124 unit tests passing" src="https://img.shields.io/badge/tests-124_passing-15803d?style=flat-square">
+  <img alt="135 unit tests passing" src="https://img.shields.io/badge/tests-135_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal extension for Brave, Chrome, Edge, and other Chromium
@@ -22,7 +22,7 @@ the icon — no window to open. Local mode needs no account, API key, backend, o
 telemetry; optional API mode sends page text and questions only to the endpoint
 you choose.
 
-> **Status:** early `v0.7.0`, tested on Apple Silicon macOS with Brave and with
+> **Status:** early `v0.8.0`, tested on Apple Silicon macOS with Brave and with
 > Chrome for Testing (isolated headless profiles) and WebGPU. Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are not
 > independently verified. API mode was verified in isolated headless browsers
@@ -480,14 +480,20 @@ flowchart LR
    tab. No background scanning or page injection happens before that.
 2. **Qumo captures the page.** It uses selected text if there is any, otherwise
    the visible page text; Google Docs go through their text export. Text is
-   normalized and capped at 8,000 characters, and the popup shows exactly what
-   was captured. Page text is passed to the model as delimited untrusted data,
-   never as instructions.
+   normalized and kept up to 60,000 characters for transport, then split into
+   ordered ~8,000-character chunks at natural boundaries when longer, and the
+   popup shows exactly what was captured. Page text is passed to the model as
+   delimited untrusted data, never as instructions.
 3. **It prepares the request.** **Ask** uses deterministic routing to decide
    whether a question is about the page or general knowledge, and only attaches
-   the page text for page questions. **MCQ / Auto** extract numbered question
-   blocks and ARIA radio/checkbox groups (for Google Forms-style pages) and
-   ask the model one short question at a time. Quiz-only pages use a
+   the page text for page questions. On a multi-chunk page it ranks chunks by
+   question-term overlap and answers from the best matching text; if nothing
+   matches, it scans each chunk for a relevant fact and answers from the
+   collected excerpts. Summary questions map-reduce: each chunk is summarized
+   and the notes are combined into a whole-page summary. **MCQ / Auto** extract
+   numbered question blocks and ARIA radio/checkbox groups (for Google
+   Forms-style pages), pick the chunks relevant to each question on long pages,
+   and ask the model one short question at a time. Quiz-only pages use a
    recall-first pass before matching the answer back to an option.
 4. **The model answers locally — or through your API.** By default a hidden
    offscreen document owns a Web Worker running WebLLM 0.2.89 with WebGPU and a
@@ -511,9 +517,16 @@ flowchart LR
 
 ## Limits
 
-- **Page size:** captured text is capped at **8,000 characters** for the
-  4,096-token context. Longer pages are not chunked yet; the popup shows
-  `Part of page · 8,000 of N chars`.
+- **Page size:** captured text is capped at **60,000 raw characters** for
+  transport (whitespace normalization can make the captured slice shorter), so
+  pages past that show `Part of page · N of M chars`. Pages within the cap are
+  read as ordered **~8,000-character chunks**: Ask selects the chunks that best
+  match the question or scans all chunks for a relevant fact, summaries are
+  built chunk by chunk and combined, and MCQ/Auto picks the chunks relevant to
+  each question. Only the chunks used for a request are sent to the model, so
+  long pages and chunked summaries take longer, and answers from an excerpt
+  are marked partial. The popup's context tooltip shows `Read in N chunks.`
+  for multi-chunk pages.
 - **Accuracy:** local models can be wrong. Quiz-only pages are answered from
   the model's own knowledge (recall-first: options are hidden while the model
   answers, then matched back). Even a perfect fixed-benchmark score is not a
@@ -610,7 +623,10 @@ notice is not legal advice.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
   page. Switch to a normal web page; general questions still work.
 - **`Not in the page.` for something visible:** check the context line. If it
-  says `Part of page`, the text is past the 8,000-character cap.
+  says `Part of page`, the text is past the 60,000-character transport cap.
+  On long pages Qumo only uses the chunks relevant to your question, so try
+  including a few words from the page; the context tooltip shows how many
+  chunks were read.
 - **A page thread looks stale:** click **Read again** to re-read the page;
   **Clear** deletes the thread for that page.
 - **Icon-only mode click opens the popup (or nothing happens):** press
@@ -666,7 +682,7 @@ npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (124)
+npm test                                        # Node unit tests (135)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -685,8 +701,9 @@ src/browser.js        Chromium browser detection: names, extensions/shortcut URL
 src/worker.js         WebLLM worker handler with the local wasm model library
 src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers
-src/page-capture.js   Selection/body/Google Docs capture, ARIA groups, truncation
-src/prompt.js         Page, general, quiz, and recall prompts
+src/page-capture.js   Selection/body/Google Docs capture, ARIA groups, chunking
+src/chunks.js         Chunk splitting, summary detection, relevant-chunk ranking
+src/prompt.js         Page, general, quiz, recall, and chunk prompts
 src/router.js         Deterministic page-vs-general Ask routing
 src/questions.js      Question/option extraction for MCQ/Auto
 src/answer.js         Thinking-block stripping, option/recall mapping, formatting

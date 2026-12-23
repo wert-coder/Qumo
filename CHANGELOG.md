@@ -5,6 +5,41 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.8.0 — 2026-12-23
+
+- **Long pages are read in chunks instead of being cut off at 8,000
+  characters.** Page capture still slices at 60,000 raw characters for
+  transport, but the normalized text is now kept whole up to that limit and
+  split into ordered ~8,000-character chunks at paragraph, line, sentence, or
+  word boundaries (`src/chunks.js`). The popup context line shows
+  `Page · N chars` with a `Read in M chunks.` tooltip; only transport-capped
+  pages show `Part of page · N of M chars`.
+  - **Ask** on a multi-chunk page ranks chunks by question-term overlap and
+    answers from the best matching chunks, marking the excerpt partial when
+    only some chunks are used. When no chunk matches lexically, it scans each
+    chunk for a relevant fact, then answers from the collected excerpts (or
+    replies `Not in the page.` when every chunk says `NONE`). General-route
+    questions still skip the page.
+  - **Summaries** (`Summarize this page`, TL;DR, main idea, key points,
+    overview, etc.) map-reduce: each chunk gets a 1–3 bullet summary and the
+    notes are combined into a 2–4 bullet whole-page summary, showing
+    `Summarizing part N of M…` while it works.
+  - **MCQ / Auto** on long pages pick the chunks most relevant to each
+    question instead of using only the first chunk.
+  - **Stop** works during chunk summaries, chunk scans, and MCQ/Auto
+    generation, keeping any text already produced.
+- Added chunk summary/combine/scan prompts that keep page text and notes
+  delimited as untrusted data, `src/chunks.js` helpers, and tests for
+  splitting, ranking, summary detection, prompts, and chunk count in page
+  context (135 tests).
+- Verified in isolated headless Brave on macOS with the bundled Qwen3.5 4B
+  WebGPU model: a 17,853-character article (3 chunks) answered a fact from the
+  second chunk and a non-lexical question from the third chunk, produced a
+  combined summary, and a 17,358-character quiz page answered all three MCQs
+  across the page; Stop during MCQ kept the first streamed line, and Stop
+  during a chunked summary stopped before the combine stage. Normal Brave and
+  non-Brave browser long-page checks remain manual.
+
 ## v0.7.0 — 2026-12-23
 
 - **More Chromium browsers:** Qumo now targets Brave, Google Chrome, Microsoft

@@ -46,13 +46,24 @@ test('normalizePageText compacts whitespace without losing paragraphs', () => {
   assert.equal(normalizePageText('   \n\t '), '');
 });
 
-test('buildPageContext truncates long text and marks it partial', () => {
+test('buildPageContext keeps long text whole and reports chunk count', () => {
   const text = 'a'.repeat(MAX_PAGE_CHARS + 500);
   const built = buildPageContext({ kind: 'page', text, totalChars: text.length });
   assert.equal(built.kind, 'page');
-  assert.equal(built.text.length, MAX_PAGE_CHARS);
+  assert.equal(built.text.length, text.length);
   assert.equal(built.totalChars, text.length);
-  assert.equal(built.truncated, true);
+  assert.equal(built.truncated, false);
+  assert.equal(built.chunkCount, 2);
+});
+
+test('buildPageContext splits paragraphs into ordered chunks without cutting text', () => {
+  const paragraph = 'This paragraph explains a fact about the topic in a sentence. ';
+  const text = Array.from({ length: 220 }, () => paragraph.trim()).join('\n\n');
+  const built = buildPageContext({ kind: 'page', text, totalChars: text.length });
+  assert.equal(built.truncated, false);
+  assert.ok(built.chunkCount > 1);
+  assert.equal(built.text, text);
+  assert.equal(built.text.length, text.length);
 });
 
 test('buildPageContext keeps short pages and selections intact', () => {
@@ -66,19 +77,24 @@ test('buildPageContext keeps short pages and selections intact', () => {
     text: 'selected words',
     totalChars: 18,
     truncated: false,
+    chunkCount: 1,
     questions: [],
   });
 
   const empty = buildPageContext({ kind: 'page', text: '   ', totalChars: 3 });
   assert.equal(empty.text, '');
   assert.equal(empty.truncated, false);
+  assert.equal(empty.chunkCount, 0);
   assert.equal(empty.totalChars, 0);
 });
 
-test('buildPageContext marks a raw slice as partial', () => {
-  const built = buildPageContext({ kind: 'page', text: 'short slice', totalChars: 100000 });
+test('buildPageContext marks a raw transport slice as partial but keeps its chunks', () => {
+  const text = 'word '.repeat(4000).trim();
+  const built = buildPageContext({ kind: 'page', text, totalChars: 100000 });
   assert.equal(built.truncated, true);
   assert.equal(built.totalChars, 100000);
+  assert.equal(built.text, text);
+  assert.ok(built.chunkCount > 1);
 });
 
 test('extractPageFromTab prefers selected text over body text', () => {
@@ -213,6 +229,7 @@ test('captureTabPage shares page, Google Docs, and error capture paths', async (
   assert.equal(selection.label, 'selection');
   assert.equal(selection.text, 'picked words');
   assert.equal(selection.truncated, false);
+  assert.equal(selection.chunkCount, 1);
 
   const empty = await captureTabPage(
     { id: 8, url: 'https://example.com/empty' },

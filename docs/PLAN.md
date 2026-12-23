@@ -307,8 +307,11 @@ Acceptance checks:
       used.
 - [ ] Real Google Doc success path and real Google sign-in page verified in the
       browser.
-- [ ] Long pages beyond the 8,000-character cap are read in chunks instead of
-      being cut off.
+- [x] Long pages beyond the 8,000-character cap are read in chunks instead of
+      being cut off. (Verified headless in Brave with a 17,853-character
+      article: `Page · 17,853 chars`, 3 chunks, facts answered from chunks 2
+      and 3, and a combined summary. Pages past the 60,000-character transport
+      cap still show `Part of page · N of M chars`.)
 
 ## Phase 3 — Ask from the page (`phase-3-ask`)
 
@@ -340,7 +343,10 @@ Acceptance checks:
 - [x] Summarize returns short bullets. (Probe on a 3-sentence page returned
       three "- " bullets on one line; a general bullet list returned five
       bullets with line breaks.)
-- [ ] Long pages are split into chunks, summarized separately, then combined.
+- [x] Long pages are split into chunks, summarized separately, then combined.
+      (Verified headless in Brave with a 17,853-character article: 3 chunk
+      summaries combined into a 3-bullet summary, with `Summarizing part 1 of
+      3…` shown while working.)
 - [x] MCQ output shows question number, chosen option, and a one-line reason.
       (Deterministic extraction and per-question calls; verified on 2- and
       3-question quizzes with correct options and reasons, including a queued
@@ -350,11 +356,15 @@ Acceptance checks:
 - [x] The model says "Unsure" rather than guessing silently. (Off-topic MCQ
       returned `1. Unsure`; prompts enforce page-only support.)
 - [x] Partial-read indicator is shown whenever only part of the page was used.
-      (Verified headless; note long pages are not chunked yet, so only the
-      first 8,000 characters are used.)
+      (Verified headless: `Part of page · N of M chars` for transport-capped
+      captures, and multi-chunk selections mark the request partial in the
+      prompt when only some chunks are used.)
 - [x] Page text is still treated as data, and all output uses `textContent`.
-- [ ] Stop works during chunked work and MCQ generation. (Stop was verified
-      during Ask generation only; it was not pressed during an MCQ/Auto run.)
+- [x] Stop works during chunked work and MCQ generation. (Verified headless in
+      Brave: Stop during a long-page chunked summary kept
+      `Stopped before any text was produced.`, Stop during a chunk scan kept
+      `Stopped before any text was produced.`, and Stop during MCQ/Auto kept
+      the partial first line `1. B.`.)
 
 ## Phase 5 — Logo, polish, and settings (`phase-5-polish`)
 
@@ -513,11 +523,48 @@ Acceptance checks:
       physical shortcut keys in a non-Brave browser, and Windows/Linux browser
       runs.
 
+## Follow-up — Long-page chunking (2026-12-23, `long-page-chunking`, v0.8.0)
+
+Requested: finish the remaining Phase 2–5 items, starting with reading long
+pages in chunks.
+
+Acceptance checks:
+
+- [x] `src/chunks.js` splits normalized text into ordered ~8,000-character
+      chunks at paragraph, line, sentence, then word boundaries (hard cut for
+      unbroken strings); `buildPageContext` keeps the full transport slice and
+      reports `chunkCount`; offscreen `cleanPage` keeps up to 60,000 characters.
+- [x] Ask on multi-chunk pages selects relevant chunks by query-term overlap
+      (max 3 chunks / 8,000 chars, page order, partial flag when some chunks
+      are left out) and falls back to scanning every chunk for a short fact or
+      `NONE`, answering from collected excerpts or `Not in the page.`.
+- [x] Summary requests map-reduce: per-chunk 1–3 bullet summaries then a
+      combined 2–4 bullet summary; progress drafts show the part being read;
+      Stop works during chunk summaries, scans, and MCQ/Auto and preserves any
+      produced text.
+- [x] MCQ/Auto select chunks relevant to each question on long pages; quiz-only
+      recall-first fallback still applies; chunk, summary, combine, and scan
+      prompts keep page text/notes delimited as untrusted data.
+- [x] Popup context line shows `Page · N chars` with a `Read in M chunks.`
+      tooltip; transport-capped captures still show `Part of page · N of M
+      chars`.
+- [x] Unit tests 135/135 (`test/chunks.test.mjs` and updated capture, prompt,
+      and source-hook tests) and full 3-model build succeed with version
+      `0.8.0`.
+- [x] Headless Brave E2E (isolated profile, bundled Qwen3.5 4B WebGPU):
+      17,853-character article captured in 3 chunks, answered `ORION-7` from
+      the second chunk, answered `Ada Lovelace` via the no-lexical-match scan,
+      and produced a combined summary; 17,358-character quiz answered all 3
+      MCQs across chunks; Stop during MCQ kept `1. B.`; separate stop run
+      covered chunked summary and chunk scan.
+- [ ] Manual checks: long article and long quiz page in normal Brave and in
+      Chrome/Edge/other Chromium browsers, including physical Stop presses and
+      reading a page over the 60,000-character transport cap.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
-- Remaining unchecked Phase 2–5 items below (long-page chunking, real Google
-  Docs checks, prompt-injection browser test, Stop during MCQ/Auto, final logo
-  and human visual passes).
+- Remaining unchecked Phase 2–5 items below (real Google Docs checks,
+  prompt-injection browser test, final logo, and human visual passes).
