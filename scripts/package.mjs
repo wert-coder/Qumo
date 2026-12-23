@@ -78,7 +78,7 @@ export async function packageExtension({
   const kind = bundledCount > 0 ? `bundled (${bundledCount} model${bundledCount === 1 ? '' : 's'})` : 'download-once';
   log(`[package] Qumo v${manifest.version} ${kind}: ${result.files} files, ${zipMb} MB.`);
   log(`[package] Wrote ${path.relative(root, target) || target}`);
-  log('[package] Extract the zip, open brave://extensions, enable Developer mode, and click Load unpacked.');
+  log('[package] Extract the zip, open your extensions page (brave://extensions, chrome://extensions, or edge://extensions), enable Developer mode, and click Load unpacked.');
   return { ...result, bundledCount, version: manifest.version };
 }
 

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Qumo",
-  "version": "0.6.0",
-  "description": "Ask about the current page with a local or API AI model, right from the Brave toolbar.",
+  "version": "0.7.0",
+  "description": "Ask about the current page with a local or API AI model, right from your browser toolbar.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "offscreen", "scripting", "storage"],
   "optional_host_permissions": [

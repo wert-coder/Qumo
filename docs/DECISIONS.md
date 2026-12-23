@@ -878,3 +878,39 @@ decisions.
   and a manual `gh release` upload suffice, and can be added later if needed);
   deflating entries (CPU cost on GB-sized weights and no benefit on the
   download-once zip's size class).
+
+
+## 2026-12-23 — Chromium browser support beyond Brave
+
+- **Decision:** Treat Qumo as a Chromium Manifest V3 extension that runs in
+  Brave, Google Chrome, Microsoft Edge, Chromium, Vivaldi, and Opera, while
+  keeping Brave as the primary tested browser. Add a pure `src/browser.js`
+  (`detectBrowser`, `currentBrowser`, `SUPPORTED_BROWSER_IDS`) that identifies
+  the browser from `navigator.brave`, distinctive user-agent tokens (`Edg/`,
+  `OPR/`, `Vivaldi/`, `Brave/`, `Chromium/`), then
+  `navigator.userAgentData.brands` (brand order: Brave, Edge, Opera, Vivaldi,
+  Google Chrome, Chromium), then the generic `Chrome/` UA token. Distinctive UA
+  tokens come before brands because Chromium-based browsers often include a
+  generic "Chromium" brand that would hide their own token. It maps each
+  browser to a display name and its extensions/shortcuts settings URLs.
+  The popup's icon-only shortcut fallback hint uses the detected shortcuts URL;
+  the offscreen WebGPU-unavailable message names the detected browser; manifest,
+  package, build, installer, and packager strings say "browser toolbar" /
+  "Chromium browser" instead of Brave-only. README gets a **Supported browsers**
+  table and generalized install/troubleshooting steps.
+- **Reason:** The extension only uses standard Chromium MV3 APIs (offscreen
+  documents, `chrome.scripting`, `chrome.action`, optional host permissions) and
+  WebGPU, so it is not tied to Brave. Browser-aware hints avoid sending Chrome
+  or Edge users to `brave://` URLs, and explaining Firefox/Safari limits avoids
+  implying support that the offscreen API cannot deliver. Detecting via
+  `navigator.brave`, distinctive UA tokens, and client hints is more reliable
+  than parsing the frozen Chrome UA string alone, which looks like Chrome even
+  in Brave and Edge.
+- **Alternatives rejected:** Firefox/Safari ports (no Chromium offscreen
+  document API; would require a different architecture); hard-coding
+  `chrome://` for every non-Brave browser (wrong for Edge/Vivaldi/Opera and
+  leaks browser-specific hints); bundling a third-party UA parser (unnecessary
+  for six browser families and adds supply-chain weight); claiming Edge,
+  Vivaldi, Opera, or Chromium as tested (only Brave and Chrome for Testing are
+  verified on this macOS machine; the others remain "same engine, not
+  independently tested").

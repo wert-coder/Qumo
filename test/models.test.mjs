@@ -197,6 +197,9 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'set-model'/);
   assert.match(source, /type:\s*'set-api-config'/);
   assert.match(source, /command\.name === 'open-popup'/);
+  assert.match(source, /browserInfo\.shortcutsUrl/);
+  assert.match(source, /currentBrowser\(\)/);
+  assert.match(source, /from '\.\/browser\.js'/);
   assert.match(source, /shortcutNote\.textContent = openShortcut/);
   assert.match(source, /providerSelect\.value = providerDraft/);
   assert.match(source, /chrome\.permissions\.request\(\{ origins: \[pattern\] \}\)/);
@@ -219,6 +222,7 @@ test('popup captures the active page and keeps the engine in an offscreen docume
 
 test('offscreen engine owns the model, turns thinking off, and keeps page threads', async () => {
   const source = await readSource('offscreen.js');
+  assert.match(source, /currentBrowser\(\)\.name/);
   assert.match(source, /import \{ WebWorkerMLCEngine \} from '@mlc-ai\/web-llm'/);
   assert.match(source, /new WebWorkerMLCEngine\(nextWorker, \{/);
   assert.match(source, /nextEngine\.reload\(modelDef\.id\)/);

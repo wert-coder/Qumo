@@ -76,8 +76,8 @@ export function nextSteps({ root = ROOT, version } = {}) {
   return [
     '',
     `Qumo v${version} is ready in: ${distDir}`,
-    'Load it in Brave:',
-    '  1. Open brave://extensions',
+    'Load it in Brave, Chrome, Edge, or another Chromium browser:',
+    '  1. Open the extensions page (brave://extensions, chrome://extensions, or edge://extensions)',
     '  2. Turn on Developer mode',
     '  3. Click "Load unpacked" and select the dist folder above',
     '  4. Pin Qumo to the toolbar',

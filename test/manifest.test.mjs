@@ -26,6 +26,8 @@ test('manifest is MV3 with only the allowed permissions including offscreen', ()
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Qumo');
   assert.equal(manifest.version, packageJson.version);
+  assert.doesNotMatch(manifest.description, /Brave/);
+  assert.match(manifest.description, /browser toolbar/);
   assert.deepEqual([...manifest.permissions].sort(), [
     'activeTab',
     'offscreen',

@@ -5,6 +5,35 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.7.0 — 2026-12-23
+
+- **More Chromium browsers:** Qumo now targets Brave, Google Chrome, Microsoft
+  Edge, Chromium, Vivaldi, and Opera instead of being Brave-only. New
+  `src/browser.js` detects the browser from `navigator.brave`, distinctive
+  user-agent tokens, `navigator.userAgentData.brands`, and a generic Chrome UA
+  fallback, and supplies the right extension/shortcut settings pages.
+  - The settings panel's icon-only shortcut hint now points to the current
+    browser's shortcuts page (`brave://extensions/shortcuts`,
+    `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`,
+    `vivaldi://extensions/shortcuts`, or `opera://extensions/shortcuts`).
+  - The local WebGPU-unavailable message names the detected browser instead of
+    always saying Brave.
+  - Manifest, package, build, installer, and packager descriptions and load
+    instructions now say "browser toolbar" / "Chromium browser" rather than
+    Brave-only.
+- README adds a **Supported browsers** table (including that Firefox and Safari
+  are not supported), generalizes install and troubleshooting steps across
+  Chromium browsers, and updates browser support limits.
+- Added `test/browser.test.mjs` covering Brave, Chrome, Edge, Opera, Vivaldi,
+  Chromium, and unknown browsers plus source hooks (124 tests).
+- Verified in Chrome for Testing 159 on macOS in isolated headless profiles:
+  the unpacked extension loads, the popup captures the page (`Page · 917
+  chars`), the local bundled Qwen3.5 4B WebGPU model loads and answers, and API
+  mode returns a mock reply from a local OpenAI-compatible server (tested with a
+  temporary required-host-permission manifest variant, never committed). Brave
+  checks remain as before. Edge, Vivaldi, Opera, Chromium, Windows, and Linux
+  are not independently verified.
+
 ## v0.6.0 — 2026-12-23
 
 - Added easy installation paths, including Windows:
