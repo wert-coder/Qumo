@@ -1,8 +1,11 @@
 # Plan
 
 Built in phases. Each phase is developed on its own branch and merged into
-`main` only after the user confirms it works. Tags: `v0.1` after phase 1,
-`v0.2` after phase 2, and so on.
+`main` only after the user confirms it works. Releases use the systematic
+versioning rule in `docs/DECISIONS.md`: feature branches bump the minor version,
+fix branches bump the patch version, and every release is tagged `vX.Y.Z` on
+`main` (the legacy `v0.1` tag covers `v0.1.0`; `v0.2.0` covers the Qumo
+rebrand and icon-only compact mode).
 
 After Phase 1 user feedback on 2026-12-22, the separate window was replaced by
 a native toolbar-anchored popup with a minimal interface, automatic page
@@ -13,7 +16,8 @@ was pulled into `phase-1-model`; the later phase lists below show what remains.
 
 **Status:** Reworked per user feedback, implemented on `phase-1-model`,
 verified in isolated headless Brave on 2026-12-22, and merged to `main` per the
-user's authorization. Tag `v0.1` awaits user confirmation.
+user's authorization. Tagged `v0.1` (now `v0.1.0` in the changelog) after
+confirmation.
 
 Build the extension skeleton, open a native toolbar-anchored popup from the
 pinned toolbar icon, load the local model in a Web Worker (originally

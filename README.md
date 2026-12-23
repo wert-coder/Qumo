@@ -10,7 +10,7 @@
   <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="83 unit tests passing" src="https://img.shields.io/badge/tests-83_passing-15803d?style=flat-square">
+  <img alt="86 unit tests passing" src="https://img.shields.io/badge/tests-86_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal Brave extension that reads the page you're on and answers
@@ -19,7 +19,7 @@ WebGPU.** Click the pinned toolbar icon to ask in a compact popup, or switch the
 toolbar to **Icon only** and get multiple-choice answers right on the icon — no
 window to open. No account, no API key, no backend, no telemetry.
 
-> **Status:** early `v0.1`, tested on Apple Silicon macOS with Brave and WebGPU.
+> **Status:** early `v0.2.0`, tested on Apple Silicon macOS with Brave and WebGPU.
 > Benchmarks below are sample results from fixed test pages, not a guarantee of
 > accuracy on unseen questions. See [Limits](#limits).
 
@@ -316,7 +316,7 @@ npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
 npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
-npm test                                        # Node unit tests (83)
+npm test                                        # Node unit tests (86)
 ```
 
 `npm run build` validates each complete model folder against its
