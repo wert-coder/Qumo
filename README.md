@@ -7,31 +7,34 @@
 </div>
 
 <p align="center">
-  <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
+  <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="119 unit tests passing" src="https://img.shields.io/badge/tests-119_passing-15803d?style=flat-square">
+  <img alt="124 unit tests passing" src="https://img.shields.io/badge/tests-124_passing-15803d?style=flat-square">
 </p>
 
-**Qumo is a minimal Brave extension that reads the page you're on and answers
-questions about it with a small language model running entirely on your Mac via
-WebGPU — or, optionally, with an API model you configure.** Click the pinned
-toolbar icon to ask in a compact popup, or switch the toolbar to **Icon only**
-and get multiple-choice answers right on the icon — no window to open. Local
-mode needs no account, API key, backend, or telemetry; optional API mode sends
-page text and questions only to the endpoint you choose.
+**Qumo is a minimal extension for Brave, Chrome, Edge, and other Chromium
+browsers that reads the page you're on and answers questions about it with a
+small language model running locally via WebGPU — or, optionally, with an API
+model you configure.** Click the pinned toolbar icon to ask in a compact popup,
+or switch the toolbar to **Icon only** and get multiple-choice answers right on
+the icon — no window to open. Local mode needs no account, API key, backend, or
+telemetry; optional API mode sends page text and questions only to the endpoint
+you choose.
 
-> **Status:** early `v0.6.0`, tested on Apple Silicon macOS with Brave and WebGPU.
-> API mode was verified in isolated headless Brave against local
-> OpenAI-compatible mock servers; connecting a real provider from normal Brave is
-> still a manual check. The `Alt+Shift+P` shortcut is registered in the manifest
-> and opens the popup through `chrome.action.openPopup` in isolated headless
-> Brave; a physical keypress in normal Brave is still a manual check. The
-> Windows release zip, `install-windows.cmd`, Node installer, and zip packager
-> are implemented and their cross-platform parts were verified on macOS; a run
-> on a physical Windows PC is still pending. Benchmarks below are sample results
-> from fixed test pages, not a guarantee of accuracy on unseen questions. See
-> [Limits](#limits).
+> **Status:** early `v0.7.0`, tested on Apple Silicon macOS with Brave and with
+> Chrome for Testing (isolated headless profiles) and WebGPU. Edge, Vivaldi,
+> Opera, Chromium, Windows, and Linux use the same Chromium engine but are not
+> independently verified. API mode was verified in isolated headless browsers
+> against local OpenAI-compatible mock servers; connecting a real provider from
+> a normal browser profile is still a manual check. The `Alt+Shift+P` shortcut
+> is registered in the manifest and opens the popup through
+> `chrome.action.openPopup` in isolated headless browsers; a physical keypress
+> is still a manual check. The Windows release zip, `install-windows.cmd`, Node
+> installer, and zip packager are implemented and their cross-platform parts
+> were verified on macOS; a run on a physical Windows PC is still pending.
+> Benchmarks below are sample results from fixed test pages, not a guarantee of
+> accuracy on unseen questions. See [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -80,8 +83,8 @@ page text and questions only to the endpoint you choose.
   endpoint alone. On-device stays the default. See
   [Optional API mode](#optional-api-mode).
 - **Bundled or download-once weights** — bundled builds copy model files into
-  Brave's cache on first load with no network access; download-once builds fetch
-  from Hugging Face once and cache locally.
+  the browser's cache on first load with no network access; download-once
+  builds fetch from Hugging Face once and cache locally.
 - **Stays warm** — the model lives in an extension offscreen document, so it
   stays loaded when the popup closes and answers finish in the background.
 - **Per-page history** — conversations are saved locally per page. **Clear**
@@ -90,6 +93,9 @@ page text and questions only to the endpoint you choose.
   `qumo-v<version>-download-once.zip` from GitHub Releases (no Node.js
   needed), or on Windows double-click `install-windows.cmd` to build a fully
   bundled offline copy. See [Install](#install).
+- **Chromium browsers** — works in Brave, Google Chrome, Microsoft Edge,
+  Chromium, Vivaldi, and Opera. Shortcut hints and engine messages adapt to the
+  browser you are using. See [Supported browsers](#supported-browsers).
 
 ## Models
 
@@ -105,37 +111,56 @@ Check important answers.
 
 ## Requirements
 
-- Brave with WebGPU enabled (tested on Apple Silicon macOS; Windows 10/11 and
-  Linux use the same Chromium extension, but are not yet verified on physical
-  hardware). API mode does not need WebGPU.
+- A Chromium browser with WebGPU enabled: Brave, Google Chrome, Microsoft Edge,
+  Chromium, Vivaldi, or Opera. Tested in Brave and Chrome for Testing on Apple
+  Silicon macOS; Windows 10/11, Linux, Edge, Vivaldi, and Opera are not yet
+  independently verified. API mode does not need WebGPU.
+- Firefox and Safari are not supported (see
+  [Supported browsers](#supported-browsers)).
 - Optional for API mode: an OpenAI-compatible API such as OpenAI, OpenRouter,
   Groq, a local Ollama server, or a custom endpoint.
 - Node.js 20+ (tested with Node 24) only for source builds and
   `install-windows.cmd`; the release zip needs no Node.js.
 - Disk: ~11 GB free for a fully bundled build with all three models (~5.4 GB
-  in `dist/` plus ~5.4 GB when Brave copies them into cache), or ~33 MB for a
-  download-once build plus the weights of the models you load.
+  in `dist/` plus ~5.4 GB when the browser copies them into its cache), or
+  ~33 MB for a download-once build plus the weights of the models you load.
 - GPU memory: roughly 4 GB for a 4B model, roughly 1.4 GB for Qwen3 1.7B.
+
+## Supported browsers
+
+Qumo is a Chromium Manifest V3 extension. It relies on Chromium's offscreen
+document API (to keep WebGPU models loaded) and standard `chrome.*` extension
+APIs, so **Firefox and Safari are not supported**.
+
+| Browser | Status |
+| --- | --- |
+| **Brave** | Primary target; tested on Apple Silicon macOS with WebGPU (isolated headless and normal-profile checks). |
+| **Google Chrome** | Tested with Chrome for Testing 159 on macOS in isolated headless profiles: loads unpacked, popup captures the page, local WebGPU Qwen3.5 4B loads and answers, and API mode returns a mock reply. |
+| **Microsoft Edge** | Same Chromium engine; not independently tested. Browser-aware hints show `edge://` pages. |
+| **Chromium, Vivaldi, Opera** | Same Chromium engine; not independently tested. Browser-aware hints show `chrome://`, `vivaldi://`, or `opera://` pages. |
+| **Firefox, Safari** | Not supported (no Chromium offscreen document API). |
 
 ## Install
 
 Qumo is an unpacked Manifest V3 extension. Pick whichever install path is
-easiest; all end with the extension loaded from a folder in Brave.
+easiest; all end with the extension loaded from a folder in your Chromium
+browser.
 
 ### Option A — Ready-to-load zip (easiest; no Node.js)
 
 1. Open [GitHub Releases](../../releases/latest) and download
    `qumo-v<version>-download-once.zip` (~33 MB).
 2. Extract the zip (on Windows: right-click → **Extract All**).
-3. Open `brave://extensions` in Brave (Chrome: `chrome://extensions`, Edge:
-   `edge://extensions`).
+3. Open your browser's extensions page: `brave://extensions` in Brave,
+   `chrome://extensions` in Chrome, `edge://extensions` in Edge,
+   `vivaldi://extensions` in Vivaldi, or `opera://extensions` in Opera.
 4. Turn on **Developer mode**.
 5. Click **Load unpacked** and select the extracted folder that directly
    contains `manifest.json`.
 6. Pin **Qumo** to the toolbar.
 
 The release zip is a **download-once** build: no model weights are bundled, so
-Brave fetches the local model from Hugging Face the first time you use it
+the browser fetches the local model from Hugging Face the first time you use it
 (Qwen3.5 4B by default, ~2.27 GB) and caches it. Optional API mode works right
 away without downloading a local model.
 
@@ -151,8 +176,9 @@ needed.
    `install-windows.cmd` instead.
 3. The script checks Node.js, runs `npm ci`, downloads the default model
    (Qwen3.5 4B, ~2.27 GB), builds `dist\`, and prints the path.
-4. In Brave, open `brave://extensions`, turn on **Developer mode**, click
-   **Load unpacked**, select `dist\`, and pin **Qumo**.
+4. In your browser, open the extensions page (`brave://extensions`,
+   `chrome://extensions`, or `edge://extensions`), turn on **Developer mode**,
+   click **Load unpacked**, select `dist\`, and pin **Qumo**.
 
 Options (from Command Prompt in the repository folder):
 
@@ -191,14 +217,15 @@ npm run build
 
 Then load `dist/`:
 
-1. Open `brave://extensions` (Chrome: `chrome://extensions`, Edge:
-   `edge://extensions`).
+1. Open your browser's extensions page (`brave://extensions`,
+   `chrome://extensions`, `edge://extensions`, or the equivalent in another
+   Chromium browser).
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the `dist/` folder.
 4. Pin **Qumo** to the toolbar.
 
-After changing code, run `npm run build` and click **Reload** for Qumo on
-`brave://extensions`.
+After changing code, run `npm run build` and click **Reload** for Qumo on the
+extensions page.
 
 <details>
 <summary>Smaller and single-model builds, packaging, and Windows shell syntax</summary>
@@ -225,10 +252,10 @@ npm run package
 
 The first build downloads the pinned WebAssembly runtimes for all three models
 (~7.7 MB, ~6.9 MB, ~6.6 MB) into the gitignored `vendor/` folder and verifies
-their SHA-256. With a bundled build, a model's files are copied into Brave's
-cache the first time it loads with no network access. With a download-once
-build, weights are downloaded from Hugging Face on first load and cached
-locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
+their SHA-256. With a bundled build, a model's files are copied into the
+browser's cache the first time it loads with no network access. With a
+download-once build, weights are downloaded from Hugging Face on first load and
+cached locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 
 `npm run package` validates `dist/` and writes a stored ZIP (using ZIP64 when
 sizes need it) to the gitignored `release/` folder. Extract it and load the
@@ -258,7 +285,7 @@ builds locally with the installer or manual commands.
 | Get MCQ answers with no popup | **Icon only** | Open the model panel and set **Toolbar → Icon only** (or press `Alt+Shift+Q` / `⌥⇧Q`). See [Icon-only MCQ mode](#icon-only-mcq-mode). |
 | Change model or source | Model panel | Click the model name in the header, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once**. |
 | Use a hosted or self-hosted API model | Provider | Open the model panel, set **Provider** to OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
-| Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Icon only** mode this leaves icon-only mode and opens the popup. Change or reassign it at `brave://extensions/shortcuts`. |
+| Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Icon only** mode this leaves icon-only mode and opens the popup. Change or reassign it at your browser's shortcut page (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`). |
 
 ### Step-by-step in the popup
 
@@ -312,7 +339,9 @@ anywhere. The choice is remembered.
   and open the popup directly, or press `Alt+Shift+Q` again to switch modes;
   the next click on the Qumo icon then opens the normal popup. The settings
   panel shows the current shortcut. If a shortcut is not assigned in your
-  browser, set it at `brave://extensions/shortcuts`.
+  browser, set it at the browser's extension shortcuts page
+  (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`,
+  `edge://extensions/shortcuts`, or the equivalent).
 
 Icon-only mode answers multiple-choice questions only. For Ask, Auto, or chat
 history, switch back to **Popup**.
@@ -344,7 +373,7 @@ To set it up:
 3. Enter the **Model** name (and, for **Custom API**, the **Endpoint** base URL,
    for example `https://my-host/v1`). Enter your **API key** when the provider
    needs one. **Ollama (local)** does not use a key.
-4. Press **Save**. Brave may ask for permission to access that host — Qumo
+4. Press **Save**. Your browser may ask for permission to access that host — Qumo
    requests it only for the endpoint you entered, and only at this point. If
    you deny it, Qumo shows a notice and you can press **Save** again to allow
    it.
@@ -388,7 +417,7 @@ Things to know:
   that endpoint. Switching back to **On-device** stops API use and drops the
   host permission.
 - **Network only for weights or your API.** Bundled builds copy local files
-  into Brave's cache without contacting Hugging Face. Download-once builds
+  into the browser's cache without contacting Hugging Face. Download-once builds
   fetch weights from Hugging Face on first use. In API mode, requests go only
   to the endpoint you configured.
 - **Installing from source.** `npm ci` downloads packages from the npm
@@ -409,7 +438,7 @@ Things to know:
   stay on your machine unless you enable API mode. History is kept in extension
   local storage (at most 15 pages, 24 messages each). The toolbar mode is saved
   in `chrome.storage.local`, and per-tab answer positions live in
-  `chrome.storage.session`, which Brave clears when the browser closes. Model,
+  `chrome.storage.session`, which the browser clears when it closes. Model,
   source, and API settings (including the API key) live in the offscreen
   document's `localStorage`. Opening a Google Doc fetches its text export from
   Google inside the tab's own session.
@@ -442,7 +471,7 @@ flowchart LR
     background -->|"runtime port"| offscreen
     offscreen --> llm[Web Worker<br/>WebLLM 0.2.89]
     llm --> gpu[WebGPU<br/>Qwen model]
-    offscreen --> cache[(Brave local cache)]
+    offscreen --> cache[(Browser local cache)]
     offscreen -.->|"optional API mode (fetch + SSE)"| api[Chosen API endpoint]
 ```
 
@@ -464,8 +493,8 @@ flowchart LR
    offscreen document owns a Web Worker running WebLLM 0.2.89 with WebGPU and a
    Qwen model. The WebAssembly runtime is bundled at build time; weights come
    from the bundled copy or are fetched from Hugging Face once and cached by
-   Brave. If you configure API mode, the offscreen document instead skips the
-   local engine and sends an OpenAI-compatible `fetch` request (streaming SSE
+   the browser. If you configure API mode, the offscreen document instead skips
+   the local engine and sends an OpenAI-compatible `fetch` request (streaming SSE
    when the endpoint supports it) directly to the endpoint you saved. Either
    way the setup stays loaded after the popup closes.
 5. **The answer streams back and is saved.** Replies stream into the popup
@@ -494,7 +523,9 @@ flowchart LR
   It answers multiple-choice questions only (no Ask or Auto), needs a readable
   page, and cannot show long answers. `[` and `]` only work after an icon click
   in that tab and are ignored while typing in a field. If `Alt+Shift+Q` is not
-  assigned by the browser, set it at `brave://extensions/shortcuts`.
+  assigned by the browser, set it at your browser's extension shortcuts page
+  (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, or
+  `edge://extensions/shortcuts`).
 - **Question extraction:** MCQ/Auto pick up numbered question blocks with
   lettered options or clear short-answer markers, plus ARIA radio/checkbox
   groups (Google Forms-style). Unnumbered custom layouts, native HTML radio
@@ -503,9 +534,9 @@ flowchart LR
 - **Routing:** Ask decides page vs. general with deterministic rules, not a
   second model call. Very short or ambiguous questions can go the wrong way.
 - **Restricted pages:** browser-internal pages (`chrome://`, `brave://`,
-  extension pages) and PDF viewers cannot be read and show
-  `Can't read this page.` Ask still answers general questions there; MCQ and
-  Auto are disabled.
+  `edge://`, `vivaldi://`, `opera://`, extension pages) and PDF viewers cannot
+  be read and show `Can't read this page.` Ask still answers general questions
+  there; MCQ and Auto are disabled.
 - **Google Docs:** read through the tab's text export (`/u/N/` segments are
   preserved). Export failures and sign-in pages are reported as errors. The
   signed-in success path and a real Google sign-in redirect have not been
@@ -523,17 +554,20 @@ flowchart LR
   `https://` or loopback `http://`, and the API key is stored unencrypted in
   the extension's local profile storage. Real-provider checks in normal Brave
   are still manual.
+- **Browser support:** Chromium browsers only (Brave, Chrome, Edge, Chromium,
+  Vivaldi, Opera); Firefox and Safari are not supported. Verified on Apple
+  Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
+  Edge, Vivaldi, Opera, Windows, and Linux checks are still pending.
 - **Windows install:** the release zip, `install-windows.cmd`, cross-platform
   Node installer, and zip packager are implemented. Their Node/packaging parts
   and the extracted release zip were verified in isolated headless Brave on
   macOS; the `.cmd` wrapper and full flow have not been run on a physical
-  Windows PC yet. The extension has also not been verified in Chrome or Edge
-  yet.
-- **Test coverage:** browser checks used Brave DevTools protocol on isolated
-  profiles and accessibility automation in normal Brave, not a physical
-  toolbar click. WebGPU speed varies by machine. API mode was tested against a
-  local mock server because headless Brave cannot grant optional host
-  permissions interactively.
+  Windows PC yet.
+- **Test coverage:** browser checks used Chromium DevTools protocol on isolated
+  profiles (headless Brave and Chrome for Testing) and accessibility automation
+  in normal Brave, not a physical toolbar click. WebGPU speed varies by
+  machine. API mode was tested against a local mock server because headless
+  browsers cannot grant optional host permissions interactively.
 
 ## Acceptable use and disclaimer
 
@@ -559,19 +593,20 @@ responsibility and liability arising from Qumo or its use, and provide Qumo
 load, or use Qumo.
 
 Qumo is an independent project and is not affiliated with or endorsed by Brave,
-Google, Hugging Face, Alibaba, Qwen, or WebLLM. This plain-language notice is
-not legal advice.
+Google, Microsoft, Hugging Face, Alibaba, Qwen, or WebLLM. This plain-language
+notice is not legal advice.
 
 ## Troubleshooting
 
-- **WebGPU is not available:** use a recent Brave build and check `brave://gpu`.
+- **WebGPU is not available:** use a recent Brave, Chrome, or Edge build and
+  check `brave://gpu`, `chrome://gpu`, or `edge://gpu`.
 - **First load is slow:** in a download-once build the first weight download
   runs once (~2.27 GB / ~2.17 GB / ~934 MB). In a bundled build the first load
-  copies files from `dist/models/<modelId>/` into Brave's local cache. Progress
-  shows in the popup; later opens use the cache. If a cached entry is missing,
-  choose **Bundled** and press **Retry**.
+  copies files from `dist/models/<modelId>/` into the browser's local cache.
+  Progress shows in the popup; later opens use the cache. If a cached entry is
+  missing, choose **Bundled** and press **Retry**.
 - **The popup looks old or blank after rebuilding:** run `npm run build`, click
-  **Reload** for Qumo on `brave://extensions`, and reopen the popup.
+  **Reload** for Qumo on your browser's extensions page, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
   page. Switch to a normal web page; general questions still work.
 - **`Not in the page.` for something visible:** check the context line. If it
@@ -581,15 +616,18 @@ not legal advice.
 - **Icon-only mode click opens the popup (or nothing happens):** press
   `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle back, or press `Alt+Shift+P`
   (`⌥⇧P`) to open the popup directly and set **Toolbar** to **Icon only** again
-  if needed. Check `brave://extensions/shortcuts` if a shortcut did nothing.
-  After rebuilding, click **Reload** on `brave://extensions` and revisit the
-  tab.
+  if needed. Check your browser's extension shortcuts page
+  (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, or
+  `edge://extensions/shortcuts`) if a shortcut did nothing. After rebuilding,
+  click **Reload** on the extensions page and revisit the tab.
 - **`Alt+Shift+P` does not open the popup:** make sure a normal web page (not a
-  `brave://` page or PDF viewer) is focused, then check
-  `brave://extensions/shortcuts` and assign **Open the Qumo popup** if the
-  suggested key conflicts with another shortcut. On Chromium versions before
-  127 the browser may not allow extensions to open the popup from a shortcut;
-  Qumo still leaves Icon only mode so the next toolbar click opens it.
+  `brave://`, `chrome://`, or `edge://` page, or a PDF viewer) is focused, then
+  check your browser's shortcut page (`brave://extensions/shortcuts`,
+  `chrome://extensions/shortcuts`, or `edge://extensions/shortcuts`) and assign
+  **Open the Qumo popup** if the suggested key conflicts with another shortcut.
+  On Chromium versions before 127 the browser may not allow extensions to open
+  the popup from a shortcut; Qumo still leaves Icon only mode so the next
+  toolbar click opens it.
 - **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
   (restricted page, empty page, or model error); `0` means no MCQ questions
   were found. Click the icon again to retry; the tooltip explains the state.
@@ -628,7 +666,7 @@ npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (119)
+npm test                                        # Node unit tests (124)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -643,6 +681,7 @@ src/compact.js        Pure compact helpers: answer parsing, icon/badge/title sta
 src/offscreen.*       Offscreen document: WebLLM worker, API client, state, Stop, settings
 src/api.js            Pure API helpers: provider presets, validation, SSE streaming
 src/shortcut.js       Keyboard-command helpers (open popup, leave icon-only mode)
+src/browser.js        Chromium browser detection: names, extensions/shortcut URLs
 src/worker.js         WebLLM worker handler with the local wasm model library
 src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers

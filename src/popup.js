@@ -1,3 +1,4 @@
+import { currentBrowser } from './browser.js';
 import { captureTabPage } from './page-capture.js';
 import { COMPACT_MODE_KEY } from './compact.js';
 import {
@@ -16,6 +17,7 @@ import {
 } from './models.js';
 import { contextSignature, normalizePageKey } from './threads.js';
 
+const browserInfo = currentBrowser();
 const OFFSCREEN_PATH = 'offscreen.html';
 const PORT_NAME = 'qumo';
 const MAX_RECONNECT_ATTEMPTS = 12;
@@ -293,7 +295,7 @@ function renderToolbarMode() {
   }
   const back = compactShortcut
     ? `Press ${compactShortcut} to switch back to the popup.`
-    : 'Set a shortcut at brave://extensions/shortcuts to switch back to the popup.';
+    : `Set a shortcut at ${browserInfo.shortcutsUrl} to switch back to the popup.`;
   const direct = openShortcut
     ? ` Or press ${openShortcut} to open it directly.`
     : '';
@@ -530,7 +532,7 @@ async function saveApiSettings() {
   const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
   const pattern = hostPermissionPattern(validation.config.baseUrl);
   const host = apiHostLabel(validation.config.baseUrl) || 'the API host';
-  // Apply before asking for permission: if Brave closes the popup to show the
+  // Apply before asking for permission: if the browser closes the popup to show the
   // permission prompt, the provider choice is still saved and will work once
   // the user allows access.
   if (!postApiConfig(config)) return;

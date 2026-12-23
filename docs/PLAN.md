@@ -482,12 +482,42 @@ Acceptance checks:
       `--models none`), and verify popup, model download, API mode, and
       shortcuts.
 
+## Follow-up — Additional browser support (2026-12-23, `more-browsers`, v0.7.0)
+
+Requested: support and check browsers beyond Brave on macOS.
+
+Acceptance checks:
+
+- [x] `src/browser.js` detects Brave, Chrome, Edge, Chromium, Vivaldi, Opera,
+      and unknown Chromium-like browsers from `navigator.brave`,
+      `navigator.userAgentData.brands`, and the user agent, with the right
+      names and extensions/shortcuts URLs; unit tests cover each browser and
+      the popup/offscreen source hooks.
+- [x] Browser-aware UI and strings: popup shortcut hint uses the detected
+      shortcuts URL; offscreen WebGPU-unavailable message names the detected
+      browser; manifest/package/build/installer/packager text says Chromium
+      browser instead of Brave-only.
+- [x] README adds **Supported browsers** (including Firefox/Safari not
+      supported), generalizes install and troubleshooting across Chromium
+      browsers, and updates limits and disclaimers; CHANGELOG, DECISIONS, and
+      PROGRESS updated.
+- [x] `npm test` 124/124 and full 3-model build succeed with version `0.7.0`.
+- [x] Chrome for Testing 159 on macOS (isolated headless profile): unpacked
+      extension loads, popup opens and captures `Page · 917 chars`, local
+      bundled Qwen3.5 4B WebGPU model loads and answers, shortcuts register as
+      `⌥⇧P` / `⌥⇧Q`, and API mode returns a mock reply from the local
+      OpenAI-compatible server (temporary required-host-permission manifest
+      variant, never committed; removal not verifiable under that variant).
+      Brave checks remain green.
+- [ ] Manual checks: real toolbar click in Chrome/Edge/Vivaldi/Opera/Chromium,
+      physical shortcut keys in a non-Brave browser, and Windows/Linux browser
+      runs.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
-- Additional browser support and checks beyond Brave on macOS.
 - Remaining unchecked Phase 2–5 items below (long-page chunking, real Google
   Docs checks, prompt-injection browser test, Stop during MCQ/Auto, final logo
   and human visual passes).

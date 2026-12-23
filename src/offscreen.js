@@ -7,6 +7,7 @@ import {
   streamChatCompletion,
   validateApiConfigWithKeyRetention,
 } from './api.js';
+import { currentBrowser } from './browser.js';
 import {
   cleanQuestionAnswer,
   formatQuestionLine,
@@ -877,7 +878,7 @@ async function loadModel() {
   if (!navigator.gpu) {
     model = createModelState('error');
     model.error =
-      'WebGPU is not available in Brave. Qumo needs WebGPU to run the model locally.';
+      `WebGPU is not available in ${currentBrowser().name}. Qumo needs WebGPU to run the model locally.`;
     broadcastState();
     return;
   }

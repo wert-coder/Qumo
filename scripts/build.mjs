@@ -246,7 +246,7 @@ async function main() {
     console.log(`[build] dist/${file} (${kb} kB)`);
   }
   console.log(
-    `[build] Done (${bundled.length ? `bundled: ${bundled.map((model) => model.modelId).join(', ')}` : 'download-once model'}). Load dist/ as an unpacked extension in Brave.`,
+    `[build] Done (${bundled.length ? `bundled: ${bundled.map((model) => model.modelId).join(', ')}` : 'download-once model'}). Load dist/ as an unpacked extension in a Chromium browser (Brave, Chrome, Edge, or similar).`,
   );
 }
 
