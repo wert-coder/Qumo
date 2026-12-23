@@ -234,6 +234,9 @@ test('background worker switches the popup off and paints only per-tab toolbar s
   );
   assert.match(source, /chrome\.action\.onClicked\.addListener/);
   assert.match(source, /chrome\.commands\.onCommand\.addListener/);
+  assert.match(source, /command === OPEN_POPUP_COMMAND/);
+  assert.match(source, /handleOpenPopupCommand/);
+  assert.match(source, /chrome\.action\.openPopup\(\)/);
   assert.match(source, /chrome\.action\.setIcon\(\{ tabId, path: iconForView\(view\) \}\)/);
   assert.match(source, /chrome\.action\.setBadgeText\(\{ tabId, text: view\.badge \|\| '' \}\)/);
   assert.match(source, /chrome\.action\.setTitle\(\{ tabId, title: view\.title \}\)/);

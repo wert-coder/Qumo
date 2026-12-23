@@ -807,3 +807,31 @@ decisions.
   keeps it out of popup state); adding a Qumo proxy server (requires a backend
   and conflicts with the no-servers design); disabling the local worker only
   lazily (wastes GPU memory while a remote model is active).
+
+
+## 2026-12-23 — Open-popup keyboard shortcut (`Alt+Shift+P`)
+
+- **Decision:** Register a second extension command `open-popup` with suggested
+  key `Alt+Shift+P` (`⌥⇧P` on macOS; reassignable at
+  `brave://extensions/shortcuts`). The background worker handles it with the
+  pure `openPopupFromCommand` helper: if compact/icon-only mode is active it
+  first clears `compactMode` in `chrome.storage.local` and applies compact mode
+  off (restoring `popup.html`, clearing per-tab badges/icons and removing the
+  injected key listener), then calls `chrome.action.openPopup()`. If
+  `openPopup` is unavailable or rejects, the worker logs a warning and leaves
+  compact mode off so the next toolbar click opens the popup. The popup shows
+  the active shortcut in the settings panel.
+- **Reason:** The user asked for a shortcut that opens the main Qumo UI/popup
+  directly, especially from Icon only mode where the toolbar click is reserved
+  for answering/advancing MCQs. Keeping `Alt+Shift+Q` for toggling the mode and
+  adding `Alt+Shift+P` for opening the popup gives distinct, memorable actions
+  and does not add any permission.
+- **Alternatives rejected:** Reusing `_execute_action` (in Icon only mode the
+  popup is intentionally disabled, so it would trigger a compact icon click
+  instead of opening the popup); overloading `Alt+Shift+Q` to both toggle and
+  open (ambiguous in compact mode and breaks the documented toggle behavior);
+  opening a separate extension window (contradicts the native toolbar popup
+  design); requiring the user to toggle compact mode off and click the icon
+  manually (what the shortcut is meant to avoid); raising
+  `minimum_chrome_version` to 127 (older browsers still fall back to leaving
+  compact mode and logging the limitation).

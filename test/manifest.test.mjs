@@ -53,6 +53,11 @@ test('manifest opens the toolbar popup and registers the compact-mode worker', (
     default: 'Alt+Shift+Q',
     mac: 'Alt+Shift+Q',
   });
+  assert.equal(manifest.commands?.['open-popup']?.description, 'Open the Qumo popup');
+  assert.deepEqual(manifest.commands?.['open-popup']?.suggested_key, {
+    default: 'Alt+Shift+P',
+    mac: 'Alt+Shift+P',
+  });
 });
 
 test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS only', async () => {
@@ -89,6 +94,7 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /value="popup"/);
   assert.match(html, /value="compact"/);
   assert.match(html, /id="compact-note"/);
+  assert.match(html, /id="shortcut-note"/);
   assert.match(html, /value="Qwen3\.5-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);

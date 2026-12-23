@@ -10,7 +10,7 @@
   <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="100 unit tests passing" src="https://img.shields.io/badge/tests-100_passing-15803d?style=flat-square">
+  <img alt="105 unit tests passing" src="https://img.shields.io/badge/tests-105_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal Brave extension that reads the page you're on and answers
@@ -21,10 +21,12 @@ and get multiple-choice answers right on the icon — no window to open. Local
 mode needs no account, API key, backend, or telemetry; optional API mode sends
 page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.4.0`, tested on Apple Silicon macOS with Brave and WebGPU.
+> **Status:** early `v0.5.0`, tested on Apple Silicon macOS with Brave and WebGPU.
 > API mode was verified in isolated headless Brave against local
 > OpenAI-compatible mock servers; connecting a real provider from normal Brave is
-> still a manual check. Benchmarks below are sample results from fixed test
+> still a manual check. The `Alt+Shift+P` shortcut is registered in the manifest
+> and opens the popup through `chrome.action.openPopup` in isolated headless
+> Brave; a physical keypress in normal Brave is still a manual check. Benchmarks below are sample results from fixed test
 > pages, not a guarantee of accuracy on unseen questions. See [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
@@ -43,7 +45,9 @@ page text and questions only to the endpoint you choose.
 
 - **Native toolbar popup** — compact 360 px popup with a calm monochrome
   light/dark interface, a collapsible settings panel with single-line Provider,
-  Model, Source, and Toolbar dropdowns, and streaming replies.
+  Model, Source, and Toolbar dropdowns, and streaming replies. Press
+  `Alt+Shift+P` (`⌥⇧P` on macOS) to open Qumo from any page; in Icon only mode
+  it leaves icon-only mode and opens the popup directly.
 - **Reads the page automatically** — uses selected text if present, otherwise
   the visible page text (Google Docs go through their text export). A context
   line shows exactly what was read.
@@ -171,12 +175,14 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 | Get MCQ answers with no popup | **Icon only** | Open the model panel and set **Toolbar → Icon only** (or press `Alt+Shift+Q` / `⌥⇧Q`). See [Icon-only MCQ mode](#icon-only-mcq-mode). |
 | Change model or source | Model panel | Click the model name in the header, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once**. |
 | Use a hosted or self-hosted API model | Provider | Open the model panel, set **Provider** to OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
+| Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Icon only** mode this leaves icon-only mode and opens the popup. Change or reassign it at `brave://extensions/shortcuts`. |
 
 ### Step-by-step in the popup
 
 1. Open a page. Optionally select text first to ask about the selection instead
    of the whole page.
-2. Click the pinned **Qumo** icon. The popup reads the page and loads the model.
+2. Click the pinned **Qumo** icon, or press `Alt+Shift+P` (`⌥⇧P` on macOS) to
+   open Qumo from the keyboard. The popup reads the page and loads the model.
    The first load shows progress; later opens are fast.
 3. **Ask:** type a question and press **Enter** or **Ask** (`Shift+Enter` for a
    new line). The reply streams in with token, speed, and time stats.
@@ -219,8 +225,10 @@ anywhere. The choice is remembered.
   session; badge `0` means no MCQs were found; a red `!` with a `?` icon means
   the page could not be read or the model failed; a `…` badge shows progress.
   Navigating a tab clears its compact session and icon.
-- **Return to the popup.** Press `Alt+Shift+Q` again; the next click on the
-  Qumo icon opens the normal popup. If the shortcut is not assigned in your
+- **Return to the popup.** Press `Alt+Shift+P` (`⌥⇧P`) to leave icon-only mode
+  and open the popup directly, or press `Alt+Shift+Q` again to switch modes;
+  the next click on the Qumo icon then opens the normal popup. The settings
+  panel shows the current shortcut. If a shortcut is not assigned in your
   browser, set it at `brave://extensions/shortcuts`.
 
 Icon-only mode answers multiple-choice questions only. For Ask, Auto, or chat
@@ -474,10 +482,17 @@ not legal advice.
 - **A page thread looks stale:** click **Read again** to re-read the page;
   **Clear** deletes the thread for that page.
 - **Icon-only mode click opens the popup (or nothing happens):** press
-  `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle back, or reopen the popup and set
-  **Toolbar** to **Icon only** again. Check `brave://extensions/shortcuts` if
-  the shortcut did nothing. After rebuilding, click **Reload** on
-  `brave://extensions` and revisit the tab.
+  `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle back, or press `Alt+Shift+P`
+  (`⌥⇧P`) to open the popup directly and set **Toolbar** to **Icon only** again
+  if needed. Check `brave://extensions/shortcuts` if a shortcut did nothing.
+  After rebuilding, click **Reload** on `brave://extensions` and revisit the
+  tab.
+- **`Alt+Shift+P` does not open the popup:** make sure a normal web page (not a
+  `brave://` page or PDF viewer) is focused, then check
+  `brave://extensions/shortcuts` and assign **Open the Qumo popup** if the
+  suggested key conflicts with another shortcut. On Chromium versions before
+  127 the browser may not allow extensions to open the popup from a shortcut;
+  Qumo still leaves Icon only mode so the next toolbar click opens it.
 - **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
   (restricted page, empty page, or model error); `0` means no MCQ questions
   were found. Click the icon again to retry; the tooltip explains the state.
@@ -501,7 +516,7 @@ npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
 npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
-npm test                                        # Node unit tests (100)
+npm test                                        # Node unit tests (105)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -515,6 +530,7 @@ src/background.js     Compact-mode service worker: icon/badge/title, [ ] keys
 src/compact.js        Pure compact helpers: answer parsing, icon/badge/title state
 src/offscreen.*       Offscreen document: WebLLM worker, API client, state, Stop, settings
 src/api.js            Pure API helpers: provider presets, validation, SSE streaming
+src/shortcut.js       Keyboard-command helpers (open popup, leave icon-only mode)
 src/worker.js         WebLLM worker handler with the local wasm model library
 src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers

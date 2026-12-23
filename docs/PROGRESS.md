@@ -22,16 +22,18 @@ option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
 full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.4.0`**: systematic release versioning was added
+current release version is **`0.5.0`**: systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
 agreement (86/86 unit tests then). `ui-declutter` replaced the popup's radio
 lists with compact single-line Model/Source/Toolbar dropdowns and bumped the
-release to `0.3.0`. `api-mode` adds optional API mode (OpenAI, OpenRouter,
+release to `0.3.0`. `api-mode` added optional API mode (OpenAI, OpenRouter,
 Groq, Ollama (local), or a Custom OpenAI-compatible endpoint) while keeping
-on-device WebGPU as the default; it is implemented, verified in isolated
-headless Brave against local mock servers (100/100 unit tests), and is merged
-to `main` with tag `v0.4.0`. The popup remains the normal mode: a 360 px native
+on-device WebGPU as the default, merged as `v0.4.0`. `open-popup-shortcut` adds
+the `open-popup` command (`Alt+Shift+P` / `⌥⇧P`) that leaves Icon only mode and
+opens the native popup directly, with the shortcut shown in the settings panel;
+it is verified in isolated headless Brave (105/105 unit tests) and is merged
+with tag `v0.5.0`. The popup remains the normal mode: a 360 px native
 toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a persistent
 local model, and per-page chat history. An optional bundled-model mode shows a
 **Source** selector (**Bundled / Download once**) inside the model panel.
@@ -42,6 +44,16 @@ profile was not opened or reloaded by the agent).
 
 ## Done
 
+- Added the open-popup shortcut on `open-popup-shortcut` (v0.5.0): new
+  `open-popup` command (`Alt+Shift+P` / `⌥⇧P`), `src/shortcut.js` pure helper
+  that leaves compact mode and calls `chrome.action.openPopup()` (with a
+  graceful fallback that still leaves compact mode if `openPopup` is missing or
+  fails), background command wiring, a settings-panel shortcut hint, and unit
+  tests. Isolated headless Brave confirmed `chrome.commands.getAll()` registers
+  `open-popup` as `⌥⇧P` and `toggle-compact` as `⌥⇧Q`, the popup note reads
+  `⌥⇧P opens Qumo from any page.`, compact mode off restores `popup.html`, and
+  `chrome.action.openPopup()` from the service worker opens the popup target.
+  A physical keypress in normal Brave is still a manual check.
 - Added optional API mode on `api-mode` (v0.4.0): provider presets and pure
   helpers in `src/api.js` (URL safety: HTTPS or loopback HTTP only; key
   retention for the same provider and endpoint; `max_completion_tokens` for
@@ -660,7 +672,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (100 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (105 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -724,6 +736,12 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     back to **On-device** and confirm the local model reloads and the host
     permission is removed at `brave://extensions` (site access / permission
     details).
+17. Keyboard shortcuts: press `Alt+Shift+P` (`⌥⇧P`) on a normal page and
+    confirm the Qumo popup opens; in **Icon only** mode confirm it also leaves
+    icon-only mode (badges clear) and opens the popup. Check
+    `brave://extensions/shortcuts` lists **Open the Qumo popup** and **Switch
+    between the Qumo popup and icon-only mode**, and that the settings panel
+    shows the active shortcut.
 
 No raw browser profiles, logs, or performance captures are committed. The
 curated README artwork in `docs/assets/` (two banners and six popup captures)

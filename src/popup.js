@@ -48,6 +48,7 @@ const modelSelect = document.querySelector('#model-select');
 const modelSourceSelect = document.querySelector('#model-source-select');
 const toolbarModeSelect = document.querySelector('#toolbar-mode-select');
 const compactNote = document.querySelector('#compact-note');
+const shortcutNote = document.querySelector('#shortcut-note');
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
 const chatEl = document.querySelector('#chat');
@@ -95,6 +96,7 @@ let mirroredModelId = '';
 let mirroredModelSource = '';
 let compactMode = false;
 let compactShortcut = '';
+let openShortcut = '';
 let apiInfo = { provider: 'local', baseUrl: '', model: '', hasKey: false };
 let providerDraft = 'local';
 let draftTouched = false;
@@ -283,12 +285,21 @@ function renderToolbarMode() {
   compactNote.hidden = !compactMode;
   if (!compactMode) {
     compactNote.textContent = '';
+    shortcutNote.hidden = !openShortcut;
+    shortcutNote.textContent = openShortcut
+      ? `${openShortcut} opens Qumo from any page.`
+      : '';
     return;
   }
   const back = compactShortcut
     ? `Press ${compactShortcut} to switch back to the popup.`
     : 'Set a shortcut at brave://extensions/shortcuts to switch back to the popup.';
-  compactNote.textContent = `Icon click: next answer · [ / ]: prev/next. ${back}`;
+  const direct = openShortcut
+    ? ` Or press ${openShortcut} to open it directly.`
+    : '';
+  compactNote.textContent = `Icon click: next answer · [ / ]: prev/next. ${back}${direct}`;
+  shortcutNote.hidden = true;
+  shortcutNote.textContent = '';
 }
 
 async function changeToolbarMode(nextCompact) {
@@ -317,6 +328,8 @@ async function loadToolbarSettings() {
     const commands = chrome.commands?.getAll ? await chrome.commands.getAll() : [];
     compactShortcut =
       commands.find((command) => command.name === 'toggle-compact')?.shortcut || '';
+    openShortcut =
+      commands.find((command) => command.name === 'open-popup')?.shortcut || '';
   } catch (error) {
     console.warn('[Qumo] Could not read the toolbar shortcut.', error);
   }

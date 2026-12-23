@@ -21,6 +21,11 @@ import {
 } from './compact.js';
 import { captureTabPage } from './page-capture.js';
 import { contextSignature, normalizePageKey } from './threads.js';
+import {
+  OPEN_POPUP_COMMAND,
+  TOGGLE_COMPACT_COMMAND,
+  openPopupFromCommand,
+} from './shortcut.js';
 
 const PORT_NAME = 'qumo';
 const OFFSCREEN_PATH = 'offscreen.html';
@@ -1025,12 +1030,33 @@ async function handleToggleCommand() {
   }
 }
 
+async function handleOpenPopupCommand() {
+  await readyPromise;
+  await openPopupFromCommand({
+    isCompact: compactMode,
+    disableCompact: async () => {
+      await chrome.storage.local.set({ [COMPACT_MODE_KEY]: false });
+      await syncCompactMode(false);
+    },
+    openPopup: async () => {
+      if (typeof chrome.action.openPopup !== 'function') {
+        throw new Error('chrome.action.openPopup is not available.');
+      }
+      await chrome.action.openPopup();
+    },
+    onError: (error) => {
+      console.warn('[Qumo] Could not open the popup from the shortcut.', error);
+    },
+  });
+}
+
 chrome.action.onClicked.addListener((tab) => {
   void enqueueTab(tab?.id, () => handleActionClick(tab));
 });
 
 chrome.commands.onCommand.addListener((command) => {
-  if (command === 'toggle-compact') void handleToggleCommand();
+  if (command === OPEN_POPUP_COMMAND) void handleOpenPopupCommand();
+  else if (command === TOGGLE_COMPACT_COMMAND) void handleToggleCommand();
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {
