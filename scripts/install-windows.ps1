@@ -7,6 +7,8 @@ a zip you already downloaded), verifies it when GitHub reports a SHA-256 digest,
 extracts it to a per-user folder, copies the folder path, tries to open the
 extensions page in an installed Chromium browser, and prints the final Load
 unpacked steps. Set GITHUB_TOKEN only when installing from a private repository.
+The script asks for explicit confirmation before downloading or writing
+anything; pass -Yes to skip that prompt in a terminal.
 
 The browser always requires the final Developer mode > Load unpacked clicks;
 this script cannot bypass that with administrator rights.
@@ -15,7 +17,8 @@ this script cannot bypass that with administrator rights.
 param(
   [string]$InstallDir = '',
   [string]$ZipFile = '',
-  [switch]$NoOpen
+  [switch]$NoOpen,
+  [switch]$Yes
 )
 
 Set-StrictMode -Version Latest
@@ -38,6 +41,24 @@ function Write-Info([string]$Message) {
 
 function Stop-Setup([string]$Message) {
   throw $Message
+}
+
+function Confirm-QumoSetup([string]$Dir, [string]$Source, [string]$NextStep) {
+  if ($Yes) { return $true }
+  Write-Host ''
+  Write-Host 'Qumo setup will:'
+  Write-Host "  - Put the extension files in: $Dir"
+  Write-Host "  - Use: $Source"
+  Write-Host $NextStep
+  Write-Host '  - Never request administrator rights or change browser policies.'
+  Write-Host 'You will still confirm Developer mode and click Load unpacked in your browser yourself.'
+  Write-Host ''
+  try {
+    $answer = Read-Host 'Install Qumo now? Type Y to continue (anything else cancels)'
+  } catch {
+    return $false
+  }
+  return ([string]$answer).Trim() -match '^(?i:y|yes)$'
 }
 
 function Get-Manifest([string]$Dir) {
@@ -170,7 +191,25 @@ try {
       Stop-Setup "Zip file not found: $zipPath"
     }
     Write-Info "Using local release zip $zipPath"
+  }
+
+  $sourceText = if ($zipPath) {
+    "local release zip $zipPath"
+  } elseif ($env:GITHUB_TOKEN) {
+    'the latest GitHub release (authenticated with GITHUB_TOKEN)'
   } else {
+    'the latest public GitHub release'
+  }
+  $downloadLine = if ($zipPath) {
+    '  - Copy the folder path and try to open your browser extensions page.'
+  } else {
+    '  - Download only from GitHub, copy the folder path, and try to open your browser extensions page.'
+  }
+  if (-not (Confirm-QumoSetup $installPath $sourceText $downloadLine)) {
+    Write-Info 'Setup cancelled. Nothing was changed.'
+    exit 0
+  }
+  if (-not $zipPath) {
     Write-Info 'Checking the latest Qumo release...'
     $apiHeaders = @{
       'User-Agent' = 'Qumo-Windows-Installer'

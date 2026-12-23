@@ -1,11 +1,13 @@
 import { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 import {
   API_CONFIG_KEY,
+  apiConfigForStorage,
+  getApiProvider,
   isRemoteProvider,
   publicApiConfig,
   resolveStoredApiConfig,
   streamChatCompletion,
-  validateApiConfigWithKeyRetention,
+  validateApiConfig,
 } from './api.js';
 import { currentBrowser } from './browser.js';
 import {
@@ -78,7 +80,19 @@ let model = createModelState('loading');
 let preferredModelSource = MODEL_SOURCES.BUNDLED;
 let modelSource = MODEL_SOURCES.REMOTE;
 let selectedModelId = DEFAULT_MODEL_ID;
-let apiConfig = { provider: 'local', baseUrl: '', model: '', apiKey: '' };
+let apiConfig = {
+  provider: 'local',
+  baseUrl: '',
+  model: '',
+  apiKey: '',
+  accountId: '',
+  rememberKey: false,
+};
+let messageQueue = Promise.resolve();
+let resolveSettingsReady;
+const settingsReady = new Promise((resolve) => {
+  resolveSettingsReady = resolve;
+});
 const bundleManifests = new Map();
 const bundledModels = new Set();
 
@@ -109,8 +123,8 @@ function createModelState(status) {
 }
 
 // Offscreen documents can only use chrome.runtime, so the engine persists its
-// own model choice beside the thread store in localStorage. The popup mirrors
-// the choice into chrome.storage for extension pages and tests.
+// own model choice beside the thread store in localStorage. API keys are never
+// written here: the background worker owns the secret store.
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -130,7 +144,7 @@ function persistSettings() {
       JSON.stringify({
         [MODEL_ID_KEY]: selectedModelId,
         [MODEL_SOURCE_KEY]: preferredModelSource,
-        [API_CONFIG_KEY]: apiConfig,
+        [API_CONFIG_KEY]: apiConfigForStorage(apiConfig),
       }),
     );
   } catch (error) {
@@ -674,6 +688,13 @@ async function generate(run, { question, page, historyBefore }) {
 }
 
 function startRun(message) {
+  if (
+    isRemoteMode() &&
+    getApiProvider(apiConfig.provider).needsKey &&
+    !apiConfig.apiKey
+  ) {
+    return { accepted: false, reason: 'api-key-missing' };
+  }
   const engineReady = isRemoteMode() ? Boolean(apiConfig.model) : Boolean(engine);
   if (model.status !== 'ready' || !engineReady) {
     return {
@@ -841,18 +862,7 @@ function handleMessage(port, message) {
   }
 
   if (message.type === 'set-api-config') {
-    if (current) {
-      safePost(port, { type: 'state', ...publicState() });
-      return;
-    }
-    const result = validateApiConfigWithKeyRetention(message.config, apiConfig);
-    if (!result.ok) {
-      console.warn('[Qumo] Ignoring an invalid API configuration:', result.error);
-      safePost(port, { type: 'state', ...publicState() });
-      return;
-    }
-    applyApiConfig(result.config);
-    return;
+    return handleSetApiConfig(port, message);
   }
 
   if (message.type === 'retry') {
@@ -869,11 +879,13 @@ function handleConnect(port) {
   if (port.name !== PORT_NAME) return;
   ports.add(port);
   port.onMessage.addListener((message) => {
-    try {
-      handleMessage(port, message);
-    } catch (error) {
-      console.error('[Qumo] Engine message failed.', error);
-    }
+    // Serialize messages so a run cannot overtake config hydration or async key lookup.
+    messageQueue = messageQueue
+      .then(() => settingsReady)
+      .then(() => handleMessage(port, message))
+      .catch((error) => {
+        console.error('[Qumo] Engine message failed.', error);
+      });
   });
   port.onDisconnect.addListener(() => {
     ports.delete(port);
@@ -1015,7 +1027,9 @@ function applyApiConfig(next) {
     previous.provider === next.provider &&
     previous.baseUrl === next.baseUrl &&
     previous.model === next.model &&
-    previous.apiKey === next.apiKey;
+    previous.apiKey === next.apiKey &&
+    previous.accountId === next.accountId &&
+    previous.rememberKey === next.rememberKey;
   if (sameRemote || (!wasRemote && !nowRemote)) {
     apiConfig = next;
     persistSettings();
@@ -1036,6 +1050,107 @@ function applyApiConfig(next) {
   }
   console.info('[Qumo] Switching back to the on-device model.');
   reloadModel();
+}
+
+async function requestApiSecret(message) {
+  try {
+    const response = await chrome.runtime.sendMessage(message);
+    if (response && typeof response === 'object') return response;
+    return { ok: false, error: 'No response from the API key store.' };
+  } catch (error) {
+    console.warn('[Qumo] API key store unavailable.', error);
+    return { ok: false, error: 'Could not reach the API key store.' };
+  }
+}
+
+async function loadApiConfig(storedRaw) {
+  const storedConfig = resolveStoredApiConfig(storedRaw);
+  if (!isRemoteProvider(storedConfig.provider)) {
+    // The popup clears the key after switching to On-device. Do not clear it
+    // here: startup hydration can race a newly saved key before set-api-config.
+    return storedConfig;
+  }
+
+  // Migrate v0.10.x plaintext localStorage keys out to the background store.
+  const legacyKey =
+    storedRaw && typeof storedRaw.apiKey === 'string'
+      ? storedRaw.apiKey.trim()
+      : '';
+  if (legacyKey) {
+    const migrated = await requestApiSecret({
+      type: 'api-secret-save',
+      secret: {
+        provider: storedConfig.provider,
+        baseUrl: storedConfig.baseUrl,
+        apiKey: legacyKey,
+        remember: false,
+      },
+    });
+    if (!migrated.ok) {
+      console.warn('[Qumo] Could not migrate the legacy API key; it was removed from localStorage.');
+    }
+  }
+
+  const loaded = await requestApiSecret({ type: 'api-secret-load' });
+  const secret = loaded.ok ? loaded.secret : null;
+  if (
+    secret &&
+    secret.provider === storedConfig.provider &&
+    secret.baseUrl === storedConfig.baseUrl
+  ) {
+    return {
+      ...storedConfig,
+      apiKey: secret.apiKey,
+      rememberKey: secret.remember === true,
+    };
+  }
+  return { ...storedConfig, apiKey: '', rememberKey: false };
+}
+
+// The popup writes/clears the key through the background store first, then
+// sends only the non-secret settings here. This handler loads the matching key
+// into memory and never writes it to localStorage.
+async function handleSetApiConfig(port, message) {
+  if (current) {
+    safePost(port, { type: 'state', ...publicState() });
+    return;
+  }
+  const input =
+    message.config && typeof message.config === 'object' ? message.config : {};
+  const validated = validateApiConfig(
+    { ...input, apiKey: '' },
+    { requireKey: false },
+  );
+  if (!validated.ok) {
+    console.warn('[Qumo] Ignoring an invalid API configuration:', validated.error);
+    safePost(port, { type: 'state', ...publicState() });
+    return;
+  }
+  const next = validated.config;
+  if (!isRemoteProvider(next.provider)) {
+    applyApiConfig(next);
+    return;
+  }
+
+  let apiKey = '';
+  let rememberKey = false;
+  if (getApiProvider(next.provider).id !== 'ollama') {
+    const loaded = await requestApiSecret({ type: 'api-secret-load' });
+    const secret = loaded.ok ? loaded.secret : null;
+    if (
+      secret &&
+      secret.provider === next.provider &&
+      secret.baseUrl === next.baseUrl
+    ) {
+      apiKey = secret.apiKey;
+      rememberKey = secret.remember === true;
+    }
+  }
+  if (current) {
+    safePost(port, { type: 'state', ...publicState() });
+    return;
+  }
+  applyApiConfig({ ...next, apiKey, rememberKey });
 }
 
 function reloadModel() {
@@ -1160,7 +1275,9 @@ async function init() {
     preferredModelSource,
     bundledModels.has(selectedModelId),
   );
-  apiConfig = resolveStoredApiConfig(stored[API_CONFIG_KEY]);
+  apiConfig = await loadApiConfig(stored[API_CONFIG_KEY]);
+  persistSettings();
+  resolveSettingsReady();
   if (isRemoteMode()) {
     model = readyModelState();
     broadcastState();
@@ -1170,4 +1287,7 @@ async function init() {
 }
 
 chrome.runtime.onConnect.addListener(handleConnect);
-void init();
+void init().catch((error) => {
+  console.error('[Qumo] Engine initialization failed.', error);
+  resolveSettingsReady();
+});

@@ -196,6 +196,22 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'set-model-source'/);
   assert.match(source, /type:\s*'set-model'/);
   assert.match(source, /type:\s*'set-api-config'/);
+  assert.match(source, /type:\s*'api-secret-save'/);
+  assert.match(source, /type:\s*'api-secret-clear'/);
+  assert.match(source, /cloudflareBaseUrl/);
+  assert.match(source, /apiAccountInput/);
+  assert.match(source, /apiRememberCheckbox/);
+  assert.match(source, /function apiKeyMissing\(\)/);
+  assert.match(source, /API key needed/);
+  assert.match(
+    source,
+    /const config = \{\s*provider: validation\.config\.provider,\s*baseUrl: validation\.config\.baseUrl,\s*model: validation\.config\.model,\s*accountId: validation\.config\.accountId,\s*rememberKey: validation\.config\.rememberKey,\s*\};/,
+  );
+  assert.doesNotMatch(
+    source,
+    /postApiConfig\(\s*\{[^}]*apiKey/,
+    'the popup must not post an API key to the offscreen engine',
+  );
   assert.match(source, /command\.name === 'open-popup'/);
   assert.match(source, /browserInfo\.shortcutsUrl/);
   assert.match(source, /currentBrowser\(\)/);
@@ -263,7 +279,24 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /streamChatCompletion\(/);
   assert.match(source, /type === 'set-api-config'/);
   assert.match(source, /publicApiConfig\(apiConfig\)/);
-  assert.match(source, /resolveStoredApiConfig\(stored\[API_CONFIG_KEY\]\)/);
+  assert.match(source, /resolveStoredApiConfig\(storedRaw\)/);
+  assert.match(source, /apiConfig = await loadApiConfig\(stored\[API_CONFIG_KEY\]\)/);
+  assert.match(source, /\[API_CONFIG_KEY\]: apiConfigForStorage\(apiConfig\)/);
+  assert.doesNotMatch(
+    source,
+    /\[API_CONFIG_KEY\]:\s*apiConfig\s*,/,
+    'offscreen localStorage must never receive the full API config with its key',
+  );
+  assert.match(source, /type: 'api-secret-save'/);
+  assert.match(source, /type: 'api-secret-load'/);
+  assert.doesNotMatch(
+    source,
+    /type: 'api-secret-clear'/,
+    'offscreen must not clear the key store; startup hydration can race a newly saved key',
+  );
+  assert.match(source, /reason: 'api-key-missing'/);
+  assert.match(source, /getApiProvider\(apiConfig\.provider\)\.needsKey/);
+  assert.match(source, /\.then\(\(\) => settingsReady\)/);
   assert.match(source, /current\.abortController\.abort\(\)/);
   assert.match(source, /const stored = loadSettings\(\)/);
   assert.match(source, /prepareBundledModel\(seq, selectedModelId\)/);

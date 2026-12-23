@@ -637,19 +637,69 @@ Workers AI login/privacy.
       test `-InstallDir`, `-ZipFile`, `-NoOpen`, and in-place update. Normal
       Brave and real API-provider checks remain manual.
 
+## Follow-up — Installer consent, Cloudflare preset, and safer API key store (2026-12-23, `cf-preset-secure-keys`, v0.11.0)
+
+Requested: have the Windows installer inform the user and install only after
+an explicit confirmation; explain why "Sign in with Cloudflare" OAuth is not
+used and provide the alternative; add a dedicated Cloudflare Workers AI
+integration; store API keys more safely locally.
+
+- [x] `scripts/install-windows.ps1` prints install details (target folder, zip
+      source, next steps, no admin/policy changes) and asks
+      `Install Qumo now? Type Y to continue (anything else cancels)` before
+      any GitHub request, download, extraction, or write. Only `y`/`yes`
+      continues; anything else (or no console input) prints
+      `Setup cancelled. Nothing was changed.` and exits 0. Added `-Yes` for
+      unattended terminal runs; updated installer unit tests.
+- [x] Dedicated **Cloudflare Workers AI** provider preset (`src/api.js`,
+      popup panel): 32-hex Account ID + required Workers AI API token, derived
+      endpoint
+      `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`,
+      default model `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `max_tokens`
+      request shape, and `errors[].message` surfacing. No OAuth: documented in
+      README and `docs/DECISIONS.md` why Authorization Code + PKCE needs a
+      registered public client, verified domain, and backend, and how to use
+      the preset (**Use REST API** token template or Workers AI Read + Edit,
+      free Neurons/day, paid-model caveat).
+- [x] Background-owned API key store (`src/secret-store.js`,
+      `src/background.js`, `src/offscreen.js`, `src/popup.*`): memory-only
+      `chrome.storage.session` by default; opt-in **Remember key on this
+      device** stores AES-256-GCM ciphertext in `chrome.storage.local` with a
+      non-extractable wrapping `CryptoKey` in extension IndexedDB and AAD
+      binding provider + endpoint. Only `offscreen.html` may load secrets;
+      popup can save/clear and shows `API key needed` when a required
+      memory-only key is gone after restart; failed validation keeps the old
+      key; `keepExisting` model edits preserve the key; switching to On-device
+      clears it; v0.10 plaintext `localStorage` keys migrate into the store and
+      are removed from `localStorage`.
+- [x] Unit tests 155/155 (`test/secret-store.test.mjs` plus updated API,
+      compact, installer, manifest, models, popup tests); `npm run build`
+      (full 3-model) and `npm run package` (`release/qumo-v0.11.0-download-once.zip`);
+      refreshed `docs/assets/screenshot-api.png`.
+- [x] README, CHANGELOG (`v0.11.0`), `docs/DECISIONS.md`, `docs/PLAN.md`,
+      `docs/PROGRESS.md` updated; version bumped to `0.11.0`.
+- [x] Verified on macOS: PowerShell 7.7.1 installer prompt (decline → exit 0
+      and no folder created; `yes`/`-Yes`/`-ZipFile` installs); isolated
+      headless Chrome for Testing 159 with a local mock server for Cloudflare
+      preset defaults/validation/request shape/401 error, memory-only vs
+      remembered key across browser restarts, popup denial of
+      `api-secret-load`, offscreen rejection of local/Ollama/mismatched
+      saves, remember toggle and On-device clearing, Custom API memory-only
+      save, and v0.10 plaintext `localStorage` migration. Browser E2E used a
+      temporary test-only `host_permissions` manifest entry (headless Chromium
+      cannot grant optional host permissions interactively) and was rebuilt
+      clean before packaging.
+- [ ] Manual checks: physical Windows 10/11 PowerShell 5.1 / `.cmd` prompt,
+      clipboard, browser launch, Load unpacked, model download/API/shortcuts;
+      normal-profile Brave visual pass and optional host-permission prompt;
+      real Cloudflare Workers AI (and other provider) requests with a real
+      token; physical shortcuts/Stop.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
-- **Cloudflare Workers AI preset (awaiting user choice).** Documentation now
-  explains the working **Run on → API → Custom API** setup
-  (`https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` with a
-  Workers AI Read token and a `@cf/...` model). A dedicated preset (Account ID
-  field, default model, connection test) is possible but not implemented;
-  "Sign in with Cloudflare" OAuth is blocked on a registered public client and
-  verified domain/redirect setup that an unpacked, serverless extension does not
-  have.
 - **WiFi/proxy privacy routing (deferred).** Research found `chrome.proxy`
   needs a broad non-optional permission and affects the whole profile; safer
   later options are a user-managed VPN/HTTPS proxy or trusted self-hosted

@@ -54,7 +54,11 @@ guides the user, and documents Cloudflare Workers AI via Custom API (no OAuth
 login or provider preset). It is verified with 141/141 unit tests, isolated
 headless Brave loading of the extracted v0.10.0 release zip, and PowerShell
 7.7.1 checks on macOS (download, digest, extract, in-place update); merged with
-tag `v0.10.0` (the current release version). The popup remains the normal mode: a 360 px
+tag `v0.10.0` — merged with the consent prompt, dedicated **Cloudflare
+Workers AI** preset, and background-owned secure API key store on
+`cf-preset-secure-keys`, verified with 155/155 unit tests and isolated headless
+Chrome for Testing 159 against a local mock server, merged with tag `v0.11.0`
+(the current release version). The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the
@@ -64,6 +68,49 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Added installer consent, a dedicated Cloudflare Workers AI preset, and a
+  background-owned API key store on `cf-preset-secure-keys` (v0.11.0):
+  `scripts/install-windows.ps1` now shows the target folder, zip source, next
+  steps, and that it never requests admin rights or changes browser policies,
+  then asks `Install Qumo now? Type Y to continue (anything else cancels)`.
+  Only `y`/`yes` continues; anything else or unreadable console input prints
+  `Setup cancelled. Nothing was changed.` and exits 0 before any GitHub
+  request, download, extraction, or write. `-Yes` skips the prompt for
+  unattended terminal runs. `src/api.js` adds a `cloudflare` provider: 32-hex
+  Account ID + required Workers AI API token, derived endpoint
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`, default
+  model `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `max_tokens` request shape,
+  and Cloudflare `errors[].message` surfacing; no OAuth login is implemented
+  because Authorization Code + PKCE needs a Qumo-registered public client,
+  verified domain/redirect URIs, and token handling an unpacked serverless
+  extension does not have (README documents the **Use REST API** token
+  template / Workers AI Read + Edit scopes, free Neurons/day, paid-model
+  caveat, and privacy). New `src/secret-store.js` plus background/offscreen/
+  popup wiring moves API keys out of plaintext `localStorage`: memory-only
+  `chrome.storage.session` by default; opt-in **Remember key on this device**
+  encrypts with AES-256-GCM (random 12-byte IV, AAD binding provider +
+  endpoint) into `chrome.storage.local`, with a non-extractable wrapping
+  `CryptoKey` in extension IndexedDB (`qumo-secret-store`); only
+  `offscreen.html` can load secrets while popup/offscreen may save/clear;
+  message validation rejects local/Ollama providers, keys for keyless
+  providers, and mismatched endpoints; failed validation keeps the existing
+  key; model-only edits keep the saved key via `keepExisting`; switching to
+  On-device clears the store; memory-only required keys show `API key needed`
+  and disable Ask/MCQ/Auto/Minimal starts after restart; v0.10 plaintext keys
+  in `qumo.settings.v1` migrate into the session store and are removed from
+  `localStorage`. Unit tests 155/155 (`test/secret-store.test.mjs` added;
+  API, compact, installer, manifest, models, popup tests updated); full
+  3-model build and `release/qumo-v0.11.0-download-once.zip` packaged; README,
+  CHANGELOG, DECISIONS, PLAN, PROGRESS updated; API screenshot refreshed;
+  version bumped to `0.11.0`. Verified on macOS with PowerShell 7.7.1
+  (prompt decline exits 0 leaving nothing on disk; `yes`/`-Yes`/`-ZipFile`
+  install) and isolated headless Chrome for Testing 159 against a local mock
+  server (Cloudflare preset/request/401 error, memory-only and remembered key
+  across browser restarts, popup load denial, sender-gated saves, remember
+  toggle, On-device clear, Custom API optional key, v0.10 legacy migration).
+  Physical Windows, normal-profile Brave and optional host-permission prompt,
+  real API providers, and physical shortcuts/Stop remain manual.
 
 - Added the MIT License and a no-Node Windows fast installer on
   `fast-windows-installer` (v0.10.0): `LICENSE` (MIT, Copyright (c) 2026 Qumo
@@ -443,6 +490,59 @@ reloaded by the agent).
 
 ## Tested
 
+`cf-preset-secure-keys` (v0.11.0, 2026-12-23):
+
+- **Unit tests:** `npm test` — **155 tests passed, 0 failed**
+  (`test/secret-store.test.mjs` added; API, compact, installer, manifest,
+  models, popup tests updated).
+- **Build/package:** full 3-model `npm run build` passed (5.4 GB `dist/`, clean
+  `dist/manifest.json` without test-only permissions); `npm run package`
+  produced `release/qumo-v0.11.0-download-once.zip` (~33 MB).
+- **Windows installer consent (PowerShell 7.7.1 on macOS):** answering `n` at
+  the prompt printed `Setup cancelled. Nothing was changed.`, exited 0, and
+  created no folder; answering `yes` and passing `-Yes` with `-ZipFile`
+  installed; `-ZipFile` / `-InstallDir` / `-NoOpen` checks passed. Physical
+  Windows PowerShell 5.1, the `.cmd` wrapper, clipboard, browser launch, and
+  Windows paths are not yet run.
+- **Cloudflare preset + key store (isolated headless Chrome for Testing
+  159.0.8154.112, local mock server on `127.0.0.1:18471`, temporary test-only
+  `host_permissions` manifest entry because headless Chromium cannot grant
+  optional host permissions interactively):**
+  - Cloudflare defaults fill the derived endpoint and default model; invalid
+    Account ID shows a panel error. Memory-only save sends `Bearer
+    cf-secret-memory` to
+    `POST https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1/chat/completions`
+    with `model`, `max_tokens: 384`, `stream: true`, page text, and no
+    `stream_options`/`max_completion_tokens`/OPTIONS request. A 401 surfaces
+    `errors[].message`.
+  - Popup-initiated `api-secret-load` is denied (`{ok:false, error:"Not
+    allowed."}`); offscreen load succeeds. Offscreen-initiated save for
+    local/Ollama/mismatched endpoint is rejected with `Check the API provider
+    and endpoint.`
+  - After browser restart, a memory-only Cloudflare key shows `API key needed`,
+    disables Ask/MCQ/Auto and Minimal, and saves are blocked until a key is
+    re-entered; reopening shows the saved key placeholder. Editing only the
+    model keeps the key (no retype).
+  - Remembering a key stores only `{version, provider, baseUrl, iv, ciphertext}`
+    in `chrome.storage.local`, removes the session copy, and uses an
+    AES-GCM 256 non-extractable `CryptoKey` in extension IndexedDB; the
+    remembered key survives browser restarts and works for Ask. A failed
+    validation (changed Account ID with blank key) leaves the record
+    unchanged.
+  - Unchecking Remember converts to memory-only (local record removed).
+    Switching to On-device clears both stores. Custom API memory-only key
+    saves/sends but is gone after restart while the endpoint shows Ready
+    (`Optional API key`).
+  - Legacy migration: a plaintext v0.10 `qumo.settings.v1` with `apiKey`
+    migrates the key into the session store on offscreen init, rewrites
+    `localStorage` without the key, and sends `Bearer sk-legacy-plaintext-42`
+    to the mock endpoint.
+  - Screenshots of the 360 px API panel with Cloudflare/missing-key/legacy
+    states were reviewed; README screenshot refreshed.
+- **Limits:** headless cannot show real optional host-permission prompts,
+  real Cloudflare Workers AI tokens/models, real provider calls, normal-profile
+  Brave visuals/shortcuts/Stop, or physical Windows.
+
 Unit and build:
 
 - `npm test` (final) — **73 tests passed, 0 failed** (includes the 3 models,
@@ -764,6 +864,14 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## Not yet tested / limitations
 
+- Cloudflare Workers AI preset, the background-owned API key store, remember/
+  migration behavior, and the Windows installer consent prompt were verified
+  in isolated headless Chrome for Testing against a local mock server (with a
+  temporary test-only `host_permissions` manifest entry) and PowerShell 7.7.1
+  on macOS. A real Cloudflare Workers AI call with a real token from a normal
+  browser profile, the real optional host-permission prompt, normal-profile
+  Brave visual/shortcut/Stop checks, and physical Windows PowerShell 5.1 /
+  `.cmd` / clipboard / browser launch / Load unpacked remain manual.
 - The toolbar action was triggered via CDP (isolated Brave) or macOS
   accessibility `AXPress` (normal Brave), not by a physical mouse click on the
   pinned toolbar icon; a human visual pass is still pending.
@@ -823,7 +931,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (141 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (155 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -890,11 +998,27 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     choose a **Provider**, enter a model and key (or use Ollama (local)), press
     **Save**, and allow the host permission prompt. Confirm the header shows
     the API model, the status shows `API · <model>`, Ask/MCQ/Auto stream replies,
-    `Stop` cancels, and a wrong key shows `API error 401` in the thread. Switch
-    **Run on** back to **On-device** and confirm the local model reloads and
-    the host permission is removed at `brave://extensions` (site access /
-    permission details). Toggle **API** again and confirm the last provider is
-    remembered.
+    `Stop` cancels, and a wrong key shows `API error 401` in the thread. For
+    **Cloudflare Workers AI**, confirm a bad Account ID is rejected in the
+    panel, a valid 32-hex Account ID + scoped token derives
+    `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`, the
+    default model is
+    `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, and a provider error message
+    is readable. With **Remember key on this device** unchecked, restart the
+    browser and confirm the panel shows `API key needed`, Ask/MCQ/Auto and
+    Minimal are disabled, and entering the key again (without retyping the
+    provider/endpoint/model) restores replies; check `chrome.storage.local`
+    has no key. With it checked, save again, restart the browser, and confirm
+    the key still works; in devtools confirm `chrome.storage.local` holds only
+    ciphertext/iv and IndexedDB holds a non-extractable CryptoKey. Editing the
+    model name without the key keeps the key; a wrong Account ID + blank key
+    does not erase it. Unchecking Remember removes the local record. Switch
+    **Run on** back to **On-device** and confirm the local model reloads, the
+    stored key is cleared, and the host permission is removed at
+    `brave://extensions` (site access / permission details). Toggle **API**
+    again and confirm the last provider is remembered. A v0.10 profile with a
+    plaintext `qumo.settings.v1` key should migrate it out of `localStorage`
+    on first offscreen start.
 17. Keyboard shortcuts: press `Alt+Shift+P` (`⌥⇧P`) on a normal page and
     confirm the Qumo popup opens; in Minimal mode confirm it also leaves
     icon-only mode (badges clear) and opens the popup. Check
@@ -907,7 +1031,10 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     extracted folder unpacked in Brave, and confirm the popup, model download,
     API mode, and shortcuts. Then, with the repository folder extracted (or
     cloned) and no Node.js installed, double-click `install-windows.cmd` and
-    confirm PowerShell 5.1 queries the latest release, downloads the zip,
+    confirm the consent prompt shows the folder/source and that answering `n`
+    cancels with `Setup cancelled. Nothing was changed.` and changes nothing;
+    then re-run, answer `y` (and test `-Yes`), and confirm PowerShell 5.1
+    queries the latest release, downloads the zip,
     reports SHA-256 verification, extracts to
     `%LOCALAPPDATA%\Programs\Qumo`, copies the path, opens the installed
     Chromium browser's extensions page, and prints the Load unpacked steps;
@@ -931,6 +1058,6 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     `Part of page · N of M chars`.
 
 No raw browser profiles, logs, or performance captures are committed. The
-curated README artwork in `docs/assets/` (two banners and six popup captures)
+curated README artwork in `docs/assets/` (two banners and five popup captures)
 is generated from isolated headless Brave and synthetic demo pages; no
 normal-profile content is included.

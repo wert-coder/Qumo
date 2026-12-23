@@ -159,11 +159,25 @@
             <span id="provider-label" class="setting-label">Provider</span>
             <select id="provider-select" class="setting-select" name="provider">
               <option value="openai">OpenAI</option>
+              <option value="cloudflare">Cloudflare Workers AI</option>
               <option value="openrouter">OpenRouter</option>
               <option value="groq">Groq</option>
               <option value="ollama">Ollama (local)</option>
               <option value="custom">Custom API</option>
             </select>
+          </label>
+          <label id="api-account-row" class="setting-row" hidden>
+            <span id="api-account-label" class="setting-label">Account ID</span>
+            <input
+              id="api-account-input"
+              class="setting-input"
+              type="text"
+              name="api-account-id"
+              placeholder="32-character Account ID"
+              maxlength="64"
+              autocomplete="off"
+              spellcheck="false"
+            />
           </label>
           <label class="setting-row">
             <span id="api-model-label" class="setting-label">Model</span>
@@ -204,6 +218,13 @@
               spellcheck="false"
             />
           </label>
+          <label id="api-remember-row" class="setting-check">
+            <input id="api-remember-checkbox" type="checkbox" name="api-remember" />
+            <span id="api-remember-label">Remember key on this device</span>
+          </label>
+          <p id="api-storage-note" class="setting-note">
+            Keys stay in memory until the browser closes. Remembered keys are encrypted on this device.
+          </p>
           <div class="api-actions">
             <span id="api-note" class="setting-note"></span>
             <button id="api-save-button" class="button primary small" type="button">Save</button>

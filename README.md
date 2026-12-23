@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="141 unit tests passing" src="https://img.shields.io/badge/tests-141_passing-15803d?style=flat-square">
+  <img alt="155 unit tests passing" src="https://img.shields.io/badge/tests-155_passing-15803d?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
@@ -23,20 +23,23 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.10.0`, tested on Apple Silicon macOS with WebGPU in
+> **Status:** early `v0.11.0`, tested on Apple Silicon macOS with WebGPU in
 > Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are
-> not independently verified. API mode was verified in isolated headless
-> browsers against a local OpenAI-compatible mock server; connecting a real
-> provider from a normal browser profile is still a manual check. The
-> `Alt+Shift+P` shortcut is registered in the manifest and opens the popup
-> through `chrome.action.openPopup` in isolated headless browsers; a physical
-> keypress is still a manual check. The Windows release zip, no-Node
-> `install-windows.cmd` (PowerShell), source-build helper, and zip packager
-> are implemented and their testable parts were exercised on macOS; a run on a
-> physical Windows PC is still pending. Benchmarks below are sample results
-> from fixed test pages, not a guarantee of accuracy on unseen questions. See
-> [Limits](#limits).
+> not independently verified. API mode — including the Cloudflare Workers AI
+> preset, the background-owned key store, and v0.10 key migration — was
+> verified in isolated headless Chrome for Testing against a local mock
+> server with a temporary test-only host permission; connecting a real
+> provider and allowing the optional host permission from a normal browser
+> profile are still manual checks. The `Alt+Shift+P` shortcut is registered
+> in the manifest and opens the popup through `chrome.action.openPopup` in
+> isolated headless browsers; a physical keypress is still a manual check.
+> The Windows release zip, no-Node `install-windows.cmd` (PowerShell, with an
+> explicit consent prompt before any download or write), source-build helper,
+> and zip packager are implemented and their testable parts were exercised on
+> macOS; a run on a physical Windows PC is still pending. Benchmarks below are
+> sample results from fixed test pages, not a guarantee of accuracy on unseen
+> questions. See [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -82,11 +85,14 @@ API mode sends page text and questions only to the endpoint you choose.
   (faster), and **Qwen3 1.7B** (lightweight). Click the model button beside the
   mode pills to switch; the choice is remembered.
 - **Optional API mode** — open the settings panel, set **Run on** to **API**, and
-  choose **OpenAI**, **OpenRouter**, **Groq**, **Ollama (local)**, or a **Custom
-  API** OpenAI-compatible endpoint. Page text and questions are sent only to
-  that host, the API key is kept in local extension storage, and host access is
-  requested at runtime for that endpoint alone. On-device stays the default. See
-  [Optional API mode](#optional-api-mode).
+  choose **OpenAI**, **Cloudflare Workers AI**, **OpenRouter**, **Groq**,
+  **Ollama (local)**, or a **Custom API** OpenAI-compatible endpoint. Page text
+  and questions are sent only to that host, and host access is requested at
+  runtime for that endpoint alone. API keys are memory-only by default
+  (`chrome.storage.session`, cleared when the browser closes) or optionally
+  remembered as AES-GCM ciphertext on this device; the plaintext key is never
+  written to extension `localStorage` or `chrome.storage.local`. On-device
+  stays the default. See [Optional API mode](#optional-api-mode).
 - **Bundled or download-once weights** — bundled builds copy model files into
   the browser's cache on first load with no network access; download-once
   builds fetch from Hugging Face once and cache locally.
@@ -96,9 +102,11 @@ API mode sends page text and questions only to the endpoint you choose.
   removes the current page's thread; **Stop** keeps the partial reply.
 - **Easy install (including Windows)** — download the ready-to-load
   `qumo-v<version>-download-once.zip` from GitHub Releases, or on Windows
-  double-click `install-windows.cmd` (no Node.js) to download and unpack it
-  into `%LOCALAPPDATA%\Programs\Qumo`, copy the path, and open the extensions
-  page. See [Install](#install).
+  double-click `install-windows.cmd` (no Node.js). It explains where it will
+  install and where it will download from, and changes nothing until you type
+  `y` at the confirmation prompt (pass `-Yes` for unattended terminal runs);
+  then it unpacks into `%LOCALAPPDATA%\Programs\Qumo`, copies the path, and
+  opens the extensions page. See [Install](#install).
 - **Chromium browsers** — works in Brave, Google Chrome, Microsoft Edge,
   Chromium, Vivaldi, and Opera. Shortcut hints and engine messages adapt to the
   browser you are using. See [Supported browsers](#supported-browsers).
@@ -123,8 +131,8 @@ Check important answers.
   independently verified. API mode does not need WebGPU.
 - Firefox and Safari are not supported (see
   [Supported browsers](#supported-browsers)).
-- Optional for API mode: an OpenAI-compatible API such as OpenAI, OpenRouter,
-  Groq, a local Ollama server, or a custom endpoint.
+- Optional for API mode: an OpenAI-compatible API such as OpenAI, Cloudflare
+  Workers AI, OpenRouter, Groq, a local Ollama server, or a custom endpoint.
 - Node.js 20+ (tested with Node 24) only for source builds and
   `npm run install:local`; the release zip and Windows `install-windows.cmd`
   need no Node.js.
@@ -181,15 +189,21 @@ rights and no Node.js are needed.
 2. Double-click **`install-windows.cmd`** in the repository folder. If you
    prefer a terminal, open Command Prompt in that folder and run
    `install-windows.cmd` instead.
-3. The installer asks GitHub for the latest release, downloads
-   `qumo-v<version>-download-once.zip` (~33 MB), verifies its SHA-256 digest
-   when GitHub publishes one, and extracts it to
-   `%LOCALAPPDATA%\Programs\Qumo`.
-4. It copies that folder path to your clipboard and tries to open an installed
+3. The installer first explains what it will do: the target folder
+   (`%LOCALAPPDATA%\Programs\Qumo` by default), where the zip will come from
+   (GitHub Releases, a local `-ZipFile`, or an authenticated request), and the
+   next steps. It changes nothing and makes no download until you type `y`
+   (`yes`) at the confirmation prompt. Anything else cancels with
+   `Setup cancelled. Nothing was changed.` and exit code 0.
+4. After you confirm, it asks GitHub for the latest release, downloads
+   `qumo-v<version>-download-once.zip` (~33 MB) (or uses a `-ZipFile` you
+   passed), verifies its SHA-256 digest when GitHub publishes one, and
+   extracts it to `%LOCALAPPDATA%\Programs\Qumo`.
+5. It copies that folder path to your clipboard and tries to open an installed
    Chromium browser (your default browser if it is Brave, Chrome, Edge,
    Chromium, Vivaldi, or Opera; otherwise the first one it finds) at that
    browser's extensions page.
-5. On the extensions page, turn on **Developer mode**, click **Load unpacked**,
+6. On the extensions page, turn on **Developer mode**, click **Load unpacked**,
    paste the path (or choose `%LOCALAPPDATA%\Programs\Qumo`), and pin
    **Qumo**.
 
@@ -206,8 +220,14 @@ Options (from Command Prompt in the repository folder):
 ```bat
 install-windows.cmd -InstallDir "D:\Apps\Qumo"   # choose another unpacked folder
 install-windows.cmd -ZipFile "%USERPROFILE%\Downloads\qumo-v<version>-download-once.zip"
+install-windows.cmd -Yes                         # skip the y/yes confirmation prompt (unattended terminal runs)
 install-windows.cmd -NoOpen                      # skip opening the extensions page
 ```
+
+The confirmation prompt is shown on every interactive run regardless of the
+options; `-Yes` is the explicit opt-out for scripted or unattended terminal
+runs. Cancelling at the prompt leaves the machine untouched (no download, no
+folder created or changed).
 
 If the repository is private, GitHub's anonymous release API returns 404. Either
 make the repository public, or download the release zip through a signed-in
@@ -312,7 +332,7 @@ builds locally with the installer or manual commands.
 | Solve every question found on the page | **Auto** | Click **Auto**. Multiple-choice, fill-in-the-blank, and short-answer questions are answered in page order. |
 | Get MCQ answers with no popup | **Minimal** | Click **Minimal** in the popup header (or press `Alt+Shift+Q` / `⌥⇧Q`). The popup closes and MCQ answers appear on the toolbar icon; see [Icon-only MCQ mode](#icon-only-mcq-mode). |
 | Change model or source | Settings panel | Click the model button beside the mode pills, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once** when the selected model is bundled. |
-| Use a hosted or self-hosted API model | Settings panel | Click the model button, set **Run on** to **API**, choose OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
+| Use a hosted or self-hosted API model | Settings panel | Click the model button, set **Run on** to **API**, choose OpenAI, Cloudflare Workers AI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
 | Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Minimal** mode this leaves icon-only mode and opens the popup. `Alt+Shift+Q` (`⌥⇧Q`) toggles Minimal mode. Change or reassign shortcuts at your browser's shortcut page (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`). |
 
 ### Step-by-step in the popup
@@ -392,6 +412,7 @@ no remote code; the extension talks directly to the endpoint you configure.
 | --- | --- | --- | --- |
 | **On-device** (default) | None — runs locally via WebGPU | Qwen3.5 4B / Qwen3 4B / Qwen3 1.7B | Not needed |
 | **API → OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Required |
+| **API → Cloudflare Workers AI** | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Required (Workers AI token) |
 | **API → OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Required |
 | **API → Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Required |
 | **API → Ollama (local)** | `http://localhost:11434/v1` | `qwen3:4b` | Not used |
@@ -401,10 +422,18 @@ To set it up:
 
 1. Click the model button beside the mode pills to open the settings panel.
 2. Under **Run on**, choose **API**. The panel reveals **Provider**, **Model**,
-   **API key** (and **Endpoint** for Custom API), plus **Save**.
-3. Pick a **Provider**, enter the **Model** name (and, for **Custom API**, the
-   **Endpoint** base URL, for example `https://my-host/v1`). Enter your **API
-   key** when the provider needs one. **Ollama (local)** does not use a key.
+   **API key** (and **Endpoint** for Custom API, **Account ID** for Cloudflare
+   Workers AI), the **Remember key on this device** checkbox, and **Save**.
+3. Pick a **Provider** and enter the **Model** name. For **Cloudflare Workers
+   AI**, paste your 32-character Account ID and a Workers AI API token; Qumo
+   derives the endpoint and prefills the default
+   `@cf/meta/llama-3.3-70b-instruct-fp8-fast` model (which you can replace
+   with another `@cf/...` model). For **Custom API**, enter the **Endpoint**
+   base URL, for example `https://my-host/v1`. Enter your **API key** when the
+   provider needs one; **Ollama (local)** does not use a key. Leave **Remember
+   key on this device** unchecked for a memory-only key that is cleared when
+   the browser closes, or check it to keep the key encrypted on this device
+   across restarts.
 4. Press **Save**. Your browser may ask for permission to access that host —
    Qumo requests it only for the endpoint you entered (`https://<hostname>/*`,
    or `http://localhost/*` / `http://127.0.0.1/*`), and only at this point. If
@@ -414,8 +443,9 @@ To set it up:
    model button shows the model name and the popup shows `API · <model>`.
    **Stop** cancels a streaming reply.
 6. To go back, choose **On-device** under **Run on**. It applies immediately,
-   removes the old endpoint's host permission, and reloads the local model.
-   Switching back to **API** remembers the last provider you selected.
+   clears the stored API key, removes the old endpoint's host permission, and
+   reloads the local model. Switching back to **API** remembers the last
+   provider you selected.
 
 Things to know:
 
@@ -424,32 +454,57 @@ Things to know:
   are sent to the endpoint shown in the panel. The panel spells this out, for
   example `Page text and questions are sent to api.openai.com.` Qumo itself
   receives nothing.
-- **API key storage:** the key is stored only in the offscreen document's local
-  storage on this device. After saving it is never shown back in the popup (only
-  whether a saved key exists). Leaving the key blank when changing the model
-  name for the same endpoint keeps the saved key; changing providers or the
-  custom endpoint requires a key again when the provider needs one.
+- **API key storage:** Qumo's background service worker owns the key store;
+  the plaintext key is never written to extension `localStorage` or
+  `chrome.storage.local`, and after saving it is never shown back in the popup
+  (the popup only reports whether a saved key exists). By default a key is
+  memory-only: it lives in `chrome.storage.session` and the browser clears it
+  when it closes. With **Remember key on this device** checked, the key is
+  encrypted with AES-256-GCM bound to the provider and endpoint and stored as
+  ciphertext in `chrome.storage.local`; the non-extractable wrapping key lives
+  in the extension's IndexedDB. Only the offscreen engine page can load the
+  plaintext key, and only when its provider and endpoint match the saved API
+  settings. Leaving the key blank when changing the model name for the same
+  endpoint keeps the saved key; changing providers or the custom endpoint
+  requires a key again when the provider needs one. If a memory-only key is
+  gone after the browser restarts, the popup shows `API key needed` and
+  disables Ask/MCQ/Auto mode starts and Minimal runs until you enter the key
+  again; a save that fails validation leaves the existing key untouched.
+  Keys saved by v0.10 or earlier in the offscreen page's `localStorage` are
+  moved into the key store on first start and removed from `localStorage`.
+  Remember that anyone with access to your browser profile or device can use
+  a remembered key while the extension is loaded; this is not an OS-level
+  password vault.
 - **Ollama (local):** start Ollama yourself and pull the model you name
   (`ollama pull qwen3:4b`). It listens on `http://localhost:11434/v1` by default.
   If Ollama rejects the browser origin, allow extensions before starting it,
   for example `OLLAMA_ORIGINS=chrome-extension://* ollama serve`. On Windows
   PowerShell set `$env:OLLAMA_ORIGINS="chrome-extension://*"` before
   `ollama serve`.
-- **Cloudflare Workers AI:** Qumo has no separate Cloudflare preset yet, but
-  Workers AI exposes an OpenAI-compatible endpoint that works with **Custom
-  API**. In the Cloudflare dashboard, copy your Account ID and create an API
-  token with **Workers AI Read** permission, then set
-  **Endpoint** to
-  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` and
-  **Model** to `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (or another Workers
-  AI model) with that token as the **API key**. Page text and questions then
-  go directly to Cloudflare; Qumo's key is stored locally like any other API
-  key. Cloudflare's Workers AI data-usage policy says standard inference has
-  zero data retention and is not used for training, while limited operational
-  metadata (such as request size, token counts, and timestamps) may be
-  retained. Cloudflare's OAuth client flow is not built in: it needs a
-  registered public client, verified redirect/domain setup, and token
-  handling that does not fit an unpacked, serverless extension.
+- **Cloudflare Workers AI:** choose the **Cloudflare Workers AI** provider
+  under **Run on → API**, paste your 32-character Account ID from the
+  Cloudflare dashboard, and use a Workers AI API token as the API key. The
+  panel derives the OpenAI-compatible endpoint
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`; the
+  default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, replaceable with
+  any other `@cf/...` model. In the Cloudflare dashboard, the **Use REST API**
+  token template creates a suitable token, or create an API token manually
+  with **Workers AI - Read** and **Workers AI - Edit** (or the permissions the
+  chosen model requires). Tokens are shown once, so paste it into Qumo before
+  leaving that page. Workers AI includes a daily free Neurons allowance and
+  may rate-limit or bill usage beyond it; some models are paid-only, so check
+  Cloudflare's current pricing and your account limits. Page text and
+  questions go directly to Cloudflare over TLS; Cloudflare's Workers AI
+  data-usage policy says standard inference has zero data retention and is not
+  used for training, while limited operational metadata (such as request size,
+  token counts, and timestamps) may be retained. Qumo does not implement
+  "Sign in with Cloudflare" OAuth: an Authorization Code + PKCE flow needs a
+  Qumo-registered public OAuth client, a verified domain and exact redirect
+  URIs, and token handling that an unpacked, serverless extension does not
+  have (and a client secret cannot be hidden in shipped code). The Account ID
+  + API token preset is the practical alternative. Qumo's Cloudflare request
+  shape and error handling were checked against a local mock server; real
+  Workers AI calls from a normal browser profile remain a manual check.
 - **Custom API:** the endpoint must implement OpenAI-style
   `POST <base URL>/chat/completions` (streaming SSE or a plain JSON response).
   Only `https://` URLs, or `http://` on `localhost` / `127.0.0.1`, are accepted.
@@ -461,9 +516,11 @@ Things to know:
   JavaScript.
 - **Optional API mode is opt-in.** Only after you choose a provider and press
   **Save** does Qumo send the captured page text, your question, and recent
-  chat context directly to that endpoint. The API key stays in the offscreen
-  document's local storage and is sent only in the `Authorization` header to
-  that endpoint. Switching back to **On-device** stops API use and drops the
+  chat context directly to that endpoint. The API key stays in the extension's
+  background-owned key store (memory-only in `chrome.storage.session` by
+  default, or AES-GCM ciphertext in `chrome.storage.local` when remembered)
+  and is sent only in the `Authorization` header to that endpoint. Switching
+  back to **On-device** stops API use, clears the stored key, and drops the
   host permission.
 - **Network only for weights or your API.** Bundled builds copy local files
   into the browser's cache without contacting Hugging Face. Download-once builds
@@ -482,11 +539,11 @@ Things to know:
 - **Installing from source.** `npm ci` downloads packages from the npm
   registry, `npm run model:download` fetches weights from Hugging Face, and the
   first build fetches the pinned WebAssembly runtimes from GitHub into the
-  local `vendor/` folder. `install-windows.cmd` runs Windows PowerShell, calls
-  GitHub's release API, and downloads the release zip from GitHub; it sends no
-  telemetry. `scripts/install.mjs` and `npm run package` are local Node
-  scripts with no telemetry; Qumo sends nothing else during install except
-  those downloads.
+  local `vendor/` folder. `install-windows.cmd` runs Windows PowerShell, asks
+  for explicit confirmation before doing anything, then calls GitHub's release
+  API and downloads the release zip from GitHub; it sends no telemetry.
+  `scripts/install.mjs` and `npm run package` are local Node scripts with no
+  telemetry; Qumo sends nothing else during install except those downloads.
 - **Reading only on demand.** Page text is read when you open the popup, press
   **Read again**, or, in **Minimal** (icon-only) mode, click the Qumo icon on a
   page. Qumo does not add buttons or overlays, highlight content, or monitor
@@ -496,20 +553,24 @@ Things to know:
   switched off, and is not carried to other tabs or pages.
 - **Local data.** Page text, questions, answers, settings, and chat history
   stay on your machine unless you enable API mode. History (at most 15 pages,
-  24 messages each) and compact usage stats, along with model, source, and API
-  settings (including the API key), live in the offscreen document's
-  `localStorage`. The Minimal-mode setting is saved in `chrome.storage.local`
-  (the selected model and source are mirrored there too), and per-tab answer
-  positions live in `chrome.storage.session`, which the browser clears when it
-  closes. Opening a Google Doc fetches its text export from Google inside the
-  tab's own session.
+  24 messages each), compact usage stats, and the non-secret model, source,
+  and API settings live in the offscreen document's `localStorage`; API keys
+  never do. The background worker holds API keys in its key store:
+  memory-only in `chrome.storage.session` (cleared when the browser closes),
+  or, if you check **Remember key on this device**, AES-256-GCM ciphertext in
+  `chrome.storage.local` with a non-extractable wrapping key in the
+  extension's IndexedDB. The Minimal-mode setting is saved in
+  `chrome.storage.local` (the selected model and source are mirrored there
+  too), and per-tab answer positions live in `chrome.storage.session`. Opening
+  a Google Doc fetches its text export from Google inside the tab's own
+  session.
 
 | Permission | Why it's needed |
 | --- | --- |
 | `activeTab` | Read the current tab only after you open the popup or use a Minimal-mode Qumo icon action. |
 | `scripting` | Run the self-contained page-reading functions in that tab and, in Minimal (icon-only) mode after a click, the invisible `[` / `]` key listener. |
 | `offscreen` | Keep the local model loaded, finish answers after the popup closes, and solve MCQs for Minimal mode. |
-| `storage` | Remember the Minimal-mode setting and the selected model/source mirror; keep per-tab icon state in session storage. |
+| `storage` | Remember the Minimal-mode setting and the selected model/source mirror; keep per-tab icon state and memory-only API keys in session storage; store remembered API keys only as encrypted ciphertext in local storage. |
 | `optional_host_permissions` | Not granted at install. Requested at runtime only when you save an API endpoint, for that endpoint's host (`https://<hostname>/*`, or `http://localhost/*` / `http://127.0.0.1/*`). Removed when you switch back to On-device or change endpoints. |
 
 No host permissions are granted at install and no `contextMenus` permission is
@@ -629,10 +690,12 @@ flowchart LR
 - **API mode:** replies come from the provider you configured and are subject
   to its accuracy, availability, rate limits, privacy practices, and billing;
   Qumo does not verify or endorse them. Only OpenAI-compatible
-  `/chat/completions` endpoints are supported, custom endpoints must be
-  `https://` or loopback `http://`, and the API key is stored unencrypted in
-  the extension's local profile storage. Real-provider checks in normal Brave
-  are still manual.
+  `/chat/completions` endpoints are supported, and custom endpoints must be
+  `https://` or loopback `http://`. API keys are memory-only unless you opt
+  in to encrypted-at-rest storage in the browser profile; anyone with access
+  to that profile or device can use a remembered key while the extension is
+  loaded, so it is not an OS-level password vault. Real-provider checks in
+  normal Brave are still manual.
 - **Browser support:** Chromium browsers only (Brave, Chrome, Edge, Chromium,
   Vivaldi, Opera); Firefox and Safari are not supported. Verified on Apple
   Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
@@ -642,18 +705,21 @@ flowchart LR
   implemented. Node unit tests cover the packager, ZIP logic, and installer
   source contracts. The extracted release zip ran in isolated headless Brave on
   macOS, and the PowerShell installer downloaded, SHA-256 verified, extracted,
-  and updated Qumo on macOS with PowerShell 7.7.1. The `.cmd` wrapper, Windows
-  PowerShell 5.1, clipboard/browser launch, and physical Windows paths have not
-  been run on a Windows PC yet.
+  and updated Qumo on macOS with PowerShell 7.7.1; the confirmation prompt was
+  exercised there under PowerShell 7.7.1 (cancel and accept). The `.cmd`
+  wrapper, Windows PowerShell 5.1, clipboard/browser launch, and physical
+  Windows paths have not been run on a Windows PC yet.
 - **Test coverage:** browser checks used Chromium DevTools protocol on isolated
   profiles (headless Brave and Chrome for Testing) and accessibility automation
   in normal Brave, not a physical toolbar click. WebGPU speed varies by
-  machine. API mode was tested against a local mock server because headless
-  browsers cannot grant optional host permissions interactively. The Minimal
-  button and **Run on** toggle were verified in isolated headless Brave on
-  macOS: clicking Minimal saved `compactMode`, closed the popup, and kept
-  toolbar clicks in icon-only mode; the On-device/API toggle remembered the
-  chosen API provider.
+  machine. API mode, the Cloudflare Workers AI preset, the key store, and v0.10
+  key migration were tested against a local mock server with a temporary
+  test-only `host_permissions` manifest entry, because headless browsers cannot
+  grant optional host permissions interactively; the real permission prompt in
+  a normal profile remains manual. The Minimal button and **Run on** toggle
+  were verified in isolated headless Brave on macOS: clicking Minimal saved
+  `compactMode`, closed the popup, and kept toolbar clicks in icon-only mode;
+  the On-device/API toggle remembered the chosen API provider.
 
 ## Acceptable use and disclaimer
 
@@ -723,11 +789,20 @@ notice is not legal advice.
 - **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
   (restricted page, empty page, or model error); `0` means no MCQ questions
   were found. Click the icon again to retry; the tooltip explains the state.
+- **`API key needed` / Ask, MCQ, Auto, and Minimal are disabled:** the last
+  saved key was memory-only and the browser cleared it when it closed. Open the
+  settings panel, set **Run on** to **API**, paste the key again (check
+  **Remember key on this device** if you want it kept encrypted across
+  restarts), and press **Save**. Your provider, endpoint, and model are still
+  saved.
 - **`API error 401` / `403`:** the provider rejected the API key. Open the
   settings panel, set **Run on** to **API**, enter the key again, and press
-  **Save**.
+  **Save**. For Cloudflare Workers AI, check that the token has the Workers AI
+  permissions your model needs and that the Account ID matches the token's
+  account.
 - **`API error 404`:** check the model name (and, for Custom API, the base
-  URL). Some providers require a prefixed model name.
+  URL; for Cloudflare Workers AI, check the Account ID and `@cf/...` model
+  name). Some providers require a prefixed model name.
 - **`API error 429`:** the provider rate-limited or ran out of quota; wait and
   try again or check your provider account.
 - **`Could not reach <host>` or a permission notice:** press **Save** in the
@@ -738,6 +813,11 @@ notice is not legal advice.
   (`npm ...` or `node scripts\install.mjs`). Install Node.js 20+ LTS from
   https://nodejs.org/ if you want a bundled build, or use the release zip /
   `install-windows.cmd` instead — they need no Node.js.
+- **Windows: the installer asks `Install Qumo now? Type Y to continue` and
+  anything else cancels:** this is intentional; Qumo changes nothing until you
+  type `y` or `yes`. The message `Setup cancelled. Nothing was changed.`
+  confirms it made no download and wrote no files. To skip the prompt in a
+  scripted or unattended terminal run, pass `-Yes`.
 - **Windows: `install-windows.cmd` does nothing, closes immediately, or is
   blocked:** if the file came from a downloaded zip, right-click it →
   Properties → **Unblock** first. Then open Command Prompt in the repository
@@ -784,7 +864,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (141)
+npm test                                        # Node unit tests (155)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -794,10 +874,11 @@ model weights or build output.
 
 ```
 src/popup.*           Native popup: capture, history UI, modes, model panel
-src/background.js     Compact-mode service worker: icon/badge/title, [ ] keys
+src/background.js     Service worker: compact-mode icon/badge/title, [ ] keys, API key store owner
 src/compact.js        Pure compact helpers: answer parsing, icon/badge/title state
 src/offscreen.*       Offscreen document: WebLLM worker, API client, state, Stop, settings
-src/api.js            Pure API helpers: provider presets, validation, SSE streaming
+src/api.js            Pure API helpers: provider presets, Cloudflare preset, validation, SSE streaming
+src/secret-store.js   Background-owned API key store: AES-GCM helpers, sender guard, storage/rollback
 src/shortcut.js       Keyboard-command helpers (open popup, leave icon-only mode)
 src/browser.js        Chromium browser detection: names, extensions/shortcut URLs
 src/worker.js         WebLLM worker handler with the local wasm model library
@@ -817,7 +898,7 @@ scripts/install-windows.ps1  No-Node Windows installer: download once, extract, 
 scripts/package.mjs   Packages dist/ into release/ with version checks
 scripts/version.mjs   Bumps package, lockfile, and manifest versions together
 scripts/zip.mjs       Pure Node stored ZIP/ZIP64 writer
-test/                 Node test suites (18 files, incl. popup, installer, license)
+test/                 Node test suites (19 files, incl. popup, secret store, installer, license)
 install-windows.cmd   Windows double-click wrapper for scripts/install-windows.ps1
 LICENSE               MIT License
 THIRD_PARTY_NOTICES.md  License notice for bundled third-party software

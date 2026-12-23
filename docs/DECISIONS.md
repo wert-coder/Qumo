@@ -1102,3 +1102,133 @@ decisions.
   public client and verified domain (broken redirects and client-secret
   exposure); embedding a Cloudflare API token in the extension (not user
   specific); adding an undocumented preset (scope/UX not requested).
+
+## 2026-12-23 — Explicit installer consent before any download or write
+
+- **Decision:** Add a `Confirm-QumoSetup` step to
+  `scripts/install-windows.ps1` that runs after option/zip validation and
+  before any release API call, download, extraction, or write. It prints the
+  target folder, the zip source (local `-ZipFile`, authenticated GitHub, or
+  public GitHub latest release), the next steps, and that the installer never
+  requests administrator rights or changes browser policies. It then asks
+  `Install Qumo now? Type Y to continue (anything else cancels)`; only `y`
+  or `yes` continues. Anything else (or an unreadable console input) prints
+  `Setup cancelled. Nothing was changed.` and exits 0. `-Yes` skips the prompt
+  for unattended terminal runs.
+- **Reason:** The user asked for the installer to inform the user and act
+  only after a knowing click/confirmation. The one-click `.cmd` wrapper should
+  be safe to double-click before the user has decided to install: it must not
+  silently contact GitHub or write under `%LOCALAPPDATA%` first. Showing the
+  exact folder and source also makes `-InstallDir`, `-ZipFile`, and
+  public/private-repository behavior clear before consent.
+- **Alternatives rejected:** a GUI `MessageBox` confirmation (needs WinForms
+  and is harder to use from terminals/non-interactive runs); a 30-second
+  countdown or preselected Yes (not knowing consent); relying only on
+  documentation or the final browser Load unpacked click (that comes after
+  download and writes already happened); silently skipping the prompt when
+  stdin is redirected (would make unattended runs install without an explicit
+  `-Yes`); adding `-Force` for the same purpose (`-Yes` is clearer).
+- **Limits:** The prompt requires an interactive console; non-interactive
+  runs should pass `-Yes`. The browser's Developer mode → **Load unpacked**
+  confirmation remains manual. Verified under PowerShell 7.7.1 on macOS with
+  `-ZipFile` (answered `n`: exit 0, no folder created; answered `yes` and
+  `-Yes`: installed). Physical Windows PowerShell 5.1, the `.cmd` wrapper,
+  clipboard/browser launch, and Windows paths remain manual.
+
+## 2026-12-23 — Dedicated Cloudflare Workers AI preset instead of OAuth
+
+- **Decision:** Add a `cloudflare` provider preset to `src/api.js`. It takes
+  a 32-hex Cloudflare Account ID (surrounding whitespace and uppercase are
+  normalized) and a required API token, derives the endpoint
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`, defaults
+  the model to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, sends
+  `max_tokens` (no `stream_options`), and surfaces Cloudflare's
+  `errors[].message` in API errors. The endpoint is bound as additional
+  authenticated data in the key store. README documents the token template
+  (**Use REST API** vs manual **Workers AI - Read** + **Workers AI - Edit**),
+  daily free Neurons and paid-model caveats, and why OAuth is not built in.
+- **Reason:** The user asked why OAuth could not be used for Cloudflare and
+  what the alternative is. "Sign in with Cloudflare" OAuth Authorization Code
+  + PKCE requires a Qumo-registered public OAuth client, a verified domain
+  with DNS proof and exact redirect URIs, and somewhere trusted to handle
+  tokens; an unpacked, serverless extension installs from arbitrary
+  `chrome-extension://<id>` origins and has no Qumo backend or domain, so
+  OAuth would either be broken or require embedding a client secret that
+  cannot be kept secret. A guided Account ID + scoped token preset is honest,
+  works offline from any backend, and removes the main friction (manual
+  endpoint URL, model name, and error parsing).
+- **Alternatives rejected:** a fake/embedded OAuth client (broken redirects,
+  exposed secret, misleads users about sign-in); keeping only Custom API docs
+  (works but the user asked to integrate Cloudflare and it is error-prone to
+  type the endpoint); storing a Qumo-owned Cloudflare token in the extension
+  (not user-scoped and leaks a shared credential); a generic "paste any
+  bearer token" field (already covered by Custom API).
+- **Limits:** No real Cloudflare API calls were made; request URL, bearer
+  header, body shape (`max_tokens`, no `stream_options`), and 401
+  `errors[].message` parsing were verified in isolated headless Chrome for
+  Testing against a local mock server with a temporary test-only host
+  permission. Real Workers AI tokens/models, quota/paid-model behavior,
+  normal-profile permission prompts, and Cloudflare's current data-usage terms
+  remain manual/provider-documentation checks.
+
+## 2026-12-23 — Background-owned API key store: memory-only by default, opt-in AES-GCM remember
+
+- **Decision:** Move API-key ownership out of the offscreen document's
+  `localStorage` into the background service worker (`src/secret-store.js` +
+  `src/background.js`). The store exposes `save`, `load`, and `clear` over
+  runtime messages, serialized through one queue.
+  - Default (remember unchecked): the secret lives only in
+    `chrome.storage.session` (memory-only, cleared when the browser closes).
+  - Remember checked: a 256-bit AES-GCM key is generated non-extractable in
+    extension IndexedDB (`qumo-secret-store` / `keys` /
+    `api-key-wrap-v1`); the secret is encrypted with a random 12-byte IV and
+    AAD `qumo-api-key-v1\n<provider>\n<baseUrl>`, and only
+    `{version, provider, baseUrl, iv, ciphertext}` is written to
+    `chrome.storage.local`. The session copy is removed.
+  - `keepExisting: true` re-encrypts/re-wraps the currently loaded key during
+    a remember-toggle or model edit for the same provider+endpoint. Failed
+    writes roll back both stores; validation failures do not clear anything;
+    corrupt or mis-bound records are discarded.
+  - Message authorization uses `sender.id`, `sender.tab`, and `sender.url`
+    under `chrome.runtime.getURL('')`: `popup.html` and `offscreen.html` may
+    save or clear, only `offscreen.html` may load, and everything else gets
+    `{ ok: false, error: 'Not allowed.' }`.
+  - The offscreen engine loads the matching secret when it receives non-secret
+    `set-api-config`, never persists `apiKey`, adds `reason: 'api-key-missing'`
+    when a required key is absent, and migrates v0.10 plaintext keys from
+    `qumo.settings.v1` into the store on init before rewriting settings
+    without the key. The popup clears the store only after switching back to
+    On-device successfully; startup hydration does not clear secrets (avoids
+    racing a newly saved key).
+  - Popup UI adds the **Remember key on this device** checkbox and storage
+    note, shows `API key needed` / disables Ask, MCQ, Auto, and Minimal runs
+    while a required key is missing, and updates the saved-key placeholder.
+- **Reason:** Plaintext API keys in localStorage were readable by anything
+  running in the extension page context and persisted indefinitely without
+  consent. The user asked to store keys more safely locally. A background-only
+  owner with a memory default, explicit encrypted opt-in, endpoint binding,
+  and narrow sender checks reduces exposure without adding servers or
+  permissions (IndexedDB and `chrome.storage.session` need no new
+  permission). Binding ciphertext to provider/endpoint stops a record from
+  being relabelled or reused against another host.
+- **Alternatives rejected:** keeping keys in offscreen `localStorage` or
+  `chrome.storage.local` as plaintext (status quo risk); WebCrypto encryption
+  with a key stored beside the ciphertext in the same storage area (no gain
+  against profile/storage access, only obfuscation); asking for an optional
+  password on every unlock (not requested; hurts popup flow and cannot be
+  recovered); storing a wrapping key in `chrome.storage.local`/session
+  (extractable or lost on restart; IndexedDB holds a non-extractable
+  `CryptoKey` instead); using OAuth/keychain (out of scope, no Qumo backend);
+  putting `api-secret-load` access in the popup (popup only needs `hasKey`,
+  so loading is restricted to the offscreen page).
+- **Limits:** This protects against plaintext persistence and casual
+  inspection of extension storage; it is not an OS keychain. Anyone with
+  access to the browser profile/device can use a remembered key while the
+  extension is loaded, and browser-profile storage can be copied or backed
+  up. Remembered keys do not survive clearing extension/browser data or a
+  profile reset. Headless E2E required a temporary test-only
+  `host_permissions` manifest entry because headless Chromium cannot grant
+  optional host permissions interactively; that modified `dist/manifest.json`
+  is not committed and the real permission prompt remains a manual check.
+  Physical Windows, normal-profile Brave, real API providers, and physical
+  shortcuts/Stop remain manual.
