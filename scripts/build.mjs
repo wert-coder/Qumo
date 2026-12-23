@@ -108,7 +108,7 @@ async function bundleModelFor(model, setting) {
     if (error.code !== 'ENOENT') throw error;
     if (setting === '1' || setting === 'true' || setting === 'on') {
       throw new Error(
-        `PAGE_NOTES_BUNDLE_MODEL is enabled but models/${model.id}/tensor-cache.json is missing.`,
+        `QUMO_BUNDLE_MODEL is enabled but models/${model.id}/tensor-cache.json is missing.`,
       );
     }
     return null;
@@ -146,7 +146,7 @@ async function bundleModelFor(model, setting) {
     const info = await stat(source).catch((error) => {
       if (error.code === 'ENOENT') {
         throw new Error(
-          `models/${model.id}/${file.path} is missing. Add the complete model bundle or build with PAGE_NOTES_BUNDLE_MODEL=0.`,
+          `models/${model.id}/${file.path} is missing. Add the complete model bundle or build with QUMO_BUNDLE_MODEL=0.`,
         );
       }
       throw error;
@@ -187,7 +187,7 @@ async function bundleModelFor(model, setting) {
 }
 
 async function bundleModels() {
-  const setting = String(process.env.PAGE_NOTES_BUNDLE_MODEL || 'auto').toLowerCase();
+  const setting = String(process.env.QUMO_BUNDLE_MODEL || 'auto').toLowerCase();
   if (setting === '0' || setting === 'false' || setting === 'off') {
     console.log('[build] Model bundle disabled; building download-once mode.');
     return [];

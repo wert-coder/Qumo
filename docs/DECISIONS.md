@@ -36,7 +36,7 @@ decisions.
 
 ## 2026-12-22 — Load the model automatically when the window opens
 
-- **Decision:** Start loading the model as soon as the Page Notes window loads,
+- **Decision:** Start loading the model as soon as the Qumo window loads,
   before the user types a question.
 - **Reason:** Makes first-use download progress and load time visible
   immediately, and lets the typed-question test run as soon as the status says
@@ -270,11 +270,11 @@ decisions.
   engine, generation state, Stop, and per-page chat threads into
   `offscreen.html`/`offscreen.js` with reasons `['WORKERS', 'LOCAL_STORAGE']`.
   The popup becomes a UI and capture client that connects over the named
-  `chrome.runtime` port `page-notes` (`hello`/`snapshot`, `run`/`ack`, `stop`,
+  `chrome.runtime` port `qumo` (`hello`/`snapshot`, `run`/`ack`, `stop`,
   `clear`, `retry`; `state`/`thread`/`delta` broadcasts) and creates/reuses the
   document with `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`.
   Threads live in the offscreen document's `localStorage` under
-  `pageNotes.threads.v1`.
+  `qumo.threads.v1`.
 - **Reason:** Native MV3 popups unload their JS context on blur/Esc. The user
   asked for the model to stay loaded when clicking out of the extension and for
   chat history to survive without a backend. An offscreen document is the MV3
@@ -424,7 +424,7 @@ decisions.
   contains the 33 model files, `scripts/build.mjs` validates the shards against
   `tensor-cache.json`, copies them to `dist/models/`, and writes a
   `dist/model-bundle.json` manifest. Otherwise the build stays download-once.
-  `PAGE_NOTES_BUNDLE_MODEL=0` forces download-once; `=1` requires the bundle.
+  `QUMO_BUNDLE_MODEL=0` forces download-once; `=1` requires the bundle.
   The offscreen document reads the manifest, exposes a compact **Model** row
   (`Bundled` / `Download once`) when available, stores the choice in
   `chrome.storage.local` (`modelSource`), and reloads the model when it
@@ -542,7 +542,7 @@ decisions.
 ## 2026-12-22 — Persist model/source settings in the offscreen document, mirror to chrome.storage
 
 - **Decision:** Authoritative model/source settings are stored by the offscreen
-  document in `localStorage` under `pageNotes.settings.v1` as
+  document in `localStorage` under `qumo.settings.v1` as
   `{modelId, modelSource}`. The popup mirrors every change to
   `chrome.storage.local` under `modelId` and `modelSource` via
   `mirrorModelChoice()` so the values remain inspectable from extension

@@ -49,7 +49,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
 - Added the offscreen architecture (`src/offscreen.html`, `src/offscreen.js`):
   the Web Worker and WebLLM engine live in an extension offscreen document and
   stay loaded when the popup closes. The popup is a UI/capture client over the
-  named `chrome.runtime` port `page-notes`.
+  named `chrome.runtime` port `qumo`.
 - Added per-page thread persistence (`src/threads.js`): normalized URL keys,
   Google Docs canonicalization, 15 threads, 24 messages per thread, 4,000
   characters per stored message, compact usage stats, clear, oldest-thread
@@ -86,7 +86,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
   - `scripts/build.mjs` validates each `models/<modelId>/` folder against its
     `tensor-cache.json`, copies the files into `dist/models/<modelId>/`, and
     writes `dist/models/<modelId>/bundle.json`; builds without `models/` stay
-    download-once. `PAGE_NOTES_BUNDLE_MODEL=0` forces download-once and `=1`
+    download-once. `QUMO_BUNDLE_MODEL=0` forces download-once and `=1`
     requires every model folder.
   - `scripts/fetch-model.mjs` (`npm run model:download`) populates
     `models/<modelId>/` for developers, with size checks against
@@ -140,7 +140,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
     `streamAnswer(messages, maxTokens, onDelta)` centralizes streaming for Ask
     and sub-calls. Thinking stays off (`extra_body: { enable_thinking: false }`).
   - Offscreen settings persistence: `src/offscreen.js` stores
-    `{modelId, modelSource}` in `localStorage` under `pageNotes.settings.v1`
+    `{modelId, modelSource}` in `localStorage` under `qumo.settings.v1`
     (offscreen documents have no `chrome.storage`); `src/popup.js` mirrors
     choices to `chrome.storage.local` via `mirrorModelChoice()`.
   - UI redesign: `src/popup.html`, `src/popup.js`, `src/styles.css` replace
@@ -171,7 +171,7 @@ Unit and build:
   `Qwen3-1.7B-q4f16_1-MLC` (33 files, 934.2 MB), three wasm runtimes in
   `dist/wasm/` (7.7 / 6.9 / 6.6 MB), and `bundle.json` for each model;
   `dist/` is 5.4 GB (`models/` 5.3 GB, `vendor/` 21 MB).
-- `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (final) — passed; no
+- `QUMO_BUNDLE_MODEL=0 npm run build` (final) — passed; no
   `dist/models/`, all three wasm files present, `dist/` is 33 MB.
 - Earlier 2-model build: 71 tests; 4B 77 files / 2,169.2 MB, 1.7B 33 files /
   934.2 MB; `dist/` 3.1 GB; download-once 26 MB.
@@ -288,7 +288,7 @@ Google Forms quiz (isolated headless Brave, fresh profile, bundled `dist/`):
 Qwen3 4B default and model choice (isolated headless Brave, `phase-1-4b`,
 bundled `dist/` with both models):
 
-- First 4B load in the `page-notes-forms5` profile (1.7B already cached):
+- First 4B load in the `qumo-forms5` profile (1.7B already cached):
   popup Ready in **10,413 ms**, including seeding all 77 bundled 4B files
   (~2.17 GB) into Cache Storage; engine reported `loaded in 5.6 s`, 4B and
   Bundled were checked, and no Hugging Face resource URLs appeared. After
@@ -364,7 +364,7 @@ Accuracy, recall-first quizzes, and minimal UI (isolated headless Brave, final
 - **Unreadable page** (empty data page in isolated Brave): context
   `Can't read this page.`, MCQ and Auto disabled, Ask kept, model button still
   enabled. (The earlier `chrome://version` check was on the older build.)
-- **Download-once build** (`PAGE_NOTES_BUNDLE_MODEL=0`, same isolated profile
+- **Download-once build** (`QUMO_BUNDLE_MODEL=0`, same isolated profile
   with cached models): 3 model choices, `#model-source-row` hidden
   (`display:none`), panel 122 px tall, default Qwen3.5 4B loaded in 3.8 s,
   Ask `What is 2 + 2? Answer with just the number.` → `4`
@@ -373,7 +373,7 @@ Accuracy, recall-first quizzes, and minimal UI (isolated headless Brave, final
 
 Normal-profile Brave install/reload (2026-12-22):
 
-- Page Notes was installed unpacked from `dist/`, enabled, and pinned in the
+- Qumo was installed unpacked from `dist/`, enabled, and pinned in the
   user's normal Brave. Reloading the extension produced the toolbar popup with
   **Bundled** selected, `Ready`, `Page · 917 chars`, and engine `loaded in
   1.8 s`; the WebLLM cache held the 33 seeded files (~934 MiB) and the
@@ -390,7 +390,7 @@ Normal-profile Brave install/reload (2026-12-22):
   (both models cached). The extensions tab opened for the reload was closed
   afterward.
 - After the final `phase-1-accuracy-ui` build (3-model `dist/`, 5.4 GB), the
-  extension was reloaded for the user's normal Brave through the Page Notes
+  extension was reloaded for the user's normal Brave through the Qumo
   **Reload** control on `brave://extensions` opened in a temporary tab; the
   tab was closed afterward and the user's Science Quiz window with its five
   tabs was intact. The popup was **not** opened on the new build in normal
@@ -435,9 +435,9 @@ Normal-profile Brave install/reload (2026-12-22):
   accuracy), `Qwen3-4B-q4f16_1-MLC` (faster), and `Qwen3-1.7B-q4f16_1-MLC`
   (lightweight).
 - Model/source settings are persisted in the offscreen document's
-  `localStorage` (`pageNotes.settings.v1`) and mirrored to
+  `localStorage` (`qumo.settings.v1`) and mirrored to
   `chrome.storage.local` (`modelId`, `modelSource`); thread history uses
-  offscreen `localStorage` (`pageNotes.threads.v1`).
+  offscreen `localStorage` (`qumo.threads.v1`).
 - A bundled build carries all three models (~5.4 GB in `dist/`: Qwen3.5 4B 81
   files / 2,269.9 MB, Qwen3 4B 77 files / 2,169.2 MB, Qwen3 1.7B 33 files /
   934.2 MB) and three wasm runtimes; each model is copied into Brave's cache
@@ -451,9 +451,9 @@ Normal-profile Brave install/reload (2026-12-22):
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
-   build use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (~33 MB).
+   build use `QUMO_BUNDLE_MODEL=0 npm run build` (~33 MB).
 2. Open `brave://extensions`, enable Developer mode, load `dist/` unpacked (or
-   click Reload if already loaded), and pin Page Notes. After a rebuild, click
+   click Reload if already loaded), and pin Qumo. After a rebuild, click
    Reload and reopen the popup.
 3. Open a normal page (for example `https://example.com/`) and optionally
    select a paragraph. Click the pinned icon and confirm the toolbar-anchored

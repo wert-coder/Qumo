@@ -1,8 +1,8 @@
-# Page Notes
+# Qumo
 
 **Ask the page you're on — locally, from the Brave toolbar.**
 
-Page Notes is a minimal Brave extension that reads the current page and answers
+Qumo is a minimal Brave extension that reads the current page and answers
 questions about it with a small language model running entirely on your Mac via
 WebGPU. Click the pinned toolbar icon, ask in a compact popup, and close it when
 you're done. No account, no API key, no backend, no telemetry.
@@ -65,8 +65,8 @@ a guarantee of accuracy on unseen questions. Check important answers.
 ## Install
 
 ```sh
-git clone https://github.com/wert-coder/page-notes.git
-cd page-notes
+git clone https://github.com/wert-coder/qumo.git
+cd qumo
 npm install
 npm run model:download -- all   # downloads all three models (~5.3 GB)
 npm run build
@@ -83,7 +83,7 @@ npm run model:download -- Qwen3-4B-q4f16_1-MLC
 For a small download-once build (no bundled weights, ~33 MB):
 
 ```sh
-PAGE_NOTES_BUNDLE_MODEL=0 npm run build
+QUMO_BUNDLE_MODEL=0 npm run build
 ```
 
 Then load it in Brave:
@@ -91,9 +91,9 @@ Then load it in Brave:
 1. Open `brave://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the `dist/` folder.
-4. Pin **Page Notes** to the toolbar.
+4. Pin **Qumo** to the toolbar.
 
-After changing the code, run `npm run build` and click **Reload** for Page Notes
+After changing the code, run `npm run build` and click **Reload** for Qumo
 on `brave://extensions`.
 
 The first build downloads three pinned WebAssembly runtimes into the gitignored
@@ -106,7 +106,7 @@ Face on first load and cached locally.
 
 1. Open a normal web page. Optionally select some text first to ask about the
    selection instead of the whole page.
-2. Click the pinned **Page Notes** icon. The popup reads the page and loads the
+2. Click the pinned **Qumo** icon. The popup reads the page and loads the
    model. The first load shows progress; later opens are fast.
 3. **Ask:** type a question and press **Enter** or **Ask** (`Shift+Enter` for a
    new line). The reply streams in with token, speed, and time stats.
@@ -194,14 +194,14 @@ No host permissions (`<all_urls>` or similar) are requested.
 ## Troubleshooting
 
 - **WebGPU is not available:** use a recent Brave build and check
-  `brave://gpu`; Page Notes needs WebGPU in a worker.
+  `brave://gpu`; Qumo needs WebGPU in a worker.
 - **First load is slow:** in a download-once build the first weight download
   runs once (~2.27 GB / ~2.17 GB / ~934 MB). In a bundled build the first load
   of a model copies its files from `dist/models/<modelId>/` into Brave's local
   cache (no network). Progress shows in the popup; later opens use the browser
   cache. If a cached entry is missing, choose **Bundled** and press **Retry**.
 - **The popup is blank or old after rebuilding:** run `npm run build`, click
-  **Reload** for Page Notes on `brave://extensions`, and reopen the popup.
+  **Reload** for Qumo on `brave://extensions`, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
   page that doesn't allow scripts. Switch to a normal web page; general
   questions still work.
@@ -225,7 +225,7 @@ npm test                                        # Node unit tests (73)
 
 `npm run build` copies each complete model folder from `models/<modelId>/` into
 `dist/models/<modelId>/` and writes a `bundle.json` manifest. Use
-`PAGE_NOTES_BUNDLE_MODEL=0 npm run build` for the download-once variant (~33 MB)
+`QUMO_BUNDLE_MODEL=0 npm run build` for the download-once variant (~33 MB)
 or `=1` to require every model folder. `models/`, `dist/`, and `vendor/` are
 gitignored; do not commit model weights or build output.
 

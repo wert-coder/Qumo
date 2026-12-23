@@ -8,21 +8,21 @@ import { DEFAULT_MODEL, MODELS, getModel } from '../src/models.js';
 
 // Developer helper: populate models/<modelId>/ so `npm run build` can bundle a
 // copy of the model into dist/ for offline use. Normal download-once builds do
-// not need this script. Pass a model ID, `all`, or set PAGE_NOTES_MODEL_ID to
+// not need this script. Pass a model ID, `all`, or set QUMO_MODEL_ID to
 // fetch a specific model; the default is the default model (Qwen3.5-4B).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const requestedModel =
-  process.argv[2] || process.env.PAGE_NOTES_MODEL_ID || DEFAULT_MODEL.id;
-const customOut = process.env.PAGE_NOTES_MODEL_DIR
-  ? path.resolve(process.env.PAGE_NOTES_MODEL_DIR)
+  process.argv[2] || process.env.QUMO_MODEL_ID || DEFAULT_MODEL.id;
+const customOut = process.env.QUMO_MODEL_DIR
+  ? path.resolve(process.env.QUMO_MODEL_DIR)
   : null;
 const CONCURRENCY = 4;
 let MODELS_TO_FETCH;
 
 try {
   if (requestedModel === 'all') {
-    if (process.env.PAGE_NOTES_MODEL_DIR) {
-      throw new Error('PAGE_NOTES_MODEL_DIR cannot be combined with `all`.');
+    if (process.env.QUMO_MODEL_DIR) {
+      throw new Error('QUMO_MODEL_DIR cannot be combined with `all`.');
     }
     MODELS_TO_FETCH = MODELS;
   } else {
@@ -115,7 +115,7 @@ async function fetchModel(model) {
 async function main() {
   for (const model of MODELS_TO_FETCH) await fetchModel(model);
   console.log(
-    '[model] Run `npm run build` to bundle present models into dist/, or use PAGE_NOTES_BUNDLE_MODEL=0 for download-once.',
+    '[model] Run `npm run build` to bundle present models into dist/, or use QUMO_BUNDLE_MODEL=0 for download-once.',
   );
 }
 

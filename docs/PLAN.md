@@ -101,7 +101,7 @@ Acceptance checks:
 
 - [x] `models/` can be bundled into `dist/models/` with a validated manifest;
       `npm run model:download` populates `models/` from Hugging Face.
-- [x] Builds without `models/` stay download-once; `PAGE_NOTES_BUNDLE_MODEL=0`
+- [x] Builds without `models/` stay download-once; `QUMO_BUNDLE_MODEL=0`
       forces download-once and `=1` requires the bundle. (Build checks.)
 - [x] Bundled profile seeds WebLLM's cache keys with 33 local files and loads
       with no Hugging Face requests; popup Ready in 4.57 s, engine 2.1 s.
@@ -199,12 +199,12 @@ Acceptance checks:
       styling, chat max-height 296 px closed / 92 px open so the composer stays
       visible at 360 px. (Isolated headless Brave UI test; light/dark
       screenshots reviewed.)
-- [x] Settings persistence: offscreen `localStorage` (`pageNotes.settings.v1`)
+- [x] Settings persistence: offscreen `localStorage` (`qumo.settings.v1`)
       with popup mirror to `chrome.storage.local`; model/source switches reload
       in 3.4–3.9 s and survive popup reopen. (UI test.)
 - [x] Unreadable-page state: `Can't read this page.`, MCQ/Auto disabled, model
       button still connected. (Isolated headless Brave on a data/empty page.)
-- [x] Download-once build (`PAGE_NOTES_BUNDLE_MODEL=0`) keeps all three model
+- [x] Download-once build (`QUMO_BUNDLE_MODEL=0`) keeps all three model
       choices, hides the Source row, and loads Qwen3.5 4B from cache. (Isolated
       headless Brave; fresh-network download not re-tested.)
 - [x] Final full build: 3 models bundled (81/77/33 files; 2,269.9 / 2,169.2 /

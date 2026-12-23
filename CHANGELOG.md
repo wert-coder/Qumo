@@ -24,7 +24,7 @@ User-visible changes by phase. Dates are in UTC.
   the chat height shrinks while the model panel is open so the composer stays
   in view.
 - The offscreen document now persists `{modelId, modelSource}` in its own
-  `localStorage` (`pageNotes.settings.v1`); the popup mirrors choices to
+  `localStorage` (`qumo.settings.v1`); the popup mirrors choices to
   `chrome.storage.local`. Model/source choice is restored across offscreen
   restarts.
 - Hardened popup active-tab lookup (retries and fallback query) and made page
@@ -67,7 +67,7 @@ User-visible changes by phase. Dates are in UTC.
 
 ## Unreleased — optional bundled model (`phase-1-model`)
 
-- Page Notes can now be built with the model bundled in the extension
+- Qumo can now be built with the model bundled in the extension
   (`dist/models/`). The first load copies the 33 bundled files (~934 MB) into
   Brave's local cache without contacting Hugging Face, then loads from that
   cache; later launches stay offline.
@@ -78,7 +78,7 @@ User-visible changes by phase. Dates are in UTC.
 - Results are shared through WebLLM's normal Hugging Face cache keys, so once
   the bundled files are cached, both choices load from the same local cache.
 - Added `npm run model:download` to populate gitignored `models/` for bundled
-  builds, and `PAGE_NOTES_BUNDLE_MODEL=0` / `=1` to force download-once or
+  builds, and `QUMO_BUNDLE_MODEL=0` / `=1` to force download-once or
   require the bundle. Builds without `models/` keep working as download-once
   builds.
 - The popup progress line now distinguishes preparing/copying the bundled model
@@ -126,7 +126,7 @@ User-visible changes by phase. Dates are in UTC.
 
 ## Phase 1 — Local model and toolbar popup (reworked on `phase-1-model`)
 
-- Added the Page Notes Manifest V3 extension for Brave with only `activeTab`,
+- Added the Qumo Manifest V3 extension for Brave with only `activeTab`,
   `scripting`, and `storage` permissions.
 - Clicking the pinned toolbar icon opens the extension's native anchored popup
   with a minimal 360 px flat light/dark interface instead of a separate window.
