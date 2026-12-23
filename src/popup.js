@@ -25,9 +25,9 @@ const modelButton = document.querySelector('#model-button');
 const modelButtonLabel = document.querySelector('#model-button-label');
 const modelPanel = document.querySelector('#model-panel');
 const modelSourceRow = document.querySelector('#model-source-row');
-const modelChoiceInputs = [...document.querySelectorAll('input[name="model-choice"]')];
-const modelSourceInputs = [...document.querySelectorAll('input[name="model-source"]')];
-const toolbarModeInputs = [...document.querySelectorAll('input[name="toolbar-mode"]')];
+const modelSelect = document.querySelector('#model-select');
+const modelSourceSelect = document.querySelector('#model-source-select');
+const toolbarModeSelect = document.querySelector('#toolbar-mode-select');
 const compactNote = document.querySelector('#compact-note');
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
@@ -253,10 +253,7 @@ function setModelPanel(open) {
 }
 
 function renderToolbarMode() {
-  for (const input of toolbarModeInputs) {
-    input.checked =
-      input.value === 'compact' ? compactMode : !compactMode;
-  }
+  toolbarModeSelect.value = compactMode ? 'compact' : 'popup';
   compactNote.hidden = !compactMode;
   if (!compactMode) {
     compactNote.textContent = '';
@@ -311,14 +308,10 @@ function renderModelSource() {
   modelButton.title = `Change model (currently ${label})`;
   modelSourceRow.hidden = !bundledModels.has(selectedModelId);
   const disabled = !isConnected() || Boolean(current) || sending;
-  for (const input of modelChoiceInputs) {
-    input.checked = input.value === selectedModelId;
-    input.disabled = disabled;
-  }
-  for (const input of modelSourceInputs) {
-    input.checked = input.value === modelSource;
-    input.disabled = disabled;
-  }
+  modelSelect.value = selectedModelId;
+  modelSelect.disabled = disabled;
+  modelSourceSelect.value = modelSource;
+  modelSourceSelect.disabled = disabled;
   modelButton.disabled = !isConnected();
   if (modelPanelOpen && (!isConnected() || Boolean(current) || sending)) {
     setModelPanel(false);
@@ -1038,23 +1031,17 @@ for (const button of modeButtons) {
   });
 }
 
-for (const input of modelChoiceInputs) {
-  input.addEventListener('change', () => {
-    if (input.checked) changeModel(input.value);
-  });
-}
+modelSelect.addEventListener('change', () => {
+  changeModel(modelSelect.value);
+});
 
-for (const input of modelSourceInputs) {
-  input.addEventListener('change', () => {
-    if (input.checked) changeModelSource(input.value);
-  });
-}
+modelSourceSelect.addEventListener('change', () => {
+  changeModelSource(modelSourceSelect.value);
+});
 
-for (const input of toolbarModeInputs) {
-  input.addEventListener('change', () => {
-    if (input.checked) void changeToolbarMode(input.value === 'compact');
-  });
-}
+toolbarModeSelect.addEventListener('change', () => {
+  void changeToolbarMode(toolbarModeSelect.value === 'compact');
+});
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes[COMPACT_MODE_KEY]) return;

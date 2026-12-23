@@ -93,87 +93,30 @@
       </div>
 
       <section id="model-panel" class="model-panel" aria-label="Qumo settings" hidden>
-        <div class="setting">
+        <label class="setting-row">
           <span id="model-label" class="setting-label">Model</span>
-          <div class="model-options" role="radiogroup" aria-labelledby="model-label">
-            <label
-              class="model-option"
-              title="Qwen3.5 4B — most accurate; needs about 3.9 GB of GPU memory"
-            >
-              <input
-                type="radio"
-                name="model-choice"
-                value="Qwen3.5-4B-q4f16_1-MLC"
-              />
-              <span class="model-option-name">Qwen3.5 4B</span>
-              <span class="model-option-note">Best accuracy</span>
-            </label>
-            <label
-              class="model-option"
-              title="Qwen3 4B — faster answers; needs about 3.4 GB of GPU memory"
-            >
-              <input
-                type="radio"
-                name="model-choice"
-                value="Qwen3-4B-q4f16_1-MLC"
-              />
-              <span class="model-option-name">Qwen3 4B</span>
-              <span class="model-option-note">Faster</span>
-            </label>
-            <label
-              class="model-option"
-              title="Qwen3 1.7B — lightest and fastest; needs about 2 GB of GPU memory"
-            >
-              <input
-                type="radio"
-                name="model-choice"
-                value="Qwen3-1.7B-q4f16_1-MLC"
-              />
-              <span class="model-option-name">Qwen3 1.7B</span>
-              <span class="model-option-note">Lightweight</span>
-            </label>
-          </div>
-        </div>
+          <select id="model-select" class="setting-select" name="model-choice">
+            <option value="Qwen3.5-4B-q4f16_1-MLC">Qwen3.5 4B · Best accuracy</option>
+            <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B · Faster</option>
+            <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B · Lightweight</option>
+          </select>
+        </label>
 
-        <div id="model-source-row" class="setting setting-source" hidden>
+        <label id="model-source-row" class="setting-row" hidden>
           <span id="source-label" class="setting-label">Source</span>
-          <div class="source-options" role="radiogroup" aria-labelledby="source-label">
-            <label
-              class="source-option"
-              title="Use the model files included in this extension. No download."
-            >
-              <input type="radio" name="model-source" value="bundled" />
-              <span>Bundled</span>
-            </label>
-            <label
-              class="source-option"
-              title="Download the model once from Hugging Face, then load it from Brave's cache."
-            >
-              <input type="radio" name="model-source" value="remote" />
-              <span>Download once</span>
-            </label>
-          </div>
-        </div>
+          <select id="model-source-select" class="setting-select" name="model-source">
+            <option value="bundled">Bundled</option>
+            <option value="remote">Download once</option>
+          </select>
+        </label>
 
-        <div class="setting setting-toolbar">
+        <label class="setting-row">
           <span id="toolbar-label" class="setting-label">Toolbar</span>
-          <div class="source-options" role="radiogroup" aria-labelledby="toolbar-label">
-            <label
-              class="source-option"
-              title="Click the Qumo icon to open this popup."
-            >
-              <input type="radio" name="toolbar-mode" value="popup" checked />
-              <span>Popup</span>
-            </label>
-            <label
-              class="source-option"
-              title="Click the Qumo icon to solve the page's MCQs. The icon shows the answer letter and the badge shows the question number; [ and ] move between answers without opening any UI."
-            >
-              <input type="radio" name="toolbar-mode" value="compact" />
-              <span>Icon only</span>
-            </label>
-          </div>
-        </div>
+          <select id="toolbar-mode-select" class="setting-select" name="toolbar-mode">
+            <option value="popup">Popup</option>
+            <option value="compact">Icon only</option>
+          </select>
+        </label>
         <p id="compact-note" class="setting-note" hidden></p>
       </section>
 

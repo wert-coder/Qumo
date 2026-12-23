@@ -19,7 +19,7 @@ WebGPU.** Click the pinned toolbar icon to ask in a compact popup, or switch the
 toolbar to **Icon only** and get multiple-choice answers right on the icon — no
 window to open. No account, no API key, no backend, no telemetry.
 
-> **Status:** early `v0.2.0`, tested on Apple Silicon macOS with Brave and WebGPU.
+> **Status:** early `v0.3.0`, tested on Apple Silicon macOS with Brave and WebGPU.
 > Benchmarks below are sample results from fixed test pages, not a guarantee of
 > accuracy on unseen questions. See [Limits](#limits).
 >
@@ -38,7 +38,8 @@ window to open. No account, no API key, no backend, no telemetry.
 ## Highlights
 
 - **Native toolbar popup** — compact 360 px popup with a calm monochrome
-  light/dark interface, collapsible model panel, and streaming replies.
+  light/dark interface, a collapsible settings panel with single-line Model,
+  Source, and Toolbar dropdowns, and streaming replies.
 - **Reads the page automatically** — uses selected text if present, otherwise
   the visible page text (Google Docs go through their text export). A context
   line shows exactly what was read.

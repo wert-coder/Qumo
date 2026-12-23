@@ -195,8 +195,8 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'hello'/);
   assert.match(source, /type:\s*'set-model-source'/);
   assert.match(source, /type:\s*'set-model'/);
-  assert.match(source, /input\.value === modelSource/);
-  assert.match(source, /input\.value === selectedModelId/);
+  assert.match(source, /modelSourceSelect\.value = modelSource/);
+  assert.match(source, /modelSelect\.value = selectedModelId/);
   assert.match(source, /getModel\(selectedModelId\)\.label/);
   assert.match(source, /aria-expanded/);
   assert.match(source, /chrome\.storage\.local\s*\.set\(/);

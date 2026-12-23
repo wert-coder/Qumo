@@ -5,6 +5,14 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.3.0 — 2026-12-23
+
+- Decluttered the popup settings panel: the three radio lists for model,
+  source, and toolbar mode are replaced by three single-line dropdowns
+  (`Model`, `Source`, `Toolbar`). Less of the panel is visible at once, with
+  the same choices and keyboard accessibility, and the popup padding/gaps were
+  tightened slightly.
+
 ## v0.2.0 — 2026-12-23
 
 - Started systematic release versioning: package, lockfile, and manifest now
