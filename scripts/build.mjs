@@ -70,6 +70,8 @@ async function copyStaticFiles() {
   await cp(path.join(SRC, 'offscreen.html'), path.join(DIST, 'offscreen.html'));
   await cp(path.join(SRC, 'styles.css'), path.join(DIST, 'styles.css'));
   await cp(path.join(SRC, 'icons'), path.join(DIST, 'icons'), { recursive: true });
+  await cp(path.join(ROOT, 'LICENSE'), path.join(DIST, 'LICENSE'));
+  await cp(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(DIST, 'THIRD_PARTY_NOTICES.md'));
 }
 
 async function copyRuntimeLibs() {

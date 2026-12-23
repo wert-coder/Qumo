@@ -595,22 +595,61 @@ Acceptance checks:
       `Alt+Shift+Q` presses, and screenshot/overflow check at real display
       scaling.
 
+## Follow-up — MIT license and fast no-Node Windows installer (2026-12-23, `fast-windows-installer`, v0.10.0)
+
+Requested: choose/add a license (MIT or a better suggestion), and make the
+Windows installer fast without Node.js, extracting to a best-practice location,
+opening the extensions page, and guiding the user. Also clarify Cloudflare
+Workers AI login/privacy.
+
+- [x] Add MIT `LICENSE` (`Copyright (c) 2026 Qumo contributors`),
+      `"license": "MIT"` in `package.json` and the lockfile, README license
+      badge/section, and `THIRD_PARTY_NOTICES.md` for bundled
+      `@mlc-ai/web-llm` 0.2.89 (Apache-2.0); `npm run build` copies both files
+      into `dist/` and `scripts/package.mjs` requires them.
+- [x] Rewrite `install-windows.cmd` as an ASCII/CRLF wrapper for
+      `scripts/install-windows.ps1` (PowerShell 5.1+, no Node.js, no
+      administrator rights): queries the latest GitHub Release, downloads
+      `qumo-v*-download-once.zip`, verifies the reported SHA-256 digest,
+      extracts with staging/rollback to `%LOCALAPPDATA%\Programs\Qumo`,
+      refuses drive roots/shared folders/non-Qumo non-empty folders, copies the
+      path to the clipboard, launches the default or first installed Chromium
+      browser at its extensions page, and prints Developer mode → Load unpacked
+      steps. Supports `-InstallDir`, `-ZipFile`, `-NoOpen`, and `GITHUB_TOKEN`
+      for private repositories. `scripts/install.mjs` stays as the source-build
+      helper (`npm run install:local`).
+- [x] Document Cloudflare Workers AI via **Custom API** and the OAuth limits /
+      privacy boundary in README and `docs/DECISIONS.md`; no provider or OAuth
+      code added.
+- [x] Update README install/troubleshooting/code map, CHANGELOG (`v0.10.0`),
+      `docs/DECISIONS.md`, and `docs/PROGRESS.md`; re-render hero banners with
+      `v0.10.0`.
+- [x] Unit tests 141/141; full 3-model build succeeds; download-once
+      `release/qumo-v0.10.0-download-once.zip` built and extracted. PowerShell
+      7.7.1 on macOS verified local `-ZipFile` install, online latest-release
+      download with `GITHUB_TOKEN` + SHA-256 verification, in-place update, and
+      non-Qumo folder rejection. Isolated headless Brave load of the extracted
+      v0.10.0 zip verified.
+- [ ] Manual checks: on physical Windows 10/11, double-click
+      `install-windows.cmd` with PowerShell 5.1 (public repo or `GITHUB_TOKEN`),
+      confirm download/digest/extract, clipboard, browser extensions page
+      launch, Developer mode → Load unpacked, popup/model/API/shortcuts; also
+      test `-InstallDir`, `-ZipFile`, `-NoOpen`, and in-place update. Normal
+      Brave and real API-provider checks remain manual.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
-- **Faster/simpler Windows installer (plan only; implement after user answers).**
-  Current path requires Node.js 20+, `npm ci`, a ~2.27 GB model download, and a
-  long build. Plan being presented to the user before any installer code is
-  written.
-- **Cloudflare Workers AI for answers (clarify intent before code).** Direct
-  Workers AI is OpenAI-compatible at
-  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` with a
-  scoped API token, so it already works via **Run on → API → Custom API**.
-  A dedicated preset (Account ID field, default model) and docs are possible
-  later; no provider changes made yet. AI Gateway only adds value with header
-  support for authenticated gateways.
+- **Cloudflare Workers AI preset (awaiting user choice).** Documentation now
+  explains the working **Run on → API → Custom API** setup
+  (`https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` with a
+  Workers AI Read token and a `@cf/...` model). A dedicated preset (Account ID
+  field, default model, connection test) is possible but not implemented;
+  "Sign in with Cloudflare" OAuth is blocked on a registered public client and
+  verified domain/redirect setup that an unpacked, serverless extension does not
+  have.
 - **WiFi/proxy privacy routing (deferred).** Research found `chrome.proxy`
   needs a broad non-optional permission and affects the whole profile; safer
   later options are a user-managed VPN/HTTPS proxy or trusted self-hosted

@@ -1,7 +1,7 @@
-// Cross-platform installer used by install-windows.cmd and available on macOS
-// and Linux. It checks Node, installs dependencies, optionally downloads model
-// files, builds dist/, and prints the Load unpacked steps. Pure helpers are
-// exported for unit tests.
+// Cross-platform source-build helper used by `npm run install:local` on
+// macOS, Linux, and Windows. It checks Node, installs dependencies, optionally
+// downloads model files, builds dist/, and prints Load unpacked steps. Pure
+// helpers are exported for unit tests.
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';

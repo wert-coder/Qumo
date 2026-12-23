@@ -81,14 +81,72 @@ test('installer next steps point at dist and the Load unpacked flow', () => {
   assert.match(usage(), /--download-once/);
 });
 
-test('install-windows.cmd is ASCII, calls the installer, and points at releases', async () => {
+test('install-windows.cmd is ASCII, CRLF, and calls the no-Node PowerShell installer', async () => {
   const buffer = await readFile(path.join(ROOT, 'install-windows.cmd'));
   assert.ok([...buffer].every((byte) => byte < 128), 'batch file must stay ASCII');
   const source = buffer.toString('ascii');
-  assert.match(source, /node scripts\\install\.mjs %\*/);
-  assert.match(source, /where node/);
+  assert.match(source, /\r\n/);
+  assert.ok(!/(^|[^\r])\n/.test(source), 'batch file must use CRLF line endings');
+  assert.match(
+    source,
+    /powershell\.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\\install-windows\.ps1" %\*/,
+  );
+  assert.match(source, /where powershell\.exe/);
   assert.match(source, /releases\/latest/);
   assert.match(source, /pause/);
+  assert.match(source, /exit \/b %QUMO_RC%/);
+  assert.doesNotMatch(source, /node\s+scripts\\install\.mjs/);
+  assert.doesNotMatch(source, /where node\b/);
+});
+
+test('install-windows.ps1 downloads the latest download-once release into the per-user Programs folder', async () => {
+  const buffer = await readFile(path.join(ROOT, 'scripts', 'install-windows.ps1'));
+  assert.ok([...buffer].every((byte) => byte < 128), 'PowerShell installer must stay ASCII');
+  const source = buffer.toString('ascii');
+  assert.match(source, /#requires -Version 5\.1/);
+  assert.match(source, /\$Repo = 'wert-coder\/Qumo'/);
+  assert.match(source, /https:\/\/api\.github\.com\/repos\/\$Repo\/releases\/latest/);
+  assert.ok(source.includes('^qumo-v\\d+\\.\\d+\\.\\d+-download-once\\.zip$'));
+  assert.match(source, /LocalApplicationData/);
+  assert.ok(source.includes("'Programs\\Qumo'"));
+  assert.match(source, /Invoke-RestMethod/);
+  assert.ok(source.includes('$env:GITHUB_TOKEN'));
+  assert.ok(source.includes("'Accept' = 'application/octet-stream'"));
+  assert.ok(source.includes('/releases/assets/$assetId'));
+  assert.match(source, /Invoke-WebRequest[\s\S]*?UseBasicParsing/);
+  assert.match(source, /Get-FileHash[\s\S]*?SHA256/);
+  assert.match(source, /Expand-Archive/);
+  assert.match(source, /\[string\]\$ZipFile = ''/);
+  assert.match(source, /Test-Path -LiteralPath \$zipPath -PathType Leaf/);
+  for (const file of [
+    'manifest.json',
+    'background.js',
+    'popup.js',
+    'offscreen.js',
+    'worker.js',
+    'popup.html',
+    'offscreen.html',
+    'styles.css',
+  ]) {
+    assert.ok(source.includes(`'${file}'`), `missing required-file check for ${file}`);
+  }
+  assert.match(source, /Set-Clipboard -Value \$installPath/);
+  assert.match(source, /UserChoice/);
+  for (const page of [
+    'brave://extensions',
+    'chrome://extensions',
+    'edge://extensions',
+    'vivaldi://extensions',
+    'opera://extensions',
+  ]) {
+    assert.ok(source.includes(page), `missing browser page ${page}`);
+  }
+  assert.match(source, /Start-Process -FilePath \$exe -ArgumentList \$def\.Page/);
+  assert.match(source, /Developer mode/);
+  assert.match(source, /Load unpacked/);
+  assert.match(source, /UserProfile/);
+  assert.match(source, /ApplicationData/);
+  assert.doesNotMatch(source, /RunAsAdministrator|Verb RunAs|Start-Process[^\n]*-Verb RunAs/);
 });
 
 test('package.json exposes installer and packager scripts', async () => {

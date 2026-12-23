@@ -10,7 +10,8 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="138 unit tests passing" src="https://img.shields.io/badge/tests-138_passing-15803d?style=flat-square">
+  <img alt="141 unit tests passing" src="https://img.shields.io/badge/tests-141_passing-15803d?style=flat-square">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
 **Qumo is a minimal extension for Brave, Chrome, Edge, and other Chromium
@@ -22,19 +23,20 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.9.0`, tested on Apple Silicon macOS with WebGPU in Brave
-> and Chrome for Testing (isolated headless profiles). Edge, Vivaldi, Opera,
-> Chromium, Windows, and Linux use the same Chromium engine but are not
-> independently verified. API mode was verified in isolated headless browsers
-> against a local OpenAI-compatible mock server; connecting a real provider
-> from a normal browser profile is still a manual check. The `Alt+Shift+P`
-> shortcut is registered in the manifest and opens the popup through
-> `chrome.action.openPopup` in isolated headless browsers; a physical keypress
-> is still a manual check. The Windows release zip, `install-windows.cmd`, Node
-> installer, and zip packager are implemented and their cross-platform parts
-> were verified on macOS; a run on a physical Windows PC is still pending.
-> Benchmarks below are sample results from fixed test pages, not a guarantee of
-> accuracy on unseen questions. See [Limits](#limits).
+> **Status:** early `v0.10.0`, tested on Apple Silicon macOS with WebGPU in
+> Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
+> Opera, Chromium, Windows, and Linux use the same Chromium engine but are
+> not independently verified. API mode was verified in isolated headless
+> browsers against a local OpenAI-compatible mock server; connecting a real
+> provider from a normal browser profile is still a manual check. The
+> `Alt+Shift+P` shortcut is registered in the manifest and opens the popup
+> through `chrome.action.openPopup` in isolated headless browsers; a physical
+> keypress is still a manual check. The Windows release zip, no-Node
+> `install-windows.cmd` (PowerShell), source-build helper, and zip packager
+> are implemented and their testable parts were exercised on macOS; a run on a
+> physical Windows PC is still pending. Benchmarks below are sample results
+> from fixed test pages, not a guarantee of accuracy on unseen questions. See
+> [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -93,9 +95,10 @@ API mode sends page text and questions only to the endpoint you choose.
 - **Per-page history** — conversations are saved locally per page. **Clear**
   removes the current page's thread; **Stop** keeps the partial reply.
 - **Easy install (including Windows)** — download the ready-to-load
-  `qumo-v<version>-download-once.zip` from GitHub Releases (no Node.js
-  needed), or on Windows double-click `install-windows.cmd` to build a fully
-  bundled offline copy. See [Install](#install).
+  `qumo-v<version>-download-once.zip` from GitHub Releases, or on Windows
+  double-click `install-windows.cmd` (no Node.js) to download and unpack it
+  into `%LOCALAPPDATA%\Programs\Qumo`, copy the path, and open the extensions
+  page. See [Install](#install).
 - **Chromium browsers** — works in Brave, Google Chrome, Microsoft Edge,
   Chromium, Vivaldi, and Opera. Shortcut hints and engine messages adapt to the
   browser you are using. See [Supported browsers](#supported-browsers).
@@ -123,7 +126,8 @@ Check important answers.
 - Optional for API mode: an OpenAI-compatible API such as OpenAI, OpenRouter,
   Groq, a local Ollama server, or a custom endpoint.
 - Node.js 20+ (tested with Node 24) only for source builds and
-  `install-windows.cmd`; the release zip needs no Node.js.
+  `npm run install:local`; the release zip and Windows `install-windows.cmd`
+  need no Node.js.
 - Disk: ~11 GB free for a fully bundled build with all three models (~5.4 GB
   in `dist/` plus ~5.4 GB when the browser copies them into its cache), or
   ~33 MB for a download-once build plus the weights of the models you load.
@@ -167,34 +171,55 @@ the browser fetches the local model from Hugging Face the first time you use it
 (Qwen3.5 4B by default, ~2.27 GB) and caches it. Optional API mode works right
 away without downloading a local model.
 
-### Option B — Windows one-click installer (bundled offline model)
+### Option B — Windows one-click installer (no Node.js)
 
-Requires [Node.js 20+](https://nodejs.org/) (LTS). No administrator rights are
-needed.
+Needs Windows 10 or 11 (Windows PowerShell 5.1 is built in). No administrator
+rights and no Node.js are needed.
 
-1. Download this repository (`Code` → `Download ZIP`) or clone it, and extract
-   it if you downloaded a zip.
+1. Download this repository (`Code` → `Download ZIP`) and extract it, or clone
+   it if you already use Git.
 2. Double-click **`install-windows.cmd`** in the repository folder. If you
    prefer a terminal, open Command Prompt in that folder and run
    `install-windows.cmd` instead.
-3. The script checks Node.js, runs `npm ci`, downloads the default model
-   (Qwen3.5 4B, ~2.27 GB), builds `dist\`, and prints the path.
-4. In your browser, open the extensions page (`brave://extensions`,
-   `chrome://extensions`, or `edge://extensions`), turn on **Developer mode**,
-   click **Load unpacked**, select `dist\`, and pin **Qumo**.
+3. The installer asks GitHub for the latest release, downloads
+   `qumo-v<version>-download-once.zip` (~33 MB), verifies its SHA-256 digest
+   when GitHub publishes one, and extracts it to
+   `%LOCALAPPDATA%\Programs\Qumo`.
+4. It copies that folder path to your clipboard and tries to open an installed
+   Chromium browser (your default browser if it is Brave, Chrome, Edge,
+   Chromium, Vivaldi, or Opera; otherwise the first one it finds) at that
+   browser's extensions page.
+5. On the extensions page, turn on **Developer mode**, click **Load unpacked**,
+   paste the path (or choose `%LOCALAPPDATA%\Programs\Qumo`), and pin
+   **Qumo**.
+
+This installs the **download-once** build: no model weights are included, and
+the browser downloads Qwen3.5 4B (~2.27 GB) on first use and caches it.
+
+Chromium does not let extensions, scripts, or administrators silently install
+an unpacked extension or turn on Developer mode — that final **Load unpacked**
+confirmation is always yours. The installer therefore avoids UAC/admin prompts
+and automates everything it safely can.
 
 Options (from Command Prompt in the repository folder):
 
 ```bat
-install-windows.cmd --models all    # bundle all three models (~5.4 GB)
-install-windows.cmd --models none   # download-once build (~33 MB, no model download)
-install-windows.cmd --help
+install-windows.cmd -InstallDir "D:\Apps\Qumo"   # choose another unpacked folder
+install-windows.cmd -ZipFile "%USERPROFILE%\Downloads\qumo-v<version>-download-once.zip"
+install-windows.cmd -NoOpen                      # skip opening the extensions page
 ```
 
-`--models` also accepts a specific model ID. The `.cmd` file is a small
-double-click wrapper around the cross-platform `scripts/install.mjs`; on
-macOS/Linux you can run the same installer with
-`npm run install:local -- --models default` (or `all` / `none`).
+If the repository is private, GitHub's anonymous release API returns 404. Either
+make the repository public, or download the release zip through a signed-in
+browser and pass it with `-ZipFile`, or set `GITHUB_TOKEN` to a token that can
+read releases (`set GITHUB_TOKEN=...` in Command Prompt) before running the
+installer.
+
+Re-run `install-windows.cmd` to update an existing Qumo folder in place. For
+an offline bundled build (model weights on disk, Node.js 20+), use
+`npm run install:local -- --models default` (or `all` / `none`) or the manual
+build in Option C. `scripts/install.mjs` remains the cross-platform
+source-build helper.
 
 ### Option C — Manual build (macOS, Linux, or Windows)
 
@@ -410,6 +435,21 @@ Things to know:
   for example `OLLAMA_ORIGINS=chrome-extension://* ollama serve`. On Windows
   PowerShell set `$env:OLLAMA_ORIGINS="chrome-extension://*"` before
   `ollama serve`.
+- **Cloudflare Workers AI:** Qumo has no separate Cloudflare preset yet, but
+  Workers AI exposes an OpenAI-compatible endpoint that works with **Custom
+  API**. In the Cloudflare dashboard, copy your Account ID and create an API
+  token with **Workers AI Read** permission, then set
+  **Endpoint** to
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` and
+  **Model** to `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (or another Workers
+  AI model) with that token as the **API key**. Page text and questions then
+  go directly to Cloudflare; Qumo's key is stored locally like any other API
+  key. Cloudflare's Workers AI data-usage policy says standard inference has
+  zero data retention and is not used for training, while limited operational
+  metadata (such as request size, token counts, and timestamps) may be
+  retained. Cloudflare's OAuth client flow is not built in: it needs a
+  registered public client, verified redirect/domain setup, and token
+  handling that does not fit an unpacked, serverless extension.
 - **Custom API:** the endpoint must implement OpenAI-style
   `POST <base URL>/chat/completions` (streaming SSE or a plain JSON response).
   Only `https://` URLs, or `http://` on `localhost` / `127.0.0.1`, are accepted.
@@ -429,11 +469,23 @@ Things to know:
   into the browser's cache without contacting Hugging Face. Download-once builds
   fetch weights from Hugging Face on first use. In API mode, requests go only
   to the endpoint you configured.
+- **What network observers can see in API mode.** API requests go over HTTPS
+  directly to your configured host (for example `api.cloudflare.com`). Someone
+  observing your network path — an ISP, Wi-Fi administrator, VPN/proxy, or
+  employer — can see connection metadata such as the server name/IP, timing,
+  and request/response sizes, and can tell which provider you connect to; they
+  may infer an interactive AI workload from traffic patterns, but request paths,
+  page text, questions, answers, and API keys are encrypted. They cannot read
+  the content unless they can intercept TLS (for example a device-installed
+  certificate or malware). The provider itself receives and processes the
+  prompts and responses; Qumo has no server and receives nothing.
 - **Installing from source.** `npm ci` downloads packages from the npm
   registry, `npm run model:download` fetches weights from Hugging Face, and the
   first build fetches the pinned WebAssembly runtimes from GitHub into the
-  local `vendor/` folder. `install-windows.cmd` and `npm run package` are local
-  Node scripts with no telemetry; Qumo sends nothing during install except
+  local `vendor/` folder. `install-windows.cmd` runs Windows PowerShell, calls
+  GitHub's release API, and downloads the release zip from GitHub; it sends no
+  telemetry. `scripts/install.mjs` and `npm run package` are local Node
+  scripts with no telemetry; Qumo sends nothing else during install except
   those downloads.
 - **Reading only on demand.** Page text is read when you open the popup, press
   **Read again**, or, in **Minimal** (icon-only) mode, click the Qumo icon on a
@@ -585,11 +637,14 @@ flowchart LR
   Vivaldi, Opera); Firefox and Safari are not supported. Verified on Apple
   Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
   Edge, Vivaldi, Opera, Windows, and Linux checks are still pending.
-- **Windows install:** the release zip, `install-windows.cmd`, cross-platform
-  Node installer, and zip packager are implemented. The installer, packager,
-  and ZIP logic are covered by Node unit tests, and the extracted release zip
-  ran in isolated headless Brave on macOS; the `.cmd` wrapper and full flow
-  have not been run on a physical Windows PC yet.
+- **Windows install:** the release zip, no-Node `install-windows.cmd`
+  (PowerShell), cross-platform source-build helper, and zip packager are
+  implemented. Node unit tests cover the packager, ZIP logic, and installer
+  source contracts. The extracted release zip ran in isolated headless Brave on
+  macOS, and the PowerShell installer downloaded, SHA-256 verified, extracted,
+  and updated Qumo on macOS with PowerShell 7.7.1. The `.cmd` wrapper, Windows
+  PowerShell 5.1, clipboard/browser launch, and physical Windows paths have not
+  been run on a Windows PC yet.
 - **Test coverage:** browser checks used Chromium DevTools protocol on isolated
   profiles (headless Brave and Chrome for Testing) and accessibility automation
   in normal Brave, not a physical toolbar click. WebGPU speed varies by
@@ -679,19 +734,46 @@ notice is not legal advice.
   settings panel and allow access to that host, check the URL and network, and
   make sure a local server is running. For Ollama, see the origin note under
   [Optional API mode](#optional-api-mode).
-- **Windows: `'node' is not recognized`:** install Node.js 20+ LTS from
-  https://nodejs.org/ and run `install-windows.cmd` again, or use the release
-  zip instead (it needs no Node.js).
-- **Windows: double-clicking `install-windows.cmd` does nothing or is blocked:**
-  open Command Prompt in the repository folder and run `install-windows.cmd`.
-  If the file came from a downloaded zip, right-click it → Properties →
-  **Unblock** first. You can also run `node scripts\install.mjs` directly.
+- **Windows: `'node' is not recognized`:** you ran a source-build command
+  (`npm ...` or `node scripts\install.mjs`). Install Node.js 20+ LTS from
+  https://nodejs.org/ if you want a bundled build, or use the release zip /
+  `install-windows.cmd` instead — they need no Node.js.
+- **Windows: `install-windows.cmd` does nothing, closes immediately, or is
+  blocked:** if the file came from a downloaded zip, right-click it →
+  Properties → **Unblock** first. Then open Command Prompt in the repository
+  folder and run `install-windows.cmd`; if PowerShell is restricted, run
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1`.
+  No administrator rights are needed.
+- **Windows: `Setup failed: No download-once zip asset...` or a network/API
+  error:** GitHub's release API may be unavailable or rate-limited, or the
+  repository may be private (anonymous requests get 404). Download the latest
+  `qumo-v<version>-download-once.zip` from
+  https://github.com/wert-coder/Qumo/releases/latest, then pass it with
+  `install-windows.cmd -ZipFile "%USERPROFILE%\Downloads\qumo-v<version>-download-once.zip"`,
+  or set `GITHUB_TOKEN` before running the installer. You can also extract the
+  zip manually and load the extracted folder unpacked.
+- **Windows: `The folder already exists and is not a Qumo install`:** pass a
+  new or empty folder, for example
+  `install-windows.cmd -InstallDir "D:\Apps\Qumo"`.
 - **`Manifest file is missing or unreadable`:** when loading unpacked, select
   the folder that directly contains `manifest.json` (`dist\` for source
-  builds, or the extracted release folder), not its parent folder.
+  builds, or `%LOCALAPPDATA%\Programs\Qumo` / the extracted release folder),
+  not its parent folder. If the browser did not open the extensions page,
+  copy `%LOCALAPPDATA%\Programs\Qumo` into the folder picker's address bar.
 - **PowerShell says `QUMO_BUNDLE_MODEL` is not recognized:** that syntax is for
   macOS/Linux shells. Use `$env:QUMO_BUNDLE_MODEL="0"; npm run build` in
   PowerShell or `set "QUMO_BUNDLE_MODEL=0" && npm run build` in Command Prompt.
+
+## License
+
+Qumo's own code is released under the [MIT License](LICENSE). You may use,
+modify, and share it, including commercially, with attribution and without
+warranty.
+
+Built extension packages also include the bundled `@mlc-ai/web-llm` library
+under its Apache License 2.0; see
+[third-party notices](THIRD_PARTY_NOTICES.md). Model weights downloaded from
+Hugging Face are governed by each model's own license.
 
 ## Development
 
@@ -702,7 +784,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (138)
+npm test                                        # Node unit tests (141)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -730,12 +812,15 @@ src/answer.js         Thinking-block stripping, option/recall mapping, formattin
 src/models.js         Model metadata, bundle manifests, model/source choices
 scripts/build.mjs     esbuild bundle, static assets, wasm, optional model bundle
 scripts/fetch-model.mjs  Developer helper to populate models/
-scripts/install.mjs   Cross-platform installer used by install-windows.cmd
+scripts/install.mjs   Cross-platform source-build helper (npm run install:local)
+scripts/install-windows.ps1  No-Node Windows installer: download once, extract, guide
 scripts/package.mjs   Packages dist/ into release/ with version checks
 scripts/version.mjs   Bumps package, lockfile, and manifest versions together
 scripts/zip.mjs       Pure Node stored ZIP/ZIP64 writer
-test/                 Node test suites (17 files, including popup UX hooks)
-install-windows.cmd   Windows double-click wrapper for scripts/install.mjs
+test/                 Node test suites (18 files, incl. popup, installer, license)
+install-windows.cmd   Windows double-click wrapper for scripts/install-windows.ps1
+LICENSE               MIT License
+THIRD_PARTY_NOTICES.md  License notice for bundled third-party software
 ```
 
 More detail:
