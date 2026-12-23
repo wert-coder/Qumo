@@ -5,6 +5,9 @@
   "description": "Ask about the current page with a local AI model, right from the Brave toolbar.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "offscreen", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Qumo",
     "default_popup": "popup.html",
@@ -13,6 +16,15 @@
       "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
+    }
+  },
+  "commands": {
+    "toggle-compact": {
+      "suggested_key": {
+        "default": "Alt+Shift+Q",
+        "mac": "Alt+Shift+Q"
+      },
+      "description": "Switch between the Qumo popup and icon-only mode"
     }
   },
   "icons": {

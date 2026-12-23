@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildGoogleDocsExportUrl,
   buildPageContext,
+  captureTabPage,
   classifyGoogleDocsResult,
   extractPageFromTab,
   fetchGoogleDocFromTab,
@@ -188,6 +189,67 @@ test('classifyGoogleDocsResult reports sign-in and error pages', () => {
     classifyGoogleDocsResult({ error: 'network down' }).message,
     /Could not export/,
   );
+});
+
+test('captureTabPage shares page, Google Docs, and error capture paths', async () => {
+  await assert.rejects(() => captureTabPage({}, {}), /No active tab/);
+
+  const calls = [];
+  const scriptingFor = (result) => ({
+    async executeScript(options) {
+      calls.push(options);
+      return [{ result }];
+    },
+  });
+
+  const selection = await captureTabPage(
+    { id: 7, url: 'https://example.com/article' },
+    scriptingFor({ kind: 'selection', text: '  picked words  ', totalChars: 16 }),
+  );
+  assert.equal(calls[0].target.tabId, 7);
+  assert.equal(calls[0].func, extractPageFromTab);
+  assert.equal(selection.status, 'captured');
+  assert.equal(selection.kind, 'selection');
+  assert.equal(selection.label, 'selection');
+  assert.equal(selection.text, 'picked words');
+  assert.equal(selection.truncated, false);
+
+  const empty = await captureTabPage(
+    { id: 8, url: 'https://example.com/empty' },
+    scriptingFor({ kind: 'page', text: '   ', totalChars: 3 }),
+  );
+  assert.deepEqual(empty, { status: 'empty', label: 'page' });
+
+  const googleDoc = await captureTabPage(
+    { id: 9, url: 'https://docs.google.com/document/d/abc/edit' },
+    scriptingFor({
+      ok: true,
+      status: 200,
+      finalUrl: 'https://docs.google.com/document/d/abc/export?format=txt',
+      contentType: 'text/plain',
+      text: 'Doc body\n',
+      totalChars: 9,
+    }),
+  );
+  assert.equal(calls.at(-1).func, fetchGoogleDocFromTab);
+  assert.deepEqual(calls.at(-1).args[0], 'https://docs.google.com/document/d/abc/export?format=txt');
+  assert.equal(googleDoc.status, 'captured');
+  assert.equal(googleDoc.label, 'google doc');
+  assert.equal(googleDoc.text, 'Doc body');
+
+  const googleDocError = await captureTabPage(
+    { id: 10, url: 'https://docs.google.com/document/d/abc/edit' },
+    scriptingFor({
+      ok: false,
+      status: 403,
+      finalUrl: '',
+      contentType: '',
+      text: '',
+      totalChars: 0,
+    }),
+  );
+  assert.equal(googleDocError.status, 'error');
+  assert.match(googleDocError.message, /sign-in required/);
 });
 
 test('buildPageContext keeps captured structured questions for pages only', () => {

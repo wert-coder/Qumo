@@ -182,10 +182,12 @@ test('worker replaces remote model_lib with the local bundled wasm', async () =>
 
 test('popup captures the active page and keeps the engine in an offscreen document', async () => {
   const source = await readSource('popup.js');
+  const captureSource = await readSource('page-capture.js');
   assert.match(source, /chrome\.tabs\.query\(\{\s*active:\s*true/);
-  assert.match(source, /chrome\.scripting\.executeScript\(\{/);
-  assert.match(source, /func:\s*extractPageFromTab/);
-  assert.match(source, /func:\s*fetchGoogleDocFromTab/);
+  assert.match(source, /captureTabPage\(tab, chrome\.scripting\)/);
+  assert.match(captureSource, /scripting\.executeScript\(\{/);
+  assert.match(captureSource, /func:\s*extractPageFromTab/);
+  assert.match(captureSource, /func:\s*fetchGoogleDocFromTab/);
   assert.match(source, /chrome\.offscreen\s*\.createDocument\(\{/);
   assert.match(source, /reasons:\s*\['WORKERS',\s*'LOCAL_STORAGE'\]/);
   assert.match(source, /chrome\.runtime\.connect\(\{\s*name:\s*PORT_NAME\s*\}\)/);

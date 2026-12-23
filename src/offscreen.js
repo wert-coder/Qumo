@@ -151,6 +151,8 @@ function publicState() {
           id: current.id,
           pageKey: current.pageKey,
           mode: current.mode,
+          contextKey: current.contextKey || '',
+          total: Number.isFinite(current.total) ? current.total : 0,
           startedAt: current.startedAt,
           text: current.text,
           stopRequested: current.stopRequested,
@@ -339,6 +341,7 @@ async function generate(run, { question, page, historyBefore }) {
         pageKey: run.pageKey,
         requestId: run.id,
         text: run.text,
+        complete: true,
       });
     };
     for (let index = 0; index < questions.length; index += 1) {
@@ -372,6 +375,7 @@ async function generate(run, { question, page, historyBefore }) {
                 pageKey: run.pageKey,
                 requestId: run.id,
                 text: run.text,
+                complete: false,
               });
             },
           );
@@ -492,6 +496,7 @@ function startRun(message) {
     pageTitle,
     mode,
     contextKey,
+    total: mode === 'ask' ? 0 : selectQuestionsForPage(page, mode).length,
     route: mode === 'ask' && page ? routeAskQuestion(question, page, historyBefore) : null,
     startedAt: Date.now(),
     text: '',

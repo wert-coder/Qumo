@@ -1,0 +1,263 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_ACTION_ICON,
+  clampCompactIndex,
+  compactIconPath,
+  describeCompactState,
+  findLatestCompactAssistant,
+  mergeCompactAnswers,
+  nextCompactIndex,
+  parseCompactAnswers,
+} from '../src/compact.js';
+
+test('parseCompactAnswers reads formatted MCQ lines, Unsure, and labels', () => {
+  const answers = parseCompactAnswers(
+    [
+      '1. A. Mercury — closest planet to the Sun',
+      '2. C. Carbon dioxide — plants absorb it for photosynthesis',
+      '3. Unsure',
+      '4. Not in the page.',
+      'junk line',
+      '55. A. Out of range',
+      '6. B. False — not actually true',
+    ].join('\r\n'),
+  );
+  assert.deepEqual(
+    answers.map((answer) => ({
+      number: answer.number,
+      letter: answer.letter,
+      text: answer.text,
+      reason: answer.reason,
+      summary: answer.summary,
+    })),
+    [
+      {
+        number: 1,
+        letter: 'A',
+        text: 'Mercury',
+        reason: 'closest planet to the Sun',
+        summary: 'A. Mercury — closest planet to the Sun',
+      },
+      {
+        number: 2,
+        letter: 'C',
+        text: 'Carbon dioxide',
+        reason: 'plants absorb it for photosynthesis',
+        summary: 'C. Carbon dioxide — plants absorb it for photosynthesis',
+      },
+      { number: 3, letter: '?', text: 'Unsure', reason: '', summary: 'Unsure' },
+      {
+        number: 4,
+        letter: '?',
+        text: 'Not in the page.',
+        reason: '',
+        summary: 'Not in the page.',
+      },
+      {
+        number: 6,
+        letter: 'B',
+        text: 'False',
+        reason: 'not actually true',
+        summary: 'B. False — not actually true',
+      },
+    ],
+  );
+  assert.equal(answers[0].line, '1. A. Mercury — closest planet to the Sun');
+});
+
+test('parseCompactAnswers ignores a streaming last line unless complete', () => {
+  const text = '1. A. Mercury — closest\n2. C. Carbon diox';
+  assert.deepEqual(
+    parseCompactAnswers(text, { complete: false }).map((answer) => answer.number),
+    [1],
+  );
+  assert.deepEqual(
+    parseCompactAnswers(text, { complete: true }).map((answer) => answer.text),
+    ['Mercury', 'Carbon diox'],
+  );
+  assert.deepEqual(parseCompactAnswers(''), []);
+  assert.deepEqual(parseCompactAnswers('1. A. Incomplete', { complete: false }), []);
+});
+
+test('mergeCompactAnswers fills missing answers without replacing streamed ones', () => {
+  const streamed = parseCompactAnswers(
+    '1. A. Mercury — closest planet\n2. C. Carbon dioxide — taken in by plants',
+  );
+  const clipped = parseCompactAnswers('1. A. Mer');
+  const merged = mergeCompactAnswers(streamed, clipped);
+  assert.deepEqual(merged.map((answer) => answer.summary), [
+    'A. Mercury — closest planet',
+    'C. Carbon dioxide — taken in by plants',
+  ]);
+  const extended = mergeCompactAnswers(streamed, parseCompactAnswers('3. D. Pacific'));
+  assert.deepEqual(extended.map((answer) => answer.number), [1, 2, 3]);
+  assert.deepEqual(mergeCompactAnswers(null, streamed), streamed);
+});
+
+test('compact navigation clamps and wraps indexes', () => {
+  assert.equal(clampCompactIndex(-2, 4), 0);
+  assert.equal(clampCompactIndex(9, 4), 3);
+  assert.equal(clampCompactIndex(1, 0), 0);
+  assert.equal(clampCompactIndex(Number.NaN, 4), 0);
+  assert.equal(nextCompactIndex(0, 3, 1), 1);
+  assert.equal(nextCompactIndex(2, 3, 1), 0);
+  assert.equal(nextCompactIndex(0, 3, -1), 2);
+  assert.equal(nextCompactIndex(1, 0, 1), 0);
+  assert.equal(nextCompactIndex(1, 3, 0), 1);
+});
+
+test('icon paths cover letters A-F, question mark fallback, and default Qumo icons', () => {
+  for (const letter of ['A', 'b', 'C', 'd', 'E', 'f']) {
+    const key = letter.toLowerCase();
+    assert.deepEqual(compactIconPath(letter), {
+      16: `icons/compact/${key}-16.png`,
+      32: `icons/compact/${key}-32.png`,
+    });
+  }
+  assert.deepEqual(compactIconPath('?'), {
+    16: 'icons/compact/q-16.png',
+    32: 'icons/compact/q-32.png',
+  });
+  assert.deepEqual(compactIconPath(''), compactIconPath('?'));
+  assert.deepEqual(compactIconPath('Z'), compactIconPath('?'));
+  assert.deepEqual(DEFAULT_ACTION_ICON, {
+    16: 'icons/icon-16.png',
+    32: 'icons/icon-32.png',
+    48: 'icons/icon-48.png',
+    128: 'icons/icon-128.png',
+  });
+});
+
+test('findLatestCompactAssistant matches mode, context, and role', () => {
+  const messages = [
+    { role: 'assistant', mode: 'mcq', contextKey: 'page:a:1', content: '1. A. Old', ts: 1 },
+    { role: 'user', mode: 'mcq', contextKey: 'page:a:1', content: 'Answer the MCQs', ts: 2 },
+    { role: 'assistant', mode: 'mcq', contextKey: 'page:b:2', content: '1. B. Other', ts: 3 },
+    { role: 'assistant', mode: 'ask', contextKey: 'page:a:1', content: 'Answer', ts: 4 },
+    { role: 'assistant', mode: 'mcq', contextKey: 'page:a:1', content: '1. C. New', ts: 5 },
+  ];
+  assert.equal(
+    findLatestCompactAssistant(messages, 'page:a:1').content,
+    '1. C. New',
+  );
+  assert.equal(findLatestCompactAssistant(messages, 'page:missing:0'), null);
+  assert.equal(findLatestCompactAssistant(null, 'page:a:1'), null);
+});
+
+test('describeCompactState describes loading, answers, empty, and error states', () => {
+  const none = describeCompactState(null);
+  assert.equal(none.iconLetter, '');
+  assert.equal(none.badge, '');
+  assert.match(none.title, /click for MCQ answers/);
+
+  const loading = describeCompactState({
+    status: 'working',
+    answers: [],
+    detail: 'Preparing model 42%…',
+  });
+  assert.equal(loading.iconLetter, '');
+  assert.equal(loading.badge, '…');
+  assert.equal(loading.title, 'Qumo — Preparing model 42%…');
+
+  const solving = describeCompactState({
+    status: 'working',
+    answers: parseCompactAnswers('1. A. Mercury — closest planet'),
+    total: 3,
+    index: 0,
+  });
+  assert.equal(solving.iconLetter, 'A');
+  assert.equal(solving.badge, '1');
+  assert.match(solving.title, /Q1\/3 · solving 1\/3: A\. Mercury — closest planet/);
+  assert.match(solving.title, /click: next · \[ \/ \]: prev\/next/);
+
+  const ready = describeCompactState({
+    status: 'ready',
+    answers: parseCompactAnswers('1. A. Mercury — closest\n2. C. Carbon dioxide'),
+    total: 3,
+    index: 1,
+  });
+  assert.equal(ready.iconLetter, 'C');
+  assert.equal(ready.badge, '2');
+  assert.match(ready.title, /Q2\/3: C\. Carbon dioxide/);
+
+  const wrapped = describeCompactState({
+    status: 'ready',
+    answers: parseCompactAnswers('1. A. Mercury\n2. C. Carbon dioxide'),
+    index: 0,
+  });
+  assert.equal(wrapped.badge, '1');
+  assert.match(wrapped.title, /Q1\/2/);
+
+  const unsure = describeCompactState({
+    status: 'ready',
+    answers: parseCompactAnswers('1. Unsure'),
+    index: 0,
+  });
+  assert.equal(unsure.iconLetter, '?');
+  assert.equal(unsure.badge, '1');
+  assert.match(unsure.title, /Q1\/1: Unsure/);
+
+  const empty = describeCompactState({
+    status: 'ready',
+    answers: [],
+    total: 0,
+  });
+  assert.equal(empty.iconLetter, '?');
+  assert.equal(empty.badge, '0');
+  assert.equal(empty.empty, true);
+  assert.equal(empty.title, 'Qumo — no MCQs found on this page.');
+
+  const error = describeCompactState({
+    status: 'error',
+    message: "Can't read this page.",
+  });
+  assert.equal(error.iconLetter, '?');
+  assert.equal(error.badge, '!');
+  assert.equal(error.error, true);
+  assert.equal(error.badgeBackground, '#b91c1c');
+  assert.match(error.title, /Can't read this page/);
+});
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readSource = (file) => readFile(path.join(ROOT, 'src', file), 'utf8');
+
+test('background worker switches the popup off and paints only per-tab toolbar state', async () => {
+  const source = await readSource('background.js');
+  const offscreen = await readSource('offscreen.js');
+  assert.match(
+    source,
+    /chrome\.action\.setPopup\(\{ popup: compactMode \? '' : 'popup\.html' \}\)/,
+  );
+  assert.match(source, /chrome\.action\.onClicked\.addListener/);
+  assert.match(source, /chrome\.commands\.onCommand\.addListener/);
+  assert.match(source, /chrome\.action\.setIcon\(\{ tabId, path: iconForView\(view\) \}\)/);
+  assert.match(source, /chrome\.action\.setBadgeText\(\{ tabId, text: view\.badge \|\| '' \}\)/);
+  assert.match(source, /chrome\.action\.setTitle\(\{ tabId, title: view\.title \}\)/);
+  assert.match(source, /captureTabPage\(tab, chrome\.scripting\)/);
+  assert.match(source, /chrome\.storage\.session/);
+  assert.match(source, /type: 'qumo-compact-nav'/);
+  assert.match(source, /type: 'qumo-compact-keys'/);
+  assert.match(source, /__qumoCompactKeyState/);
+  assert.match(source, /state\.enabled = false|state\.enabled = Boolean\(message\.enabled\)/);
+  assert.match(source, /event\.key === '\[' \|\| event\.code === 'BracketLeft'/);
+  assert.match(source, /event\.key === '\]' \|\| event\.code === 'BracketRight'/);
+  assert.match(source, /message\.action === 'prev' \? -1 : message\.action === 'next' \? 1 : 0/);
+  assert.match(source, /func: installCompactKeyListener/);
+  const topFrameAt = source.indexOf('target: { tabId },');
+  const allFramesAt = source.indexOf('target: { tabId, allFrames: true }');
+  assert.ok(topFrameAt > 0 && allFramesAt > topFrameAt, 'top frame is scripted first');
+  assert.match(source, /chrome\.tabs\.sendMessage\(tabId, \{/);
+  assert.match(source, /type: 'qumo-compact-keys',\s*enabled/);
+  assert.match(source, /No tab with id/);
+  assert.match(source, /mode: 'mcq'/);
+  assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(source, /chrome\.contextMenus|<all_urls>|fetch\(['"]https?:/);
+  assert.match(offscreen, /contextKey: current\.contextKey \|\| ''/);
+  assert.match(offscreen, /total: Number\.isFinite\(current\.total\) \? current\.total : 0/);
+  assert.match(offscreen, /complete: true/);
+  assert.match(offscreen, /complete: false/);
+});

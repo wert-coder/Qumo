@@ -1,11 +1,5 @@
-import {
-  buildGoogleDocsExportUrl,
-  buildPageContext,
-  classifyGoogleDocsResult,
-  extractPageFromTab,
-  fetchGoogleDocFromTab,
-  MAX_RAW_PAGE_CHARS,
-} from './page-capture.js';
+import { captureTabPage } from './page-capture.js';
+import { COMPACT_MODE_KEY } from './compact.js';
 import {
   DEFAULT_MODEL_ID,
   MODEL_ID_KEY,
@@ -33,6 +27,8 @@ const modelPanel = document.querySelector('#model-panel');
 const modelSourceRow = document.querySelector('#model-source-row');
 const modelChoiceInputs = [...document.querySelectorAll('input[name="model-choice"]')];
 const modelSourceInputs = [...document.querySelectorAll('input[name="model-source"]')];
+const toolbarModeInputs = [...document.querySelectorAll('input[name="toolbar-mode"]')];
+const compactNote = document.querySelector('#compact-note');
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
 const chatEl = document.querySelector('#chat');
@@ -78,6 +74,8 @@ let connectionError = '';
 let modelPanelOpen = false;
 let mirroredModelId = '';
 let mirroredModelSource = '';
+let compactMode = false;
+let compactShortcut = '';
 
 function createConnectingModel() {
   return {
@@ -252,6 +250,54 @@ function setModelPanel(open) {
   modelPanelOpen = Boolean(open);
   modelPanel.hidden = !modelPanelOpen;
   modelButton.setAttribute('aria-expanded', modelPanelOpen ? 'true' : 'false');
+}
+
+function renderToolbarMode() {
+  for (const input of toolbarModeInputs) {
+    input.checked =
+      input.value === 'compact' ? compactMode : !compactMode;
+  }
+  compactNote.hidden = !compactMode;
+  if (!compactMode) {
+    compactNote.textContent = '';
+    return;
+  }
+  const back = compactShortcut
+    ? `Press ${compactShortcut} to switch back to the popup.`
+    : 'Set a shortcut at brave://extensions/shortcuts to switch back to the popup.';
+  compactNote.textContent = `Icon click: next answer · [ / ]: prev/next. ${back}`;
+}
+
+async function changeToolbarMode(nextCompact) {
+  if (nextCompact === compactMode) return;
+  const previous = compactMode;
+  compactMode = nextCompact;
+  renderToolbarMode();
+  try {
+    await chrome.storage.local.set({ [COMPACT_MODE_KEY]: nextCompact });
+  } catch (error) {
+    console.warn('[Qumo] Could not change the toolbar mode.', error);
+    compactMode = previous;
+    renderToolbarMode();
+    showNotice('Could not change the toolbar mode. Try again.');
+  }
+}
+
+async function loadToolbarSettings() {
+  try {
+    const stored = await chrome.storage.local.get(COMPACT_MODE_KEY);
+    compactMode = Boolean(stored[COMPACT_MODE_KEY]);
+  } catch (error) {
+    console.warn('[Qumo] Could not read the toolbar mode.', error);
+  }
+  try {
+    const commands = chrome.commands?.getAll ? await chrome.commands.getAll() : [];
+    compactShortcut =
+      commands.find((command) => command.name === 'toggle-compact')?.shortcut || '';
+  } catch (error) {
+    console.warn('[Qumo] Could not read the toolbar shortcut.', error);
+  }
+  renderToolbarMode();
 }
 
 function renderModelSource() {
@@ -495,40 +541,7 @@ function capturePage(tabArg) {
         }
       }
 
-      const exportUrl = tab.url ? buildGoogleDocsExportUrl(tab.url) : null;
-      if (exportUrl) {
-        const [injection] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: fetchGoogleDocFromTab,
-          args: [exportUrl, MAX_RAW_PAGE_CHARS],
-        });
-        const classified = classifyGoogleDocsResult(injection?.result);
-        if (!classified.ok) {
-          next = { status: 'error', message: classified.message };
-        } else {
-          const built = buildPageContext({
-            kind: 'page',
-            text: classified.result.text,
-            totalChars: classified.result.totalChars,
-          });
-          next = built.text
-            ? { status: 'captured', ...built, label: 'google doc' }
-            : { status: 'empty', label: 'Google Doc' };
-        }
-      } else {
-        const [injection] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: extractPageFromTab,
-          args: [MAX_RAW_PAGE_CHARS],
-        });
-        const built = buildPageContext(
-          injection?.result ?? { kind: 'page', text: '', totalChars: 0 },
-        );
-        const label = built.kind === 'selection' ? 'selection' : 'page';
-        next = built.text
-          ? { status: 'captured', ...built, label }
-          : { status: 'empty', label };
-      }
+      next = await captureTabPage(tab, chrome.scripting);
     } catch (error) {
       console.warn('[Qumo] Could not read the page.', error);
       next = { status: 'error', message: "Can't read this page." };
@@ -1037,6 +1050,18 @@ for (const input of modelSourceInputs) {
   });
 }
 
+for (const input of toolbarModeInputs) {
+  input.addEventListener('change', () => {
+    if (input.checked) void changeToolbarMode(input.value === 'compact');
+  });
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes[COMPACT_MODE_KEY]) return;
+  compactMode = Boolean(changes[COMPACT_MODE_KEY].newValue);
+  renderToolbarMode();
+});
+
 modelButton.addEventListener('click', () => {
   if (modelButton.disabled) return;
   setModelPanel(!modelPanelOpen);
@@ -1101,7 +1126,9 @@ window.addEventListener('pagehide', () => {
 });
 
 async function init() {
+  renderToolbarMode();
   refresh({ chat: true });
+  void loadToolbarSettings();
   if (mode === 'ask') questionInput.focus();
   try {
     activeTab = await queryActiveTab();
