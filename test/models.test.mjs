@@ -189,7 +189,7 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /chrome\.offscreen\s*\.createDocument\(\{/);
   assert.match(source, /reasons:\s*\['WORKERS',\s*'LOCAL_STORAGE'\]/);
   assert.match(source, /chrome\.runtime\.connect\(\{\s*name:\s*PORT_NAME\s*\}\)/);
-  assert.match(source, /const PORT_NAME = 'page-notes'/);
+  assert.match(source, /const PORT_NAME = 'qumo'/);
   assert.match(source, /type:\s*'hello'/);
   assert.match(source, /type:\s*'set-model-source'/);
   assert.match(source, /type:\s*'set-model'/);
@@ -233,12 +233,12 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /history:\s*historyBefore/);
   assert.match(source, /route:\s*run\.route/);
   assert.match(source, /chrome\.runtime\.onConnect\.addListener\(handleConnect\)/);
-  assert.match(source, /const PORT_NAME = 'page-notes'/);
+  assert.match(source, /const PORT_NAME = 'qumo'/);
   assert.match(source, /port\.name !== PORT_NAME/);
   assert.match(source, /engine\.interruptGenerate\(\)/);
   assert.match(source, /worker !== nextWorker \|\| seq !== loadSeq/);
   assert.match(source, /localStorage\.setItem\(STORAGE_KEY/);
-  assert.match(source, /const SETTINGS_STORAGE_KEY = 'pageNotes\.settings\.v1'/);
+  assert.match(source, /const SETTINGS_STORAGE_KEY = 'qumo\.settings\.v1'/);
   assert.match(source, /function loadSettings\(\)/);
   assert.match(source, /function persistSettings\(\)/);
   assert.match(source, /persistSettings\(\);\s*reloadModel\(\)/);

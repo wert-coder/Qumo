@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Page Notes",
+  "name": "Qumo",
   "version": "0.1.0",
   "description": "Ask about the current page with a local AI model, right from the Brave toolbar.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "offscreen", "scripting", "storage"],
   "action": {
-    "default_title": "Page Notes",
+    "default_title": "Qumo",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

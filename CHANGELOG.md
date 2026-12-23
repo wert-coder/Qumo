@@ -2,6 +2,21 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Qumo branding, new icon, and README overhaul (`qumo-rebrand-readme`)
+
+- Renamed the project and extension from Page Notes to **Qumo** across the
+  manifest, popup, engine, prompts, package metadata, logs, and docs. Internal
+  names follow the rebrand: runtime port `qumo`, storage keys
+  `qumo.settings.v1` / `qumo.threads.v1`, and build variables `QUMO_*`.
+- Replaced the placeholder three-line icon with a monochrome **Q** monogram on
+  a slate rounded square at 16, 32, 48, and 128 px.
+- Overhauled the GitHub README with a light/dark banner, status badges, real
+  popup screenshots (light Ask, dark MCQ, model panel), an architecture
+  diagram, and tighter user-focused documentation. Artwork lives in
+  `docs/assets/`.
+- Renamed the GitHub repository to `wert-coder/qumo` and updated its
+  description and topics.
+
 ## Unreleased — Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
 
 - Added **Qwen3.5 4B** (`Qwen3.5-4B-q4f16_1-MLC`, 81 files, 2,269.9 MB) as the
@@ -24,7 +39,7 @@ User-visible changes by phase. Dates are in UTC.
   the chat height shrinks while the model panel is open so the composer stays
   in view.
 - The offscreen document now persists `{modelId, modelSource}` in its own
-  `localStorage` (`pageNotes.settings.v1`); the popup mirrors choices to
+  `localStorage` (`qumo.settings.v1`); the popup mirrors choices to
   `chrome.storage.local`. Model/source choice is restored across offscreen
   restarts.
 - Hardened popup active-tab lookup (retries and fallback query) and made page
@@ -67,7 +82,7 @@ User-visible changes by phase. Dates are in UTC.
 
 ## Unreleased — optional bundled model (`phase-1-model`)
 
-- Page Notes can now be built with the model bundled in the extension
+- Qumo can now be built with the model bundled in the extension
   (`dist/models/`). The first load copies the 33 bundled files (~934 MB) into
   Brave's local cache without contacting Hugging Face, then loads from that
   cache; later launches stay offline.
@@ -78,7 +93,7 @@ User-visible changes by phase. Dates are in UTC.
 - Results are shared through WebLLM's normal Hugging Face cache keys, so once
   the bundled files are cached, both choices load from the same local cache.
 - Added `npm run model:download` to populate gitignored `models/` for bundled
-  builds, and `PAGE_NOTES_BUNDLE_MODEL=0` / `=1` to force download-once or
+  builds, and `QUMO_BUNDLE_MODEL=0` / `=1` to force download-once or
   require the bundle. Builds without `models/` keep working as download-once
   builds.
 - The popup progress line now distinguishes preparing/copying the bundled model
@@ -126,7 +141,7 @@ User-visible changes by phase. Dates are in UTC.
 
 ## Phase 1 — Local model and toolbar popup (reworked on `phase-1-model`)
 
-- Added the Page Notes Manifest V3 extension for Brave with only `activeTab`,
+- Added the Qumo Manifest V3 extension for Brave with only `activeTab`,
   `scripting`, and `storage` permissions.
 - Clicking the pinned toolbar icon opens the extension's native anchored popup
   with a minimal 360 px flat light/dark interface instead of a separate window.

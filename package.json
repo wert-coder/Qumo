@@ -1,5 +1,5 @@
 {
-  "name": "page-notes",
+  "name": "qumo",
   "version": "0.1.0",
   "private": true,
   "description": "Minimal Brave popup that reads the current page and answers with a local WebGPU model.",

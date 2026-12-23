@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-22
+Updated: 2026-12-23
 
 ## Status
 
@@ -8,19 +8,22 @@ Updated: 2026-12-22
 engine: complete on `phase-1-model`, verified in isolated headless Brave on
 2026-12-22, and merged to `main` per the user's authorization.** Follow-up work
 on `phase-1-4b` added **Qwen3 4B** as default with an in-popup model choice and
-is merged to `main`. The current branch, **`phase-1-accuracy-ui`**, adds the
-three-model lineup (**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**),
-recall-first quiz answering, a redesigned minimal collapsible model panel, and
-offscreen settings persistence. It is implemented, verified in isolated
-headless Brave (unit tests **73/73**, both build modes), reloaded in normal
-Brave, and merged to `main` on 2026-12-23 after user confirmation (the popup
-was not opened on the new build in normal Brave by the agent). The popup is a
-360 px native toolbar popup with
-automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
-per-page chat history. An optional bundled-model mode shows a **Source**
-selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
-read ARIA radio/checkbox groups (Google Forms) and answer quiz-only pages from
-model knowledge. Tag `v0.1` awaits user confirmation.
+is merged to `main`. `phase-1-accuracy-ui` added the three-model lineup
+(**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**), recall-first quiz
+answering, the redesigned collapsible model panel, and offscreen settings
+persistence; it is verified in isolated headless Brave, merged to `main`, and
+tagged `v0.1`. The current branch, **`qumo-rebrand-readme`**, renames the
+project to **Qumo** (including the GitHub repo `wert-coder/qumo`), adds a Q
+monogram icon, and rebuilds the README with real product artwork. It is
+implemented, verified in isolated headless Brave (unit tests **73/73**, full
+3-model build **5.4 GB**, 3 wasm runtimes), pushed to the branch, and awaiting
+merge; normal Brave still needs an extension reload to show the new name/icon
+(the popup was not opened there on the new build by the agent). The popup is a
+360 px native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
+persistent local model, and per-page chat history. An optional bundled-model
+mode shows a **Source** selector (**Bundled / Download once**) inside the model
+panel. MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
+quiz-only pages from model knowledge.
 
 ## Done
 
@@ -49,7 +52,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
 - Added the offscreen architecture (`src/offscreen.html`, `src/offscreen.js`):
   the Web Worker and WebLLM engine live in an extension offscreen document and
   stay loaded when the popup closes. The popup is a UI/capture client over the
-  named `chrome.runtime` port `page-notes`.
+  named `chrome.runtime` port `qumo`.
 - Added per-page thread persistence (`src/threads.js`): normalized URL keys,
   Google Docs canonicalization, 15 threads, 24 messages per thread, 4,000
   characters per stored message, compact usage stats, clear, oldest-thread
@@ -86,7 +89,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
   - `scripts/build.mjs` validates each `models/<modelId>/` folder against its
     `tensor-cache.json`, copies the files into `dist/models/<modelId>/`, and
     writes `dist/models/<modelId>/bundle.json`; builds without `models/` stay
-    download-once. `PAGE_NOTES_BUNDLE_MODEL=0` forces download-once and `=1`
+    download-once. `QUMO_BUNDLE_MODEL=0` forces download-once and `=1`
     requires every model folder.
   - `scripts/fetch-model.mjs` (`npm run model:download`) populates
     `models/<modelId>/` for developers, with size checks against
@@ -140,7 +143,7 @@ model knowledge. Tag `v0.1` awaits user confirmation.
     `streamAnswer(messages, maxTokens, onDelta)` centralizes streaming for Ask
     and sub-calls. Thinking stays off (`extra_body: { enable_thinking: false }`).
   - Offscreen settings persistence: `src/offscreen.js` stores
-    `{modelId, modelSource}` in `localStorage` under `pageNotes.settings.v1`
+    `{modelId, modelSource}` in `localStorage` under `qumo.settings.v1`
     (offscreen documents have no `chrome.storage`); `src/popup.js` mirrors
     choices to `chrome.storage.local` via `mirrorModelChoice()`.
   - UI redesign: `src/popup.html`, `src/popup.js`, `src/styles.css` replace
@@ -158,6 +161,29 @@ model knowledge. Tag `v0.1` awaits user confirmation.
   - Tests updated (`test/models.test.mjs`, `test/manifest.test.mjs`,
     `test/prompt.test.mjs`, `test/answer.test.mjs`, `test/router.test.mjs`);
     `npm test` 73/73.
+- Qumo branding and README on `qumo-rebrand-readme` (2026-12-23):
+  - Renamed the extension to **Qumo** in the manifest (`name` and
+    `default_title`), popup title/header, offscreen title, system prompts,
+    console log prefix, docs, and `package.json`/lock. Internal identifiers now
+    follow the brand: `PORT_NAME = 'qumo'`, `qumo.settings.v1`,
+    `qumo.threads.v1`, `QUMO_BUNDLE_MODEL`, `QUMO_MODEL_ID`, and
+    `QUMO_MODEL_DIR`. Old pre-release `pageNotes.*` localStorage keys are
+    ignored (no migration layer); WebLLM model caches are unaffected.
+  - Replaced the placeholder 3-line icon with a monochrome **Q** monogram on a
+    slate rounded square, generated from a supersampled vector-style master at
+    16/32/48/128 px.
+  - Renamed the GitHub repository from `wert-coder/page-notes` to
+    `wert-coder/qumo` (remote URL updated), rewrote its description, and added
+    topics (`brave-extension`, `chrome-extension`, `llm`, `local-first`,
+    `privacy`, `webgpu`, `webllm`).
+  - Roomy end-user README replaced by a polished layout: light/dark banner
+    (`docs/assets/banner-light.png`, `banner-dark.png`) rendered from real
+    popup screenshots, shields badges, three real captures (`screenshot-light`
+    Ask, `screenshot-dark` MCQ, `screenshot-models` model panel), a Mermaid
+    architecture diagram, collapsible build variants, and concise limits/dev
+    sections. Assets were captured from an isolated headless Brave profile
+    using a controlled demo page (no normal-profile content). `AGENTS.md` was
+    dropped from the repo earlier on 2026-12-23 (recoverable from `e5b2865`).
 
 ## Tested
 
@@ -171,7 +197,7 @@ Unit and build:
   `Qwen3-1.7B-q4f16_1-MLC` (33 files, 934.2 MB), three wasm runtimes in
   `dist/wasm/` (7.7 / 6.9 / 6.6 MB), and `bundle.json` for each model;
   `dist/` is 5.4 GB (`models/` 5.3 GB, `vendor/` 21 MB).
-- `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (final) — passed; no
+- `QUMO_BUNDLE_MODEL=0 npm run build` (final) — passed; no
   `dist/models/`, all three wasm files present, `dist/` is 33 MB.
 - Earlier 2-model build: 71 tests; 4B 77 files / 2,169.2 MB, 1.7B 33 files /
   934.2 MB; `dist/` 3.1 GB; download-once 26 MB.
@@ -288,7 +314,7 @@ Google Forms quiz (isolated headless Brave, fresh profile, bundled `dist/`):
 Qwen3 4B default and model choice (isolated headless Brave, `phase-1-4b`,
 bundled `dist/` with both models):
 
-- First 4B load in the `page-notes-forms5` profile (1.7B already cached):
+- First 4B load in the `qumo-forms5` profile (1.7B already cached):
   popup Ready in **10,413 ms**, including seeding all 77 bundled 4B files
   (~2.17 GB) into Cache Storage; engine reported `loaded in 5.6 s`, 4B and
   Bundled were checked, and no Hugging Face resource URLs appeared. After
@@ -364,7 +390,7 @@ Accuracy, recall-first quizzes, and minimal UI (isolated headless Brave, final
 - **Unreadable page** (empty data page in isolated Brave): context
   `Can't read this page.`, MCQ and Auto disabled, Ask kept, model button still
   enabled. (The earlier `chrome://version` check was on the older build.)
-- **Download-once build** (`PAGE_NOTES_BUNDLE_MODEL=0`, same isolated profile
+- **Download-once build** (`QUMO_BUNDLE_MODEL=0`, same isolated profile
   with cached models): 3 model choices, `#model-source-row` hidden
   (`display:none`), panel 122 px tall, default Qwen3.5 4B loaded in 3.8 s,
   Ask `What is 2 + 2? Answer with just the number.` → `4`
@@ -373,7 +399,7 @@ Accuracy, recall-first quizzes, and minimal UI (isolated headless Brave, final
 
 Normal-profile Brave install/reload (2026-12-22):
 
-- Page Notes was installed unpacked from `dist/`, enabled, and pinned in the
+- Qumo was installed unpacked from `dist/`, enabled, and pinned in the
   user's normal Brave. Reloading the extension produced the toolbar popup with
   **Bundled** selected, `Ready`, `Page · 917 chars`, and engine `loaded in
   1.8 s`; the WebLLM cache held the 33 seeded files (~934 MiB) and the
@@ -390,12 +416,50 @@ Normal-profile Brave install/reload (2026-12-22):
   (both models cached). The extensions tab opened for the reload was closed
   afterward.
 - After the final `phase-1-accuracy-ui` build (3-model `dist/`, 5.4 GB), the
-  extension was reloaded for the user's normal Brave through the Page Notes
+  extension was reloaded for the user's normal Brave through the Qumo
   **Reload** control on `brave://extensions` opened in a temporary tab; the
   tab was closed afterward and the user's Science Quiz window with its five
   tabs was intact. The popup was **not** opened on the new build in normal
   Brave, so the normal profile cache was not seeded with Qwen3.5 4B (~2.27 GB)
   without approval; the new UI/recall behavior still awaits the user's test.
+
+Qumo branding, icon, and README (isolated headless Brave, 2026-12-23,
+`qumo-rebrand-readme`):
+
+- **Unit tests:** `npm test` — **73 tests passed, 0 failed** after the rename
+  (manifest name `Qumo`, port `qumo`, storage keys `qumo.*`).
+- **Build:** `npm run build` — passed; `dist/manifest.json` has `name: "Qumo"`,
+  `default_title: "Qumo"`; copied Qwen3.5 4B (81 files, 2,269.9 MB), Qwen3 4B
+  (77 files, 2,169.2 MB), Qwen3 1.7B (33 files, 934.2 MB); 3 wasms in
+  `dist/wasm/`; `dist/` 5.4 GB; 4 Qumo icon PNGs present.
+- **Icon:** supersampled Q monogram reviewed at 512 px preview; 16/32/48/128 px
+  PNGs generated from the same master.
+- **UI model/source switching** (isolated cached profile, 360 px popup):
+  initial `Ready` (`loaded in 4.3 s`), 3 model choices, model switch
+  Qwen3.5 4B → Qwen3 4B **3.5 s** / back **3.8 s**, Source switch Bundled →
+  Download once **3.9 s** / back **3.9 s**; `chrome.storage.local` mirrored
+  `{modelId, modelSource}`; reopen restored the thread; **Clear** and
+  panel-with-chat composer visibility checks passed. (That generic
+  `docs.google.com/forms/` tab was a 917-char landing page, so the old script's
+  page-title question returned `Not in the page.` as expected for that page and
+  was re-verified on a controlled page below.)
+- **Controlled demo page** (english article set on the example tab, light/dark
+  emulation): Ask `What is Qumo?` → `Qumo is a local-first Brave extension that
+  answers questions about the page you are reading.` (19 tokens, 6.9–7.2 tok/s,
+  6.0–6.2 s); MCQ on a 3-question page → `1. A. Mercury / 2. C. Carbon dioxide /
+  3. D. Pacific` (9 tokens, 6.6–6.9 tok/s, 5.2–5.4 s); popup header/title reads
+  `Qumo`; model panel shows 3 models + Source. Screenshots saved to
+  `docs/assets/` at native 360 px width (`screenshot-light` 360×319,
+  `screenshot-dark` 360×430, `screenshot-models` 360×469, `screenshot-ask-dark`
+  360×319); banners rendered at 2560×840 from a 1280×420 layout using the real
+  captures.
+- **Limits:** full PNG assets reviewed visually; banner layout checked in
+  light/dark; no network download of weights re-tested; normal Brave was not
+  reloaded for Qumo so the already-installed copy still shows the pre-reload
+  name/icon until Reload on `brave://extensions`. GitHub Markdown rendering of
+  the README (banner `<picture>`, screenshot row, Mermaid diagram, shields
+  badges) was not browser-verified against GitHub while the repo is private;
+  relative asset paths and image dimensions were verified locally.
 
 ## Not yet tested / limitations
 
@@ -435,9 +499,9 @@ Normal-profile Brave install/reload (2026-12-22):
   accuracy), `Qwen3-4B-q4f16_1-MLC` (faster), and `Qwen3-1.7B-q4f16_1-MLC`
   (lightweight).
 - Model/source settings are persisted in the offscreen document's
-  `localStorage` (`pageNotes.settings.v1`) and mirrored to
+  `localStorage` (`qumo.settings.v1`) and mirrored to
   `chrome.storage.local` (`modelId`, `modelSource`); thread history uses
-  offscreen `localStorage` (`pageNotes.threads.v1`).
+  offscreen `localStorage` (`qumo.threads.v1`).
 - A bundled build carries all three models (~5.4 GB in `dist/`: Qwen3.5 4B 81
   files / 2,269.9 MB, Qwen3 4B 77 files / 2,169.2 MB, Qwen3 1.7B 33 files /
   934.2 MB) and three wasm runtimes; each model is copied into Brave's cache
@@ -451,9 +515,9 @@ Normal-profile Brave install/reload (2026-12-22):
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
-   build use `PAGE_NOTES_BUNDLE_MODEL=0 npm run build` (~33 MB).
+   build use `QUMO_BUNDLE_MODEL=0 npm run build` (~33 MB).
 2. Open `brave://extensions`, enable Developer mode, load `dist/` unpacked (or
-   click Reload if already loaded), and pin Page Notes. After a rebuild, click
+   click Reload if already loaded), and pin Qumo. After a rebuild, click
    Reload and reopen the popup.
 3. Open a normal page (for example `https://example.com/`) and optionally
    select a paragraph. Click the pinned icon and confirm the toolbar-anchored
@@ -491,5 +555,7 @@ Normal-profile Brave install/reload (2026-12-22):
     (recall-first); on a page with no facts outside the questions, confirm
     answers come from model knowledge with no “the text says” framing.
 
-No raw browser profiles, logs, screenshots, or performance captures are
-committed.
+No raw browser profiles, logs, or performance captures are committed. The
+curated README artwork in `docs/assets/` (two banners and four popup captures)
+is generated from isolated headless Brave and a synthetic demo page; no
+normal-profile content is included.

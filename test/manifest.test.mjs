@@ -24,7 +24,7 @@ function pngSize(buffer) {
 
 test('manifest is MV3 with only the allowed permissions including offscreen', () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, 'Page Notes');
+  assert.equal(manifest.name, 'Qumo');
   assert.equal(manifest.version, packageJson.version);
   assert.deepEqual([...manifest.permissions].sort(), [
     'activeTab',

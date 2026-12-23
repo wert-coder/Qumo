@@ -36,7 +36,7 @@ decisions.
 
 ## 2026-12-22 — Load the model automatically when the window opens
 
-- **Decision:** Start loading the model as soon as the Page Notes window loads,
+- **Decision:** Start loading the model as soon as the Qumo window loads,
   before the user types a question.
 - **Reason:** Makes first-use download progress and load time visible
   immediately, and lets the typed-question test run as soon as the status says
@@ -270,11 +270,11 @@ decisions.
   engine, generation state, Stop, and per-page chat threads into
   `offscreen.html`/`offscreen.js` with reasons `['WORKERS', 'LOCAL_STORAGE']`.
   The popup becomes a UI and capture client that connects over the named
-  `chrome.runtime` port `page-notes` (`hello`/`snapshot`, `run`/`ack`, `stop`,
+  `chrome.runtime` port `qumo` (`hello`/`snapshot`, `run`/`ack`, `stop`,
   `clear`, `retry`; `state`/`thread`/`delta` broadcasts) and creates/reuses the
   document with `chrome.runtime.getContexts` / `chrome.offscreen.createDocument`.
   Threads live in the offscreen document's `localStorage` under
-  `pageNotes.threads.v1`.
+  `qumo.threads.v1`.
 - **Reason:** Native MV3 popups unload their JS context on blur/Esc. The user
   asked for the model to stay loaded when clicking out of the extension and for
   chat history to survive without a backend. An offscreen document is the MV3
@@ -424,7 +424,7 @@ decisions.
   contains the 33 model files, `scripts/build.mjs` validates the shards against
   `tensor-cache.json`, copies them to `dist/models/`, and writes a
   `dist/model-bundle.json` manifest. Otherwise the build stays download-once.
-  `PAGE_NOTES_BUNDLE_MODEL=0` forces download-once; `=1` requires the bundle.
+  `QUMO_BUNDLE_MODEL=0` forces download-once; `=1` requires the bundle.
   The offscreen document reads the manifest, exposes a compact **Model** row
   (`Bundled` / `Download once`) when available, stores the choice in
   `chrome.storage.local` (`modelSource`), and reloads the model when it
@@ -542,7 +542,7 @@ decisions.
 ## 2026-12-22 — Persist model/source settings in the offscreen document, mirror to chrome.storage
 
 - **Decision:** Authoritative model/source settings are stored by the offscreen
-  document in `localStorage` under `pageNotes.settings.v1` as
+  document in `localStorage` under `qumo.settings.v1` as
   `{modelId, modelSource}`. The popup mirrors every change to
   `chrome.storage.local` under `modelId` and `modelSource` via
   `mirrorModelChoice()` so the values remain inspectable from extension
@@ -583,3 +583,40 @@ decisions.
   and breaks the compact workflow); native select dropdowns (less readable
   labels without sublabels); letting the chat push the composer below the fold
   while the panel is open.
+
+## 2026-12-23 — Rename the project to Qumo
+
+- **Decision:** Rename the extension, package, manifest title, popup header,
+  system-prompt identity, logs, docs, runtime port, storage keys, and build
+  variables to **Qumo** (`qumo`, `qumo.settings.v1`, `qumo.threads.v1`,
+  `QUMO_BUNDLE_MODEL`, `QUMO_MODEL_ID`, `QUMO_MODEL_DIR`). Rename the GitHub
+  repository to `wert-coder/qumo` and update its description/topics. Replace
+  the placeholder three-line toolbar icon with a simple monochrome **Q**
+  monogram on a slate rounded square at 16/32/48/128 px.
+- **Reason:** The user chose Qumo from the suggested names and asked for the
+  repo to read as a polished public project. A short, neutral, searchable name
+  fits the minimal on-device Q&A product better than the generic “Page Notes”;
+  the Q monogram gives the extension a recognizable mark without adding color
+  or visual clutter. No migration of old `pageNotes.*` localStorage keys was
+  added because this is a pre-release `v0.1`; model-weight cache entries are
+  untouched, so weights do not need downloading again.
+- **Alternatives rejected:** Qumo AI (generic), Qumo GPT (OpenAI trademark and
+  misleading since models are Qwen), AskQumo/PageQ (longer or less brandable);
+  keeping the old three-line icon; storing a new settings migration layer for a
+  pre-release rename.
+
+## 2026-12-23 — README with real product artwork
+
+- **Decision:** Rebuild the README around a light/dark banner rendered from
+  real UI screenshots, status badges, three real popup captures (light Ask,
+  dark MCQ, model/source panel), and a Mermaid architecture diagram. Keep all
+  image files in `docs/assets/` and source photography/screenshots from
+  isolated headless Brave only (no normal-profile content).
+- **Reason:** The user asked for a README like polished popular projects with
+  proper graphical elements and no AI-slop feel. Real screenshots and a
+  consistent monochrome palette show the actual product, stay honest about
+  what it looks like, and remain useful when the UI changes. The banner uses
+  `<picture>` with separate light/dark PNGs so it matches GitHub themes.
+- **Alternatives rejected:** Stock illustrations, emoji feature grids, animated
+  GIFs (large and brittle), fake dashboard mockups, screenshot-less text walls,
+  and committing screenshots from the normal Brave profile.

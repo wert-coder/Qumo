@@ -45,8 +45,8 @@ import {
   serializeThreads,
 } from './threads.js';
 
-const PORT_NAME = 'page-notes';
-const SETTINGS_STORAGE_KEY = 'pageNotes.settings.v1';
+const PORT_NAME = 'qumo';
+const SETTINGS_STORAGE_KEY = 'qumo.settings.v1';
 const ports = new Set();
 let worker = null;
 let engine = null;
@@ -86,7 +86,7 @@ function loadSettings() {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch (error) {
-    console.warn('[Page Notes] Could not read the model settings.', error);
+    console.warn('[Qumo] Could not read the model settings.', error);
     return {};
   }
 }
@@ -101,7 +101,7 @@ function persistSettings() {
       }),
     );
   } catch (error) {
-    console.warn('[Page Notes] Could not save the model settings.', error);
+    console.warn('[Qumo] Could not save the model settings.', error);
   }
 }
 
@@ -109,7 +109,7 @@ function loadThreads() {
   try {
     threads = parseThreads(localStorage.getItem(STORAGE_KEY));
   } catch (error) {
-    console.warn('[Page Notes] Could not read chat history.', error);
+    console.warn('[Qumo] Could not read chat history.', error);
     threads = {};
   }
 }
@@ -121,7 +121,7 @@ function persistThreads() {
       return;
     } catch (error) {
       if (Object.keys(threads).length <= 1) {
-        console.warn('[Page Notes] Could not save chat history.', error);
+        console.warn('[Qumo] Could not save chat history.', error);
         return;
       }
       threads = dropOldestThread(threads).threads;
@@ -426,7 +426,7 @@ async function generate(run, { question, page, historyBefore }) {
   if (current !== run) return;
   const stopped = run.stopRequested;
   if (failure && !stopped) {
-    console.error('[Page Notes] Generation failed.', failure);
+    console.error('[Qumo] Generation failed.', failure);
     appendAssistantMessage(run, {
       content: normalizeError(failure) || 'Generation failed.',
       isError: true,
@@ -533,7 +533,7 @@ function handleMessage(port, message) {
     try {
       engine.interruptGenerate();
     } catch (error) {
-      console.error('[Page Notes] Could not interrupt generation.', error);
+      console.error('[Qumo] Could not interrupt generation.', error);
     }
     return;
   }
@@ -605,7 +605,7 @@ function handleConnect(port) {
     try {
       handleMessage(port, message);
     } catch (error) {
-      console.error('[Page Notes] Engine message failed.', error);
+      console.error('[Qumo] Engine message failed.', error);
     }
   });
   port.onDisconnect.addListener(() => {
@@ -621,7 +621,7 @@ async function loadBundleManifest(modelId) {
     if (!response.ok) return null;
     const manifest = normalizeBundleManifest(await response.json(), modelId);
     if (!manifest) {
-      console.warn(`[Page Notes] Ignoring an invalid bundled manifest for ${modelId}.`);
+      console.warn(`[Qumo] Ignoring an invalid bundled manifest for ${modelId}.`);
       return null;
     }
     return manifest;
@@ -720,7 +720,7 @@ async function prepareBundledModel(seq, modelId) {
 
   if (seq !== loadSeq) return false;
   console.info(
-    `[Page Notes] Bundled model ready in the browser cache (${manifest.files.length} files).`,
+    `[Qumo] Bundled model ready in the browser cache (${manifest.files.length} files).`,
   );
   return true;
 }
@@ -745,7 +745,7 @@ async function loadModel() {
   if (!navigator.gpu) {
     model = createModelState('error');
     model.error =
-      'WebGPU is not available in Brave. Page Notes needs WebGPU to run the model locally.';
+      'WebGPU is not available in Brave. Qumo needs WebGPU to run the model locally.';
     broadcastState();
     return;
   }
@@ -771,7 +771,7 @@ async function loadModel() {
     worker = nextWorker;
     nextWorker.addEventListener('error', (event) => {
       if (worker !== nextWorker || seq !== loadSeq) return;
-      console.error('[Page Notes] Model worker error.', event);
+      console.error('[Qumo] Model worker error.', event);
       const detail = `The model worker stopped: ${event.message || 'unknown worker error'}. Press Retry to reload the model.`;
       if (current) appendAssistantMessage(current, { content: detail, isError: true });
       if (model.status === 'error') return;
@@ -808,13 +808,13 @@ async function loadModel() {
       progress: { value: 100, detail: '', phase: 'ready' },
     };
     console.info(
-      `[Page Notes] ${modelDef.id} loaded in ${loadedInSeconds.toFixed(2)} s.`,
+      `[Qumo] ${modelDef.id} loaded in ${loadedInSeconds.toFixed(2)} s.`,
     );
     broadcastState();
   } catch (error) {
     if (seq !== loadSeq || model.status === 'error') return;
     const detail = normalizeError(error);
-    console.error('[Page Notes] Model load failed.', error);
+    console.error('[Qumo] Model load failed.', error);
     model = createModelState('error');
     model.error = detail || 'Model load failed.';
     broadcastState();

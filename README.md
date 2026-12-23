@@ -1,89 +1,94 @@
-# Page Notes
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.png">
+    <img src="docs/assets/banner-light.png" alt="Qumo — Ask any page. Locally." width="100%">
+  </picture>
+</div>
 
-**Ask the page you're on — locally, from the Brave toolbar.**
+<p align="center">
+  <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
+  <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
+  <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
+  <img alt="73 unit tests passing" src="https://img.shields.io/badge/tests-73_passing-15803d?style=flat-square">
+</p>
 
-Page Notes is a minimal Brave extension that reads the current page and answers
+**Qumo is a minimal Brave extension that reads the page you're on and answers
 questions about it with a small language model running entirely on your Mac via
-WebGPU. Click the pinned toolbar icon, ask in a compact popup, and close it when
-you're done. No account, no API key, no backend, no telemetry.
+WebGPU.** Click the pinned toolbar icon, ask in a compact popup, and close it
+when you're done. No account, no API key, no backend, no telemetry.
 
-> **Status:** early `v0.1`. Tested on Apple Silicon macOS with Brave and WebGPU.
-> See [Limits](#limits) for what is and isn't covered yet.
+> **Status:** early `v0.1`, tested on Apple Silicon macOS with Brave and WebGPU.
+> Benchmarks below are sample results from fixed test pages, not a guarantee of
+> accuracy on unseen questions. See [Limits](#limits).
 
-## Features
+<p align="center">
+  <img src="docs/assets/screenshot-light.png" width="224" alt="Qumo answering a question about the current page in light mode">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screenshot-dark.png" width="224" alt="Qumo answering multiple-choice questions in dark mode">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screenshot-models.png" width="224" alt="Qumo model and source panel">
+</p>
+<p align="center"><sub>Ask about the page · Solve MCQs in dark mode · Switch models and source</sub></p>
 
-- **Native toolbar popup** — a compact 360 px popup with a clean monochrome
-  light/dark interface.
-- **Automatic page reading** — captures selected text if present, otherwise the
-  visible page text (Google Docs use their text export). A context line shows
-  what was read.
-- **Ask** — ask a question about the page and get a short, grounded answer. If
-  the answer isn't there, it says `Not in the page.` General questions (math,
-  general knowledge) are answered briefly from the model's own knowledge.
-- **MCQ** — answers multiple-choice questions found on the page as
+## Highlights
+
+- **Native toolbar popup** — compact 360 px popup with a calm monochrome
+  light/dark interface, collapsible model panel, and streaming replies.
+- **Reads the page automatically** — uses selected text if present, otherwise
+  the visible page text (Google Docs go through their text export). A context
+  line shows exactly what was read.
+- **Ask** — get a short, grounded answer about the page. Missing page facts
+  return `Not in the page.` Clear general questions are answered briefly from
+  the model's own knowledge.
+- **MCQ** — one click answers multiple-choice questions as
   `number. option — short reason`, or `Unsure` when the page doesn't support an
-  answer. Reads numbered question blocks and Google Forms-style radio/checkbox
-  groups. Quiz-only pages use a recall-first strategy: the model answers with
-  the options hidden, then the answer is matched back to an option.
-- **Auto** — answers all questions found on the page (multiple-choice,
+  answer. Works with numbered question blocks and Google Forms-style ARIA
+  radio/checkbox groups.
+- **Auto** — answers every question found on the page (multiple-choice,
   fill-in-the-blank, short-answer) in page order.
-- **Three local models** — **Qwen3.5 4B** (default, best accuracy),
-  **Qwen3 4B** (faster), and **Qwen3 1.7B** (lightweight). Click the current
-  model in the header to open the model panel and switch; the choice is
-  remembered.
+- **Three local models** — **Qwen3.5 4B** (default, best accuracy), **Qwen3 4B**
+  (faster), and **Qwen3 1.7B** (lightweight). Click the model name in the
+  header to switch; the choice is remembered.
 - **Bundled or download-once weights** — bundled builds copy model files into
   Brave's cache on first load with no network access; download-once builds fetch
   from Hugging Face once and cache locally.
 - **Stays warm** — the model lives in an extension offscreen document, so it
   stays loaded when the popup closes and answers finish in the background.
 - **Per-page history** — conversations are saved locally per page. **Clear**
-  removes the current page's thread.
-- **Stop any time** — interrupt a long answer and keep the partial reply.
+  removes the current page's thread; **Stop** keeps the partial reply.
 
 ## Models
 
-| Model | Best for | Download size | Speed | Test snapshot |
+| Model | Best for | Weights | Speed\* | Fixed-quiz snapshot\* |
 | --- | --- | --- | --- | --- |
-| **Qwen3.5 4B** (default) | Best accuracy | ~2.27 GB | ~6.5–7.4 tok/s | 30/30 science quiz, 30/30 mixed benchmark |
-| **Qwen3 4B** | Faster | ~2.17 GB | ~13–16 tok/s | 30/30 science quiz, 27/30 mixed benchmark |
+| **Qwen3.5 4B** (default) | Best accuracy | ~2.27 GB | ~6.5–7.4 tok/s | 30/30 science quiz · 30/30 mixed benchmark |
+| **Qwen3 4B** | Faster answers | ~2.17 GB | ~13–16 tok/s | 30/30 science quiz · 27/30 mixed benchmark |
 | **Qwen3 1.7B** | Lightweight | ~934 MB | ~29 tok/s | 24/30 science quiz |
 
-Benchmarks are 30-question tests on fixed pages (Google Forms science quiz and a
-mixed-knowledge quiz) with recall-first answering. They are sample results, not
-a guarantee of accuracy on unseen questions. Check important answers.
+\* 30-question tests on fixed pages with recall-first quiz answering, measured on
+an 8 GB Apple Silicon Mac. These are sample results, not an accuracy guarantee.
+Check important answers.
 
 ## Requirements
 
-- Brave on macOS with WebGPU enabled (tested on Apple Silicon).
+- Brave on macOS with WebGPU enabled (tested on Apple Silicon; other GPUs vary).
 - Node.js 20+ (tested with Node 24) to build from source.
-- Disk space: ~11 GB free for a full bundled build with all three models
-  (~5.4 GB in `dist/` plus ~5.4 GB when Brave copies models into cache), or
-  ~33 MB for a download-once build plus the model weights you load.
-- GPU memory: roughly 4 GB for the 4B-class models, roughly 1.4 GB for
-  Qwen3 1.7B.
+- Disk: ~11 GB free for a fully bundled build with all three models (~5.4 GB
+  in `dist/` plus ~5.4 GB when Brave copies them into cache), or ~33 MB for a
+  download-once build plus the weights of the models you load.
+- GPU memory: roughly 4 GB for a 4B model, roughly 1.4 GB for Qwen3 1.7B.
 
 ## Install
 
+Qumo is loaded as an unpacked Manifest V3 extension built locally:
+
 ```sh
-git clone https://github.com/wert-coder/page-notes.git
-cd page-notes
+git clone https://github.com/wert-coder/qumo.git
+cd qumo
 npm install
-npm run model:download -- all   # downloads all three models (~5.3 GB)
+npm run model:download -- all   # fetch all three models (~5.3 GB)
 npm run build
-```
-
-To bundle only the default model, run `npm run model:download` (Qwen3.5 4B,
-~2.27 GB) instead of `-- all`, then `npm run build`. You can also download a
-single model by ID:
-
-```sh
-npm run model:download -- Qwen3-4B-q4f16_1-MLC
-```
-
-For a small download-once build (no bundled weights, ~33 MB):
-
-```sh
-PAGE_NOTES_BUNDLE_MODEL=0 npm run build
 ```
 
 Then load it in Brave:
@@ -91,32 +96,51 @@ Then load it in Brave:
 1. Open `brave://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the `dist/` folder.
-4. Pin **Page Notes** to the toolbar.
+4. Pin **Qumo** to the toolbar.
 
-After changing the code, run `npm run build` and click **Reload** for Page Notes
-on `brave://extensions`.
+After changing code, run `npm run build` and click **Reload** for Qumo on
+`brave://extensions`.
 
-The first build downloads three pinned WebAssembly runtimes into the gitignored
-`vendor/` folder and verifies their SHA-256. With a bundled build, a model's
-files are copied into Brave's local cache the first time it loads, with no
-network needed. With a download-once build, weights are fetched from Hugging
-Face on first load and cached locally.
+<details>
+<summary>Smaller and single-model builds</summary>
+
+```sh
+# Bundle only the default model (Qwen3.5 4B, ~2.27 GB)
+npm run model:download
+npm run build
+
+# Bundle one specific model by ID
+npm run model:download -- Qwen3-4B-q4f16_1-MLC
+npm run build
+
+# Download-once build: no bundled weights (~33 MB)
+QUMO_BUNDLE_MODEL=0 npm run build
+```
+
+The first build downloads the pinned WebAssembly runtimes for all three models
+(~7.7 MB, ~6.9 MB, ~6.6 MB) into the gitignored `vendor/` folder and verifies
+their SHA-256. With a bundled build, a model's files are copied into Brave's
+cache the first time it loads with no network access. With a download-once
+build, weights are downloaded from Hugging Face on first load and cached
+locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
+
+</details>
 
 ## Usage
 
-1. Open a normal web page. Optionally select some text first to ask about the
-   selection instead of the whole page.
-2. Click the pinned **Page Notes** icon. The popup reads the page and loads the
-   model. The first load shows progress; later opens are fast.
+1. Open a page. Optionally select text first to ask about the selection instead
+   of the whole page.
+2. Click the pinned **Qumo** icon. The popup reads the page and loads the model.
+   The first load shows progress; later opens are fast.
 3. **Ask:** type a question and press **Enter** or **Ask** (`Shift+Enter` for a
    new line). The reply streams in with token, speed, and time stats.
-4. **MCQ / Auto:** click the **MCQ** or **Auto** pill. It answers automatically
-   and stays in the same page thread. Click **Answer** to rerun the current mode
-   after the page changes.
-5. **Switch models:** click the current model name in the header to open the
-   model panel. In a bundled build, the **Source** row switches between
-   **Bundled** and **Download once** for the selected model. Switching reloads
-   the model; your chat thread stays intact.
+4. **MCQ / Auto:** click the mode pill. Answers appear automatically in the
+   same page thread. Use **Answer** to rerun the current mode after the page
+   changes.
+5. **Switch models:** click the current model in the header to open the model
+   panel. In a bundled build, the **Source** row switches between **Bundled**
+   and **Download once** for the selected model. Switching reloads the model;
+   your chat thread stays intact.
 6. Press **Stop** during a long answer to keep the partial reply. Use **Read
    again** after changing the page or selection, and **Clear** to remove the
    page's history.
@@ -125,18 +149,17 @@ Face on first load and cached locally.
 
 ## Privacy and permissions
 
-- Model inference runs **locally** in a Web Worker with WebGPU.
-- No backend, API key, analytics, telemetry, or remote JavaScript. The
-  executable WebAssembly runtime is bundled in `dist/`.
-- The only possible network requests are model weight downloads from Hugging
-  Face when a **Download once** source has no cached copy. Bundled builds copy
-  local files into Brave's cache without contacting Hugging Face.
-- Page text is read only when you open the popup or press **Read again**. Page
-  Notes does not inject UI into pages, highlight, add buttons, monitor
-  browsing, or listen in the background.
-- Page text, questions, answers, settings, and chat history stay on your
-  machine. History is kept in the extension's local offscreen storage (at most
-  15 pages, 24 messages each). Opening a Google Doc fetches its text export from
+- **On-device inference.** Models run in a Web Worker with WebGPU; there is no
+  backend, API key, analytics, telemetry, or remote JavaScript.
+- **Network only for weights when needed.** Bundled builds copy local files
+  into Brave's cache without contacting Hugging Face. Download-once builds
+  fetch weights from Hugging Face on first use.
+- **Reading only on demand.** Page text is read when you open the popup or
+  press **Read again**. Qumo does not inject UI into pages, highlight, add
+  buttons, monitor browsing, or listen in the background.
+- **Local data.** Page text, questions, answers, settings, and chat history
+  stay on your machine. History is kept in extension local storage (at most 15
+  pages, 24 messages each). Opening a Google Doc fetches its text export from
   Google inside the tab's own session.
 
 | Permission | Why it's needed |
@@ -148,23 +171,39 @@ Face on first load and cached locally.
 
 No host permissions (`<all_urls>` or similar) are requested.
 
+## How it works
+
+```mermaid
+flowchart LR
+    tab[Active tab] -->|"activeTab + scripting"| popup[Popup UI<br/>capture and render]
+    popup -->|"runtime port"| offscreen[Offscreen document<br/>engine state and threads]
+    offscreen --> worker[Web Worker<br/>WebLLM 0.2.89]
+    worker --> gpu[WebGPU<br/>Qwen model]
+    offscreen --> cache[(Brave local cache)]
+```
+
+The popup handles page capture and rendering over a named `chrome.runtime`
+port. A hidden offscreen document owns the WebLLM worker, model lifecycle,
+generation, and per-page threads so the model stays warm and in-flight answers
+finish after the popup closes. Plain JavaScript, HTML, and CSS are bundled by
+esbuild into `dist/`; there is no background service worker.
+
 ## Limits
 
-- **Page size:** captured text is capped at **8,000 characters** to fit the
-  model's 4,096-token context. Longer pages are not chunked yet; the popup shows
+- **Page size:** captured text is capped at **8,000 characters** for the
+  4,096-token context. Longer pages are not chunked yet; the popup shows
   `Part of page · 8,000 of N chars`.
-- **Accuracy:** local models can be wrong. On quiz-only pages, MCQ/Auto answer
-  from the model's own knowledge and can still choose a wrong option or give a
-  shaky reason. Recall-first scoring was 30/30 on the two test quizzes for
-  Qwen3.5 4B, but that is not a guarantee for other questions.
-- **Question extraction is conservative:** MCQ/Auto pick up numbered question
-  blocks with lettered options or clear short-answer markers, plus ARIA
-  radio/checkbox groups (Google Forms-style). Unnumbered custom layouts, native
-  HTML radio inputs without ARIA roles, and questions inside iframes may be
-  missed. Up to 40 questions and 6 options each are answered per run.
-- **Routing is heuristic:** Ask decides page vs. general with deterministic
-  rules, not a second model call. Very short or ambiguous questions can go the
-  wrong way; rephrase if needed.
+- **Accuracy:** local models can be wrong. Quiz-only pages are answered from
+  the model's own knowledge (recall-first: options are hidden while the model
+  answers, then matched back). Even a perfect fixed-benchmark score is not a
+  guarantee on unseen questions.
+- **Question extraction:** MCQ/Auto pick up numbered question blocks with
+  lettered options or clear short-answer markers, plus ARIA radio/checkbox
+  groups (Google Forms-style). Unnumbered custom layouts, native HTML radio
+  inputs without ARIA roles, and questions inside iframes may be missed. Up to
+  40 questions and 6 options each per run.
+- **Routing:** Ask decides page vs. general with deterministic rules, not a
+  second model call. Very short or ambiguous questions can go the wrong way.
 - **Restricted pages:** browser-internal pages (`chrome://`, `brave://`,
   extension pages) and PDF viewers cannot be read and show
   `Can't read this page.` Ask still answers general questions there; MCQ and
@@ -173,64 +212,47 @@ No host permissions (`<all_urls>` or similar) are requested.
   preserved). Export failures and sign-in pages are reported as errors. The
   signed-in success path and a real Google sign-in redirect have not been
   browser-tested yet.
-- **Bundle and cache size:** a fully bundled build carries all three models
-  (~5.4 GB in `dist/`) and copies each model into Brave's cache on first load
-  (~2.27 GB / ~2.17 GB / ~934 MB). Switching **Model** or **Source** reloads
-  the current model and is disabled while an answer is generating. In a
-  download-once build the **Source** row is hidden and the first load of each
-  model needs network access; the model panel remains available.
+- **Bundle size:** bundled builds carry all three models (~5.4 GB in `dist/`).
+  A download-once build is ~33 MB and needs network access for the first load
+  of each model.
 - **History:** capped at 15 pages, 24 messages per page, and 4,000 characters
   per stored message. Ask prompts include up to the last 3 complete Ask pairs
-  with the same page/general route. **Clear** removes only the current page's
-  thread.
-- **No chunked summaries yet:** prompts ask for short bullets and the 8,000
-  character cap applies.
-- **Popup behavior:** as with any native popup, clicking outside or pressing
-  `Esc` closes it. The model and history stay warm.
-- **Test coverage:** browser checks used Brave's DevTools protocol on isolated
-  profiles and accessibility automation in normal Brave, not a physical toolbar
-  click. WebGPU support and speed vary by machine.
+  with the same route.
+- **Test coverage:** browser checks used Brave DevTools protocol on isolated
+  profiles and accessibility automation in normal Brave, not a physical
+  toolbar click. WebGPU speed varies by machine.
 
 ## Troubleshooting
 
-- **WebGPU is not available:** use a recent Brave build and check
-  `brave://gpu`; Page Notes needs WebGPU in a worker.
+- **WebGPU is not available:** use a recent Brave build and check `brave://gpu`.
 - **First load is slow:** in a download-once build the first weight download
   runs once (~2.27 GB / ~2.17 GB / ~934 MB). In a bundled build the first load
-  of a model copies its files from `dist/models/<modelId>/` into Brave's local
-  cache (no network). Progress shows in the popup; later opens use the browser
-  cache. If a cached entry is missing, choose **Bundled** and press **Retry**.
-- **The popup is blank or old after rebuilding:** run `npm run build`, click
-  **Reload** for Page Notes on `brave://extensions`, and reopen the popup.
+  copies files from `dist/models/<modelId>/` into Brave's local cache. Progress
+  shows in the popup; later opens use the cache. If a cached entry is missing,
+  choose **Bundled** and press **Retry**.
+- **The popup looks old or blank after rebuilding:** run `npm run build`, click
+  **Reload** for Qumo on `brave://extensions`, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
-  page that doesn't allow scripts. Switch to a normal web page; general
-  questions still work.
+  page. Switch to a normal web page; general questions still work.
 - **`Not in the page.` for something visible:** check the context line. If it
   says `Part of page`, the text is past the 8,000-character cap.
 - **A page thread looks stale:** click **Read again** to re-read the page;
   **Clear** deletes the thread for that page.
-- **Start over after a model error:** click **Retry** in the popup. The offscreen
-  engine reloads from the local cache and history is kept.
 
 ## Development
 
 ```sh
 npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
-npm run model:download -- all                   # all three models (~5.4 GB)
-npm run model:download -- Qwen3-1.7B-q4f16_1-MLC  # one model (~934 MB)
+npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
 npm test                                        # Node unit tests (73)
 ```
 
-`npm run build` copies each complete model folder from `models/<modelId>/` into
-`dist/models/<modelId>/` and writes a `bundle.json` manifest. Use
-`PAGE_NOTES_BUNDLE_MODEL=0 npm run build` for the download-once variant (~33 MB)
-or `=1` to require every model folder. `models/`, `dist/`, and `vendor/` are
-gitignored; do not commit model weights or build output.
-
-The extension is plain JavaScript, HTML, and CSS bundled with esbuild into
-`dist/`. `@mlc-ai/web-llm` is pinned to `0.2.89`.
+`npm run build` validates each complete model folder against its
+`tensor-cache.json`, copies it to `dist/models/<modelId>/`, and writes
+`bundle.json`. `models/`, `dist/`, and `vendor/` are gitignored; do not commit
+model weights or build output.
 
 ```
 src/popup.*           Native popup: capture, history UI, modes, model panel

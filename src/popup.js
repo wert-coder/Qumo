@@ -15,7 +15,7 @@ import {
 import { contextSignature, normalizePageKey } from './threads.js';
 
 const OFFSCREEN_PATH = 'offscreen.html';
-const PORT_NAME = 'page-notes';
+const PORT_NAME = 'qumo';
 const MAX_RECONNECT_ATTEMPTS = 12;
 
 const statusEl = document.querySelector('#status');
@@ -530,7 +530,7 @@ function capturePage(tabArg) {
           : { status: 'empty', label };
       }
     } catch (error) {
-      console.warn('[Page Notes] Could not read the page.', error);
+      console.warn('[Qumo] Could not read the page.', error);
       next = { status: 'error', message: "Can't read this page." };
     }
 
@@ -570,10 +570,10 @@ function mirrorModelChoice() {
         [MODEL_SOURCE_KEY]: modelSource,
       })
       .catch((error) =>
-        console.warn('[Page Notes] Could not mirror the model choice.', error),
+        console.warn('[Qumo] Could not mirror the model choice.', error),
       );
   } catch (error) {
-    console.warn('[Page Notes] Could not mirror the model choice.', error);
+    console.warn('[Qumo] Could not mirror the model choice.', error);
   }
 }
 
@@ -783,7 +783,7 @@ async function connectEngine() {
     });
     nextPort.postMessage({ type: 'hello', pageKey });
   } catch (error) {
-    console.error('[Page Notes] Could not start the local engine.', error);
+    console.error('[Qumo] Could not start the local engine.', error);
     connectionError =
       'Could not start the local engine. Press Retry or reopen the popup.';
   } finally {
@@ -819,7 +819,7 @@ function changeModel(nextModelId) {
   try {
     port.postMessage({ type: 'set-model', modelId: nextModelId });
   } catch (error) {
-    console.warn('[Page Notes] Could not change the model.', error);
+    console.warn('[Qumo] Could not change the model.', error);
     selectedModelId = previous;
     showNotice('Could not change the model. Try again.');
     refresh();
@@ -848,7 +848,7 @@ function changeModelSource(nextSource) {
   try {
     port.postMessage({ type: 'set-model-source', source: nextSource });
   } catch (error) {
-    console.warn('[Page Notes] Could not change the model source.', error);
+    console.warn('[Qumo] Could not change the model source.', error);
     modelSource = previous;
     showNotice('Could not change the model source. Try again.');
     refresh();
@@ -886,7 +886,7 @@ async function handleRetry() {
   try {
     port.postMessage({ type: 'retry' });
   } catch (error) {
-    console.warn('[Page Notes] Could not ask the engine to retry.', error);
+    console.warn('[Qumo] Could not ask the engine to retry.', error);
     port = null;
     scheduleReconnect();
     return;
@@ -930,7 +930,7 @@ function sendRun(payload, pendingInfo) {
   try {
     port.postMessage(payload);
   } catch (error) {
-    console.warn('[Page Notes] Could not send the question.', error);
+    console.warn('[Qumo] Could not send the question.', error);
     pendingRuns.delete(payload.clientId);
     sending = pendingRuns.size > 0;
     showNotice('Could not send the question. Try again.');
@@ -1062,7 +1062,7 @@ stopButton.addEventListener('click', () => {
   try {
     port.postMessage({ type: 'stop' });
   } catch (error) {
-    console.warn('[Page Notes] Could not request a stop.', error);
+    console.warn('[Qumo] Could not request a stop.', error);
     return;
   }
   current = { ...current, stopRequested: true };
@@ -1079,7 +1079,7 @@ clearButton.addEventListener('click', () => {
   try {
     port.postMessage({ type: 'clear', pageKey });
   } catch (error) {
-    console.warn('[Page Notes] Could not clear the chat.', error);
+    console.warn('[Qumo] Could not clear the chat.', error);
   }
 });
 
@@ -1106,7 +1106,7 @@ async function init() {
   try {
     activeTab = await queryActiveTab();
   } catch (error) {
-    console.warn('[Page Notes] Could not find the active tab.', error);
+    console.warn('[Qumo] Could not find the active tab.', error);
     activeTab = null;
   }
   pageKey = normalizePageKey(activeTab?.url);

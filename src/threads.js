@@ -1,7 +1,7 @@
 // Pure helpers for persisted per-page chat threads. Chat history lives in the
 // offscreen document's localStorage (same extension origin), so it survives
 // popup closes and offscreen restarts.
-export const STORAGE_KEY = 'pageNotes.threads.v1';
+export const STORAGE_KEY = 'qumo.threads.v1';
 export const MAX_THREADS = 15;
 export const MAX_MESSAGES = 24;
 export const MAX_STORED_CHARS = 4000;
