@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prebuiltAppConfig } from '@mlc-ai/web-llm';
+import { WebWorkerMLCEngine, prebuiltAppConfig } from '@mlc-ai/web-llm';
 import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_ID,
@@ -13,6 +13,7 @@ import {
   MODEL_SOURCES,
   MODELS,
   getModel,
+  isModelNotLoadedError,
   modelBundleManifestPath,
   normalizeBundleManifest,
   resolveModelId,
@@ -180,6 +181,35 @@ test('worker replaces remote model_lib with the local bundled wasm', async () =>
   assert.doesNotMatch(source, /raw\.githubusercontent\.com/);
 });
 
+test('WebLLM model-not-loaded errors are recognized for automatic recovery', () => {
+  assert.equal(
+    isModelNotLoadedError(
+      'ModelNotLoadedError: Model not loaded before trying to complete ChatCompletionRequest. Please ensure you have called MLCEngine.reload(model) to load the model before initiating APIs, or initialize your engine using CreateMLCEngine() with a valid model configuration.',
+    ),
+    true,
+  );
+  assert.equal(
+    isModelNotLoadedError(
+      new Error(
+        'ModelNotLoadedError: Model not loaded before trying to complete ChatCompletionRequest.',
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    isModelNotLoadedError(
+      'WorkerEngineModelNotLoadedError: WebWorkerMLCEngine is not loaded with a model. Did you call `engine.reload()`?',
+    ),
+    true,
+  );
+  assert.equal(isModelNotLoadedError('Model load failed.'), false);
+  assert.equal(isModelNotLoadedError(new Error('API error 401')), false);
+  assert.equal(isModelNotLoadedError(''), false);
+  assert.equal(isModelNotLoadedError(null), false);
+  assert.equal(typeof WebWorkerMLCEngine.prototype.getMessage, 'function');
+  assert.equal(typeof WebWorkerMLCEngine.prototype.reload, 'function');
+});
+
 test('popup captures the active page and keeps the engine in an offscreen document', async () => {
   const source = await readSource('popup.js');
   const captureSource = await readSource('page-capture.js');
@@ -269,6 +299,21 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /const PORT_NAME = 'qumo'/);
   assert.match(source, /port\.name !== PORT_NAME/);
   assert.match(source, /engine\.interruptGenerate\(\)/);
+  assert.match(source, /isModelNotLoadedError\(error\)/);
+  assert.match(source, /async function verifyLocalModelReady\(nextEngine, modelId\)/);
+  assert.match(source, /await nextEngine\.getMessage\(modelId\)/);
+  assert.match(source, /async function recoverLocalModel\(run\)/);
+  assert.match(source, /const reloaded = await recoverLocalModel\(run\)/);
+  assert.match(source, /await verifyLocalModelReady\(nextEngine, modelDef\.id\)/);
+  assert.match(source, /for \(const chunkUsage of chunkUsages\) collectUsage\(chunkUsage\)/);
+  assert.match(
+    source,
+    /Reloading the model after the browser unloaded it…/,
+  );
+  assert.match(
+    source,
+    /The on-device model did not finish loading\. Press Retry to reload it\./,
+  );
   assert.match(source, /worker !== nextWorker \|\| seq !== loadSeq/);
   assert.match(source, /localStorage\.setItem\(STORAGE_KEY/);
   assert.match(source, /const SETTINGS_STORAGE_KEY = 'qumo\.settings\.v1'/);

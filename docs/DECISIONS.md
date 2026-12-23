@@ -1286,3 +1286,59 @@ decisions.
   is not committed and the real permission prompt remains a manual check.
   Physical Windows, normal-profile Brave, real API providers, and physical
   shortcuts/Stop remain manual.
+
+## 2026-12-23 — Recover the local model automatically when WebLLM unloads it
+
+- **Decision:** When a local streaming call (Ask, MCQ, Auto, or chunk summary)
+  fails with a WebLLM model-not-loaded error (`ModelNotLoadedError` or
+  `is not loaded with a model`), the offscreen engine treats it as a
+  recoverable dropped model instead of a user-facing failure:
+  - `isModelNotLoadedError` in `src/models.js` recognizes the error whether
+    WebLLM delivers it as a raw string (its worker error transport), an
+    `Error`, or an object with a `.message`.
+  - `recoverLocalModel(run)` bumps `loadSeq`, terminates the stale Web Worker,
+    clears `engine`, and calls `loadModel()` with progress detail
+    `Reloading the model after the browser unloaded it…`, keeping `current`
+    so the active run survives. The local `streamAnswer` loop retries the
+    request once after recovery, accumulates usage chunks per attempt, and
+    commits usage only from the successful attempt.
+  - Stop is checked before and after recovery; if the user stops, or another
+    run supersedes the active one, the retry does not happen. If
+    recovery/reload fails, the model enters `error` state with the reload
+    error or `The on-device model was unloaded. Press Retry to reload it.`
+    and the failed call reports that message instead of the raw WebLLM text.
+  - `verifyLocalModelReady(nextEngine, modelId)` probes `getMessage()` after
+    `reload()`. WebLLM 0.2.89 can resolve `reload()` with an empty pipeline
+    map when a WebGPU device-loss abort is swallowed; `getMessage()` throws
+    the model-not-loaded error in that state, so Qumo shows
+    `The on-device model did not finish loading. Press Retry to reload it.`
+    instead of reporting Ready for an engine that cannot answer.
+- **Reason:** On Windows a WebGPU device loss can unload the pipeline inside
+  WebLLM's worker while the offscreen document and popup still show the model
+  as ready. The next question or MCQ then failed with
+  `ModelNotLoadedError: Model not loaded before trying to complete
+  ChatCompletionRequest...`, leaving no path forward except reloading the
+  extension. WebLLM 0.2.89's worker error transport is a string
+  (`err.toString()`), `device.lost` calls `unload()`, and `reload()` /
+  `reloadIfUnmatched` only compare model IDs, so Qumo must detect the missing
+  pipeline and rebuild the worker/engine itself.
+- **Alternatives rejected:** catching the error only in the popup and asking
+  the user to reopen or press Retry (leaves a dead worker until reload, and
+  minimal-mode runs have no popup); keeping the stale worker and calling
+  `engine.reload()` on it (device-loss reload aborts in 0.2.89 can resolve
+  with empty pipelines; a fresh worker is the reliable reset); retrying
+  without replacing the worker (could loop on a lost GPU device); silently
+  discarding the failed run and asking the user to resubmit (loses the active
+  question/thread and is confusing). The `getMessage()` probe is a cheap
+  existing worker round-trip that deterministically reports a missing
+  pipeline.
+- **Limits:** Local recovery was verified in isolated headless Brave on macOS
+  with a cached Qwen3.5 4B WebGPU model and a temporary test-only worker hook
+  that unloaded WebLLM's engine after load; a physical Windows GPU-driver
+  reset and the exact device-loss trigger on Windows were not reproduced
+  here. Only one retry is attempted per call; a persistent load failure
+  surfaces the model error and Retry. Stop during recovery cancels the
+  answer/retry, but a model reload already in flight continues to completion
+  in the background so the next question can use the warm model. API mode is
+  unaffected (no local pipeline); real providers, normal-profile Brave, and
+  physical Windows checks remain manual.

@@ -5,6 +5,37 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.1 — 2026-12-23
+
+- **Local model recovers automatically when WebLLM reports it is not loaded.**
+  On Windows (and any Chromium session), a WebGPU device loss or aborted model
+  load can leave WebLLM's worker with no pipeline while Qumo still thinks the
+  model is ready; the next question or MCQ then failed with
+  `ModelNotLoadedError: Model not loaded before trying to complete
+  ChatCompletionRequest...`. The offscreen engine now:
+  - detects WebLLM model-not-loaded errors in local streaming calls;
+  - terminates the stale worker, loads a fresh local engine while keeping the
+    current run, and shows `Reloading the model after the browser unloaded
+    it…` progress;
+  - retries the interrupted local call once and discards usage collected from
+    the failed attempt, while **Stop** still cancels during recovery;
+  - marks the model unavailable with a clear error telling you to press
+    **Retry** if recovery or reload fails, instead of leaving the raw WebLLM
+    message as the only guidance;
+  - verifies the reloaded engine actually has a loaded model via `getMessage()`
+    before reporting Ready, catching WebLLM 0.2.89's silently aborted reload.
+- Unit tests are now 160 (`test/models.test.mjs` adds model-not-loaded error
+  matching and WebLLM readiness-probe contract checks).
+- Verified on macOS: `npm test` 160/160; download-once build and
+  `release/qumo-v0.12.1-download-once.zip` packaged; isolated headless Brave
+  with a real cached Qwen3.5 4B WebGPU model and a temporary test-only worker
+  hook that unloaded WebLLM's engine after the model loaded: asking a question
+  showed `Preparing model…` with `Reloading the model after the browser
+  unloaded it…` (Stop visible and enabled), the offscreen engine replaced the
+  worker, reloaded the model, retried once, and appended the answer without a
+  `ModelNotLoadedError` or duplicate message. A physical Windows GPU-driver
+  reset, normal-profile Brave, and real API providers remain manual.
+
 ## v0.12.0 — 2026-12-23
 
 - **API setup now confirms the saved key and tests the connection.** Saving
