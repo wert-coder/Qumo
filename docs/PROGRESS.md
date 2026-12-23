@@ -22,18 +22,21 @@ option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
 full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.5.0`**: systematic release versioning was added
+current release version is **`0.6.0`**: systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
 agreement (86/86 unit tests then). `ui-declutter` replaced the popup's radio
 lists with compact single-line Model/Source/Toolbar dropdowns and bumped the
 release to `0.3.0`. `api-mode` added optional API mode (OpenAI, OpenRouter,
 Groq, Ollama (local), or a Custom OpenAI-compatible endpoint) while keeping
-on-device WebGPU as the default, merged as `v0.4.0`. `open-popup-shortcut` adds
-the `open-popup` command (`Alt+Shift+P` / `⌥⇧P`) that leaves Icon only mode and
-opens the native popup directly, with the shortcut shown in the settings panel;
-it is verified in isolated headless Brave (105/105 unit tests) and is merged
-with tag `v0.5.0`. The popup remains the normal mode: a 360 px native
+on-device WebGPU as the default, merged as `v0.4.0`. `open-popup-shortcut`
+added the `open-popup` command (`Alt+Shift+P` / `⌥⇧P`) that leaves Icon only
+mode and opens the native popup directly, merged as `v0.5.0`.
+`windows-install` adds a ready-to-load release zip, `install-windows.cmd` plus
+cross-platform `scripts/install.mjs`, and `npm run package` (pure Node ZIP/ZIP64
+writer); it is verified with 119/119 unit tests, macOS runs of the installer
+and packager, and an extracted release zip loaded in isolated headless Brave,
+then merged with tag `v0.6.0`. The popup remains the normal mode: a 360 px native
 toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a persistent
 local model, and per-page chat history. An optional bundled-model mode shows a
 **Source** selector (**Bundled / Download once**) inside the model panel.
@@ -44,6 +47,24 @@ profile was not opened or reloaded by the agent).
 
 ## Done
 
+- Added easy install paths on `windows-install` (v0.6.0):
+  `install-windows.cmd` (ASCII/CRLF double-click wrapper that checks for
+  `node`, calls `node scripts\install.mjs %*`, and points to the releases page
+  when Node is missing), `scripts/install.mjs` (Node 20+ check, `npm ci`,
+  default/all/none/model-ID model download, build, Load unpacked steps;
+  `npm run install:local`), `scripts/package.mjs` + `scripts/zip.mjs` (validates
+  `dist/` and manifest version, counts bundled models, writes stored ZIP or
+  ZIP64 to `release/`), `package.json` scripts, `release/` gitignore entry, and
+  README install options for Windows/macOS/Linux. `npm test` passes 119/119.
+  Verified on macOS: `node scripts/install.mjs --models none --skip-npm` built
+  the 33.1 MB download-once extension; `npm run package` produced
+  `qumo-v0.5.0-download-once.zip` (29 files; later rebuilt as v0.6.0) and
+  `unzip -t` passed (standard and forced-ZIP64 unit fixtures also pass); the
+  extracted zip loaded from the `dist/` path in isolated headless Brave, opened
+  the popup on `https://example.com/`, captured `Page · 917 chars`, and showed
+  `Qwen3.5 4B` loading from a fresh profile. Not tested: physical Windows
+  10/11 (`.cmd` wrapper, PowerShell/cmd commands, SmartScreen/unblock, real
+  Windows extraction) — tracked as a manual check in `docs/PLAN.md`.
 - Added the open-popup shortcut on `open-popup-shortcut` (v0.5.0): new
   `open-popup` command (`Alt+Shift+P` / `⌥⇧P`), `src/shortcut.js` pure helper
   that leaves compact mode and calls `chrome.action.openPopup()` (with a
@@ -672,7 +693,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (105 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (119 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -742,6 +763,14 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     `brave://extensions/shortcuts` lists **Open the Qumo popup** and **Switch
     between the Qumo popup and icon-only mode**, and that the settings panel
     shows the active shortcut.
+18. Windows (manual, not run by the agent): on a Windows 10/11 PC, download
+    `qumo-v0.6.0-download-once.zip` from
+    `https://github.com/wert-coder/Qumo/releases/latest`, extract it, load the
+    extracted folder unpacked in Brave, and confirm the popup, model download,
+    API mode, and shortcuts. On a copy of the repository with Node.js 20+ LTS,
+    double-click `install-windows.cmd` (default model), then test
+    `install-windows.cmd --models none`; confirm `dist\` builds and loads
+    unpacked.
 
 No raw browser profiles, logs, or performance captures are committed. The
 curated README artwork in `docs/assets/` (two banners and six popup captures)

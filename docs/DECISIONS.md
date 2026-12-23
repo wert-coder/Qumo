@@ -835,3 +835,46 @@ decisions.
   manually (what the shortcut is meant to avoid); raising
   `minimum_chrome_version` to 127 (older browsers still fall back to leaving
   compact mode and logging the limitation).
+
+
+## 2026-12-23 — Easy install: release zip, `install-windows.cmd`, pure Node packager
+
+- **Decision:** Provide three install paths that all end at an unpacked MV3
+  extension folder: (1) a ready-to-load `download-once` release zip attached to
+  the GitHub Release (~33 MB, no Node.js required); (2) `install-windows.cmd`,
+  a CRLF/ASCII batch wrapper that checks for `node`, calls the cross-platform
+  `scripts/install.mjs` (`npm run install:local`), and points users without
+  Node.js to the release page; (3) manual build commands documented for
+  macOS/Linux and Windows (including PowerShell/Command Prompt environment
+  syntax). `scripts/install.mjs` defaults to bundling only the default model
+  (`--models default`), with `all`, `none`, or a specific model ID; it forces
+  `QUMO_BUNDLE_MODEL=0` for `none` and `auto` otherwise, runs `npm ci` via
+  `npm.cmd` with `shell: true` on Windows, and builds `dist/`. `scripts/package.mjs`
+  validates that `dist/` contains the required files and the current manifest
+  version, counts bundled models, and writes `release/qumo-v<version>-<download-once|bundled>.zip`
+  with a pure Node stored ZIP writer (`scripts/zip.mjs`) that emits ZIP64
+  records when sizes, offsets, or entry counts need them.
+- **Reason:** Installing Qumo on Windows otherwise means installing Node.js,
+  cloning a private repository, downloading multi-GB weights, and building
+  from source. A small release zip gives a one-download, no-toolchain path for
+  every OS, while the one-click installer adds the fully bundled offline option
+  for users who want it. A single cross-platform Node installer avoids
+  PowerShell execution-policy friction and can be exercised on macOS, and
+  `.cmd` remains only as a double-click shim. Stored (uncompressed) ZIP entries
+  stream large model shards quickly with low memory; ZIP64 keeps multi-GB
+  bundled builds valid, and `release/` stays out of git. The release asset is
+  the download-once build because bundled zips exceed GitHub's 2 GiB per-asset
+  limit; bundled builds are produced locally.
+- **Alternatives rejected:** Chrome Web Store / Edge Add-ons listing (requires
+  public listing and review, and conflicts with the private-repo / no-account
+  setup); a native `.exe` or `.msi` installer (code signing cost and
+  SmartScreen friction for little gain when Chromium requires **Load unpacked**
+  anyway); requiring WSL/Git Bash on Windows (extra setup, worse UX);
+  PowerShell-only installer (execution policy prompts, and cannot be run in
+  this macOS environment); shelling out to `zip`, `tar`, or
+  `Compress-Archive` (not consistently available or ZIP64-safe, and slower to
+  verify); committing `dist/` or release zips to git (violates repo rules);
+  GitHub Actions release workflow (unnecessary now; local `npm run package`
+  and a manual `gh release` upload suffice, and can be added later if needed);
+  deflating entries (CPU cost on GB-sized weights and no benefit on the
+  download-once zip's size class).

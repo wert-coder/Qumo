@@ -11,3 +11,4 @@ models/
 *.bin
 *.wasm
 *.tvm
+release/

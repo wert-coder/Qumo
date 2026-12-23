@@ -5,6 +5,34 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.6.0 — 2026-12-23
+
+- Added easy installation paths, including Windows:
+  - **Ready-to-load release zip** (`qumo-v0.6.0-download-once.zip`, ~33 MB, no
+    Node.js): download from GitHub Releases, extract, and **Load unpacked** the
+    extracted folder in Brave. It is a download-once build, so the local model
+    is fetched from Hugging Face on first use; API mode works immediately.
+  - **`install-windows.cmd`** double-click wrapper for Windows plus a
+    cross-platform Node installer (`scripts/install.mjs`,
+    `npm run install:local`). It checks Node.js 20+, runs `npm ci`, downloads
+    the default model (`--models default`, Qwen3.5 4B, ~2.27 GB), all three
+    models (`--models all`), a specific model ID, or none (`--models none` /
+    `--download-once`), builds `dist/`, and prints the Load unpacked steps.
+  - **`npm run package`** (`scripts/package.mjs` + a pure Node stored
+    ZIP/ZIP64 writer in `scripts/zip.mjs`) validates `dist/` and packages it as
+    `release/qumo-v<version>-<download-once|bundled>.zip`, naming it by whether
+    models are bundled. `release/` is gitignored.
+- README now documents three install options (release zip, Windows one-click
+  installer, manual builds for macOS/Linux/Windows), PowerShell and Command
+  Prompt environment syntax, packaging, Windows troubleshooting, the Windows
+  Ollama origin variable, and the downloads performed during install. Added
+  unit tests for installer argument/env helpers, batch wrapper wiring, CRC32,
+  ZIP and ZIP64 round-trips (validated with `unzip -t`), package naming,
+  bundled-model counting, and dist validation (119 tests). The cross-platform
+  installer, packager, and extracted release zip were verified on macOS
+  (including loading the extracted zip in isolated headless Brave); the `.cmd`
+  wrapper and full flow still need a physical Windows run.
+
 ## v0.5.0 — 2026-12-23
 
 - Added the **Open the Qumo popup** keyboard command (`Alt+Shift+P` / `⌥⇧P` by
