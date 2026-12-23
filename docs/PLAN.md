@@ -285,7 +285,8 @@ Acceptance checks:
       (Headless Brave.)
 - [x] `npm test` 83/83, full build with `dist/background.js` and compact icons,
       README Icon-only section, permissions/privacy text, and settings
-      screenshot `docs/assets/screenshot-compact.png`.
+      screenshot `docs/assets/screenshot-compact.png` (later removed; the
+      settings-panel capture is now `docs/assets/screenshot-models.png`).
 
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
@@ -300,7 +301,10 @@ Acceptance checks:
       notice, or error) without a full extracted-text view, per the minimal-UI
       feedback.
 - [x] When the page is cut off or truncated, the popup says only part of the
-      page was read. (Verified headless: `Part of page · 8,000 of 22,031 chars`.)
+      page was read. (Verified headless: `Part of page · 8,000 of 22,031 chars`.
+      Superseded by long-page chunking: pages over 8,000 characters are now
+      chunked, and `Part of page · N of M chars` applies past the
+      60,000-character transport cap.)
 - [x] Still no injection into the page, no overlays, no notifications/sounds/
       badges.
 - [x] Only `activeTab`, `offscreen`, `scripting`, and `storage` permissions are
@@ -331,10 +335,11 @@ Acceptance checks:
 - [x] Selection-only vs full-page reading and partial-read warnings remain
       visible. (Context line verified headless for selection, page, and partial
       page.)
-- [ ] Stop and error states still work with page-sized prompts. (Stop was tested
-      after the rework with a general prompt on an unreadable page, and a
-      917-character page prompt was answered; Stop during an 8,000-character
-      page prompt was not specifically tested.)
+- [x] Stop and error states still work with page-sized prompts. (Stop was
+      tested after the rework with a general prompt on an unreadable page, a
+      917-character page prompt was answered, and long-page chunked summaries/
+      scans plus MCQ/Auto partial-line Stop were verified in Phase 4 below; a
+      physical Stop press remains manual.)
 
 ## Phase 4 — Summarize and MCQs (`phase-4-summarize-mcqs`)
 
@@ -370,7 +375,8 @@ Acceptance checks:
 
 Acceptance checks:
 
-- [ ] Final simple monochrome logo at 16, 32, 48, and 128 px.
+- [x] Final simple monochrome logo at 16, 32, 48, and 128 px. (Delivered on
+      `qumo-rebrand-readme` as the Q monogram at 16, 32, 48, and 128 px.)
 - [ ] The minimal toolbar popup stays compact and usable in light and dark
       mode. (Current 360 px popup reviewed in emulated light and dark mode in
       headless Brave; final polish and a human visual pass pending.)
@@ -383,7 +389,9 @@ Acceptance checks:
 - [x] No overlays, highlights, floating buttons, notifications, sounds, or
       badges; the native popup closes on blur/Esc like a normal extension popup.
 - [x] README, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the final code
-      and tested behavior.
+      and tested behavior. (Refreshed for v0.12.3 in `docs-readme-technical`:
+      README simplified for end users, technical detail moved to
+      `docs/TECHNICAL.md`, and historical checklists kept as history.)
 
 
 ## Follow-up — Optional API mode (2026-12-23, `api-mode`, v0.4.0)
@@ -715,8 +723,9 @@ cue that settings were saved or valid, and no guidance on what to do next.
       re-enables Save for retry. Reconnects clear pending test state.
 - [x] Reopening the panel shows a green saved-state line (`Saved token:
       memory-only, clears when the browser closes.` or `Saved token:
-      remembered and encrypted on this device.`, or `key` for other
-      providers), the `Saved token — leave blank to keep` placeholder, saved
+      remembered and encrypted on this device.`; for non-Cloudflare providers
+      the line says `Saved key`), the `Saved token — leave blank to keep` or
+      `Saved key — leave blank to keep` placeholder, saved
       Account ID/model/Remember state, and Cloudflare default-model guidance.
       Opening the panel clears an old success notice.
 - [x] Unit tests 159/159 (`test/api.test.mjs`, `test/popup.test.mjs`,
@@ -834,7 +843,9 @@ Requested after v0.12.2: Cloudflare Workers AI felt slow and gave weak answers.
       and `fix-windows-gpu-errors`; deleted merged remote branches
       `fix-windows-model-reload` and `fix-windows-gpu-errors`; ran
       `git fetch --prune`. All commits remain reachable through `main` and
-      release tags.
+      release tags. After merge, `cf-fast-default` itself was deleted locally
+      and remotely, as was the docs-only `docs-readme-technical` branch,
+      leaving only `main`.
 - [x] Download-once build and `release/qumo-v0.12.3-download-once.zip`
       (31 files, 34,799,670 bytes, SHA-256
       `5af441877b207f7d5d233b78f55c3a4895330490ccc0f324818248ea65f010ab`);
@@ -851,6 +862,39 @@ Requested after v0.12.2: Cloudflare Workers AI felt slow and gave weak answers.
       normal-profile host permission prompt, physical Windows, and other
       Chromium browsers.
 
+## Follow-up — Concise README and technical documentation (2026-12-23, `docs-readme-technical`, docs-only)
+
+Requested: review stale README/docs content and simplify README for end users
+(“not too much not too less”) while keeping technical detail in a separate doc.
+
+- [x] Added `docs/TECHNICAL.md`: verified status, architecture/pipeline, page
+      capture and storage, local runtime/recovery, model/bundling/build
+      details, Windows installer reference, API mode and key-store internals,
+      privacy/network details, limits/benchmarks, and development map.
+- [x] Rewrote `README.md` for end users (banner, badges without a hardcoded
+      test count, concise status/highlights, accurate decimal model sizes,
+      install options, guide, Minimal mode, API setup, privacy, limits,
+      troubleshooting, full disclaimer, license), preserving anchors
+      `#install`, `#supported-browsers`, `#optional-api-mode`,
+      `#icon-only-mcq-mode`, `#limits`, `#acceptable-use-and-disclaimer`, and
+      `#license`, plus the exact license strings required by
+      `test/license.test.mjs`.
+- [x] Corrected stale facts: “from any page” → normal web page, MCQ output
+      `number. letter. option — short reason`, Windows installer installs the
+      download-once build (not bundled), decimal model/zip sizes, Chromium
+      116+ minimum with the `openPopup` 127+ fallback, `npm ci`,
+      AES-256-GCM naming, public-repository installer guidance, and release
+      links.
+- [x] Updated current-state docs (`PROGRESS.md` limitations/manual checks,
+      `PLAN.md` checklists/remaining items, `DECISIONS.md` entry) without
+      rewriting historical records; marked superseded items and later branch
+      cleanup.
+- [x] Regenerated `docs/assets/banner-light.png` and `banner-dark.png` without
+      the stale `v0.10.0` version pill.
+- [x] Verified relative links/anchors and `npm test` 168/168; no version bump
+      or tag because docs-only; merged to `main` with `--no-ff` and deleted
+      the branch.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
@@ -860,5 +904,5 @@ with version bumps/tags:
   needs a broad non-optional permission and affects the whole profile; safer
   later options are a user-managed VPN/HTTPS proxy or trusted self-hosted
   relay. Do not implement until the user returns to planning it.
-- Remaining unchecked Phase 2–5 items below (real Google Docs checks,
-  prompt-injection browser test, final logo, and human visual passes).
+- Remaining unchecked Phase 2–5 items above (real Google Docs checks,
+  prompt-injection browser test, and human visual passes).

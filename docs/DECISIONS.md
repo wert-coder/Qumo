@@ -1441,3 +1441,42 @@ decisions.
   quality, token accounting, free-tier availability, and normal-profile host
   permission behavior remain manual checks; model availability and pricing can
   change.
+
+## 2026-12-23 — Concise end-user README with a technical companion doc
+
+- **Decision:** Simplify `README.md` to an end-user overview (banner, badges,
+  short status, highlights, accurate model sizes, requirements/browser
+  support, install options, guide, Minimal mode, API setup, privacy,
+  permissions, limits, troubleshooting, full acceptable-use disclaimer, and
+  license) and move technical material into `docs/TECHNICAL.md`: verified
+  status and manual checks, architecture/pipeline internals, capture/chunking/
+  storage details, local runtime and recovery, model sizes/bundling/builds,
+  Windows installer reference, API provider/request/migration details, API
+  key store, privacy/network activity, limits/benchmark methodology, and the
+  development/file map. Keep existing README anchors and the exact license
+  strings asserted by tests, drop the hardcoded test-count badge, and
+  regenerate the light/dark banners without the stale `v0.10.0` pill. Update
+  stale current-state sections in `PROGRESS.md` and `PLAN.md` (marking
+  historical/superseded items in place rather than rewriting history) and
+  leave the version, `CHANGELOG.md`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`
+  unchanged. This is a docs-only branch, so no version bump, tag, or release
+  is created.
+- **Reason:** The README had grown past 1,000 lines with API/key-store
+  internals, installer/package references, architecture details, and a file
+  map mixed into user instructions, and several facts had drifted (model
+  sizes, MCQ format, Windows installer behavior, browser minimums, old
+  Cloudflare default, unused/duplicate screenshots, stale banner version).
+  End users need install and usage without implementation detail; maintainers
+  still need the verified technical record in one linked place. Keeping the
+  anchors and test-required strings avoids breaking existing links and keeps
+  the license checks meaningful.
+- **Alternatives rejected:** keeping the monolithic README and only patching
+  individual lines (still intimidating and prone to more drift); updating the
+  banner's hardcoded version pill each release (it would go stale again, so
+  the pill was removed); making the model table a hardcoded version badge
+  rather than prose; moving the disclaimer or license text out of the README
+  (easy to miss and breaks `test/license.test.mjs`); rewriting historical
+  progress/plan entries wholesale (loses the record of what was verified when;
+  superseded notes are marked instead); adding a docs/link test beyond the
+  existing license/version assertions (relative links and anchors were checked
+  in the shell for this pass).
