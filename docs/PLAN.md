@@ -446,12 +446,47 @@ Acceptance checks:
 - [ ] Physical keypress check in normal Brave (including reassigning the
       shortcut at `brave://extensions/shortcuts`).
 
+## Follow-up — Easy Windows installation (2026-12-23, `windows-install`, v0.6.0)
+
+Requested: an easy way to install Qumo on Windows.
+
+Acceptance checks:
+
+- [x] Ready-to-load release zip (`qumo-v0.6.0-download-once.zip`, ~33 MB, no
+      Node.js required) attached to the GitHub Release, with README steps to
+      extract and **Load unpacked** it. (Packager output verified with
+      `unzip -t`; extracted zip loaded in isolated headless Brave from the
+      `dist/` path and captured `Page · 917 chars` while the model loaded.
+      Release asset publishing checked with `gh release`; extracting on Windows
+      itself is manual.)
+- [x] `install-windows.cmd` (ASCII/CRLF double-click wrapper) calls
+      `scripts/install.mjs`: checks Node.js 20+, runs `npm ci` (`npm.cmd` on
+      Windows), downloads the selected models (`--models default` default,
+      `all`, `none`, or a model ID), builds `dist/`, and prints the Load
+      unpacked steps. `--skip-npm` and `--help` are supported. (Unit tests;
+      `--models none --skip-npm` run end-to-end on macOS. The `.cmd` wrapper
+      and full Windows flow are untested on a Windows PC.)
+- [x] `npm run package` validates `dist/` and manifest version, counts bundled
+      models, and writes `release/qumo-v<version>-<download-once|bundled>.zip`
+      through a pure Node stored ZIP/ZIP64 writer; `release/` is gitignored.
+      (Unit tests for standard and forced-ZIP64 archives verified with
+      `unzip -t` and extraction; download-once package built: 29 files,
+      33.1 MB.)
+- [x] README documents the release zip, Windows one-click installer, manual
+      builds with PowerShell/Command Prompt syntax, packaging, Windows
+      troubleshooting, Windows Ollama origin variable, and install-time
+      network downloads; CHANGELOG, DECISIONS, and PROGRESS updated.
+- [x] `npm test` 119/119 and full 3-model build succeed with version `0.6.0`.
+- [ ] Physical Windows 10/11 check: extract and load the release zip in Brave,
+      double-click `install-windows.cmd` with Node.js 20+ (default model and
+      `--models none`), and verify popup, model download, API mode, and
+      shortcuts.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
-- Easy Windows installation path and guide.
 - Additional browser support and checks beyond Brave on macOS.
 - Remaining unchecked Phase 2–5 items below (long-page chunking, real Google
   Docs checks, prompt-injection browser test, Stop during MCQ/Auto, final logo

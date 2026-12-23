@@ -1,12 +1,14 @@
 {
   "name": "qumo",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Minimal Brave popup that reads the current page and answers with a local WebGPU model or an optional API model.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "install:local": "node scripts/install.mjs",
     "model:download": "node scripts/fetch-model.mjs",
+    "package": "node scripts/package.mjs",
     "test": "node --test",
     "version:bump": "node scripts/version.mjs"
   },

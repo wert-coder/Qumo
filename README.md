@@ -10,7 +10,7 @@
   <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="105 unit tests passing" src="https://img.shields.io/badge/tests-105_passing-15803d?style=flat-square">
+  <img alt="119 unit tests passing" src="https://img.shields.io/badge/tests-119_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal Brave extension that reads the page you're on and answers
@@ -21,13 +21,17 @@ and get multiple-choice answers right on the icon — no window to open. Local
 mode needs no account, API key, backend, or telemetry; optional API mode sends
 page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.5.0`, tested on Apple Silicon macOS with Brave and WebGPU.
+> **Status:** early `v0.6.0`, tested on Apple Silicon macOS with Brave and WebGPU.
 > API mode was verified in isolated headless Brave against local
 > OpenAI-compatible mock servers; connecting a real provider from normal Brave is
 > still a manual check. The `Alt+Shift+P` shortcut is registered in the manifest
 > and opens the popup through `chrome.action.openPopup` in isolated headless
-> Brave; a physical keypress in normal Brave is still a manual check. Benchmarks below are sample results from fixed test
-> pages, not a guarantee of accuracy on unseen questions. See [Limits](#limits).
+> Brave; a physical keypress in normal Brave is still a manual check. The
+> Windows release zip, `install-windows.cmd`, Node installer, and zip packager
+> are implemented and their cross-platform parts were verified on macOS; a run
+> on a physical Windows PC is still pending. Benchmarks below are sample results
+> from fixed test pages, not a guarantee of accuracy on unseen questions. See
+> [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -82,6 +86,10 @@ page text and questions only to the endpoint you choose.
   stays loaded when the popup closes and answers finish in the background.
 - **Per-page history** — conversations are saved locally per page. **Clear**
   removes the current page's thread; **Stop** keeps the partial reply.
+- **Easy install (including Windows)** — download the ready-to-load
+  `qumo-v<version>-download-once.zip` from GitHub Releases (no Node.js
+  needed), or on Windows double-click `install-windows.cmd` to build a fully
+  bundled offline copy. See [Install](#install).
 
 ## Models
 
@@ -97,11 +105,13 @@ Check important answers.
 
 ## Requirements
 
-- Brave on macOS with WebGPU enabled (tested on Apple Silicon; other GPUs vary).
-  API mode does not need WebGPU.
+- Brave with WebGPU enabled (tested on Apple Silicon macOS; Windows 10/11 and
+  Linux use the same Chromium extension, but are not yet verified on physical
+  hardware). API mode does not need WebGPU.
 - Optional for API mode: an OpenAI-compatible API such as OpenAI, OpenRouter,
   Groq, a local Ollama server, or a custom endpoint.
-- Node.js 20+ (tested with Node 24) to build from source.
+- Node.js 20+ (tested with Node 24) only for source builds and
+  `install-windows.cmd`; the release zip needs no Node.js.
 - Disk: ~11 GB free for a fully bundled build with all three models (~5.4 GB
   in `dist/` plus ~5.4 GB when Brave copies them into cache), or ~33 MB for a
   download-once build plus the weights of the models you load.
@@ -109,7 +119,57 @@ Check important answers.
 
 ## Install
 
-Qumo is loaded as an unpacked Manifest V3 extension built locally:
+Qumo is an unpacked Manifest V3 extension. Pick whichever install path is
+easiest; all end with the extension loaded from a folder in Brave.
+
+### Option A — Ready-to-load zip (easiest; no Node.js)
+
+1. Open [GitHub Releases](../../releases/latest) and download
+   `qumo-v<version>-download-once.zip` (~33 MB).
+2. Extract the zip (on Windows: right-click → **Extract All**).
+3. Open `brave://extensions` in Brave (Chrome: `chrome://extensions`, Edge:
+   `edge://extensions`).
+4. Turn on **Developer mode**.
+5. Click **Load unpacked** and select the extracted folder that directly
+   contains `manifest.json`.
+6. Pin **Qumo** to the toolbar.
+
+The release zip is a **download-once** build: no model weights are bundled, so
+Brave fetches the local model from Hugging Face the first time you use it
+(Qwen3.5 4B by default, ~2.27 GB) and caches it. Optional API mode works right
+away without downloading a local model.
+
+### Option B — Windows one-click installer (bundled offline model)
+
+Requires [Node.js 20+](https://nodejs.org/) (LTS). No administrator rights are
+needed.
+
+1. Download this repository (`Code` → `Download ZIP`) or clone it, and extract
+   it if you downloaded a zip.
+2. Double-click **`install-windows.cmd`** in the repository folder. If you
+   prefer a terminal, open Command Prompt in that folder and run
+   `install-windows.cmd` instead.
+3. The script checks Node.js, runs `npm ci`, downloads the default model
+   (Qwen3.5 4B, ~2.27 GB), builds `dist\`, and prints the path.
+4. In Brave, open `brave://extensions`, turn on **Developer mode**, click
+   **Load unpacked**, select `dist\`, and pin **Qumo**.
+
+Options (from Command Prompt in the repository folder):
+
+```bat
+install-windows.cmd --models all    # bundle all three models (~5.3 GB)
+install-windows.cmd --models none   # download-once build (~33 MB, no model download)
+install-windows.cmd --help
+```
+
+`--models` also accepts a specific model ID. The `.cmd` file is a small
+double-click wrapper around the cross-platform `scripts/install.mjs`; on
+macOS/Linux you can run the same installer with
+`npm run install:local -- --models default` (or `all` / `none`).
+
+### Option C — Manual build (macOS, Linux, or Windows)
+
+macOS / Linux:
 
 ```sh
 git clone https://github.com/wert-coder/Qumo.git
@@ -119,9 +179,20 @@ npm run model:download -- all   # fetch all three models (~5.3 GB)
 npm run build
 ```
 
-Then load it in Brave:
+Windows (PowerShell or Command Prompt — the same commands work):
 
-1. Open `brave://extensions`.
+```powershell
+git clone https://github.com/wert-coder/Qumo.git
+cd Qumo
+npm install
+npm run model:download -- all
+npm run build
+```
+
+Then load `dist/`:
+
+1. Open `brave://extensions` (Chrome: `chrome://extensions`, Edge:
+   `edge://extensions`).
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the `dist/` folder.
 4. Pin **Qumo** to the toolbar.
@@ -130,7 +201,7 @@ After changing code, run `npm run build` and click **Reload** for Qumo on
 `brave://extensions`.
 
 <details>
-<summary>Smaller and single-model builds</summary>
+<summary>Smaller and single-model builds, packaging, and Windows shell syntax</summary>
 
 ```sh
 # Bundle only the default model (Qwen3.5 4B, ~2.27 GB)
@@ -143,7 +214,14 @@ npm run build
 
 # Download-once build: no bundled weights (~33 MB)
 QUMO_BUNDLE_MODEL=0 npm run build
+
+# Package dist/ into release/qumo-v<version>-<download-once|bundled>.zip
+npm run package
 ```
+
+`QUMO_BUNDLE_MODEL=0 npm run build` is POSIX shell syntax. On Windows use
+`$env:QUMO_BUNDLE_MODEL="0"; npm run build` in PowerShell or
+`set "QUMO_BUNDLE_MODEL=0" && npm run build` in Command Prompt.
 
 The first build downloads the pinned WebAssembly runtimes for all three models
 (~7.7 MB, ~6.9 MB, ~6.6 MB) into the gitignored `vendor/` folder and verifies
@@ -152,14 +230,19 @@ cache the first time it loads with no network access. With a download-once
 build, weights are downloaded from Hugging Face on first load and cached
 locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 
+`npm run package` validates `dist/` and writes a stored ZIP (using ZIP64 when
+sizes need it) to the gitignored `release/` folder. Extract it and load the
+extracted folder as unpacked. GitHub release assets use the download-once zip
+because bundled zips exceed GitHub's per-file asset limit; create bundled
+builds locally with the installer or manual commands.
+
 </details>
 
 ## Guide: how to use Qumo
 
 ### Quick start
 
-1. Build and load `dist/` in Brave (see [Install](#install)), then pin
-   **Qumo** to the toolbar.
+1. Install Qumo (see [Install](#install)) and pin **Qumo** to the toolbar.
 2. Open a normal web page — not a `brave://`, `chrome://`, extension, or PDF
    page.
 3. Click the pinned **Qumo** icon. The popup reads the page, shows what it
@@ -286,7 +369,9 @@ Things to know:
 - **Ollama (local):** start Ollama yourself and pull the model you name
   (`ollama pull qwen3:4b`). It listens on `http://localhost:11434/v1` by default.
   If Ollama rejects the browser origin, allow extensions before starting it,
-  for example `OLLAMA_ORIGINS=chrome-extension://* ollama serve`.
+  for example `OLLAMA_ORIGINS=chrome-extension://* ollama serve`. On Windows
+  PowerShell set `$env:OLLAMA_ORIGINS="chrome-extension://*"` before
+  `ollama serve`.
 - **Custom API:** the endpoint must implement OpenAI-style
   `POST <base URL>/chat/completions` (streaming SSE or a plain JSON response).
   Only `https://` URLs, or `http://` on `localhost` / `127.0.0.1`, are accepted.
@@ -306,6 +391,12 @@ Things to know:
   into Brave's cache without contacting Hugging Face. Download-once builds
   fetch weights from Hugging Face on first use. In API mode, requests go only
   to the endpoint you configured.
+- **Installing from source.** `npm ci` downloads packages from the npm
+  registry, `npm run model:download` fetches weights from Hugging Face, and the
+  first build fetches the pinned WebAssembly runtimes from GitHub into the
+  local `vendor/` folder. `install-windows.cmd` and `npm run package` are local
+  Node scripts with no telemetry; Qumo sends nothing during install except
+  those downloads.
 - **Reading only on demand.** Page text is read when you open the popup, press
   **Read again**, or, in **Icon only** mode, click the Qumo icon on a page.
   Qumo does not add buttons or overlays, highlight content, or monitor
@@ -432,6 +523,12 @@ flowchart LR
   `https://` or loopback `http://`, and the API key is stored unencrypted in
   the extension's local profile storage. Real-provider checks in normal Brave
   are still manual.
+- **Windows install:** the release zip, `install-windows.cmd`, cross-platform
+  Node installer, and zip packager are implemented. Their Node/packaging parts
+  and the extracted release zip were verified in isolated headless Brave on
+  macOS; the `.cmd` wrapper and full flow have not been run on a physical
+  Windows PC yet. The extension has also not been verified in Chrome or Edge
+  yet.
 - **Test coverage:** browser checks used Brave DevTools protocol on isolated
   profiles and accessibility automation in normal Brave, not a physical
   toolbar click. WebGPU speed varies by machine. API mode was tested against a
@@ -508,6 +605,19 @@ not legal advice.
   [Optional API mode](#optional-api-mode).
 - **WebGPU is unavailable:** local models need WebGPU, but API mode does not —
   choose an API provider in the model panel to use Qumo without local WebGPU.
+- **Windows: `'node' is not recognized`:** install Node.js 20+ LTS from
+  https://nodejs.org/ and run `install-windows.cmd` again, or use the release
+  zip instead (it needs no Node.js).
+- **Windows: double-clicking `install-windows.cmd` does nothing or is blocked:**
+  open Command Prompt in the repository folder and run `install-windows.cmd`.
+  If the file came from a downloaded zip, right-click it → Properties →
+  **Unblock** first. You can also run `node scripts\install.mjs` directly.
+- **`Manifest file is missing or unreadable`:** when loading unpacked, select
+  the folder that directly contains `manifest.json` (`dist\` for source
+  builds, or the extracted release folder), not its parent folder.
+- **PowerShell says `QUMO_BUNDLE_MODEL` is not recognized:** that syntax is for
+  macOS/Linux shells. Use `$env:QUMO_BUNDLE_MODEL="0"; npm run build` in
+  PowerShell or `set "QUMO_BUNDLE_MODEL=0" && npm run build` in Command Prompt.
 
 ## Development
 
@@ -516,12 +626,14 @@ npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
 npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
-npm test                                        # Node unit tests (105)
+npm run package                                 # zip dist/ into release/
+npm run install:local -- --models none          # cross-platform setup/build
+npm test                                        # Node unit tests (119)
 ```
 
 `npm run build` validates each complete model folder against its
 `tensor-cache.json`, copies it to `dist/models/<modelId>/`, and writes
-`bundle.json`. `models/`, `dist/`, and `vendor/` are gitignored; do not commit
+`bundle.json`. `models/`, `dist/`, `release/`, and `vendor/` are gitignored; do not commit
 model weights or build output.
 
 ```
@@ -542,6 +654,10 @@ src/answer.js         Thinking-block stripping, option/recall mapping, formattin
 src/models.js         Model metadata, bundle manifests, model/source choices
 scripts/build.mjs     esbuild bundle, static assets, wasm, optional model bundle
 scripts/fetch-model.mjs  Developer helper to populate models/
+scripts/install.mjs   Cross-platform installer used by install-windows.cmd
+scripts/package.mjs   Packages dist/ into release/ with version checks
+scripts/zip.mjs       Pure Node stored ZIP/ZIP64 writer
+install-windows.cmd   Windows double-click wrapper for scripts/install.mjs
 ```
 
 More detail:
