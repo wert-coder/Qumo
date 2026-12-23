@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
+  API_DEFAULTS_VERSION,
+  API_DEFAULTS_VERSION_KEY,
   API_PROVIDERS,
   API_TEST_MAX_TOKENS,
+  CLOUDFLARE_DEFAULT_MODEL,
   apiConfigForStorage,
   apiHostLabel,
   buildChatHeaders,
@@ -15,6 +18,7 @@ import {
   getApiProvider,
   hostPermissionPattern,
   isRemoteProvider,
+  migrateApiConfigDefaults,
   normalizeBaseUrl,
   normalizeCloudflareAccountId,
   publicApiConfig,
@@ -64,10 +68,8 @@ test('API providers list keeps On-device first and presets are distinct', () => 
   assert.equal(cloudflare.label, 'Cloudflare Workers AI');
   assert.equal(cloudflare.needsAccountId, true);
   assert.equal(cloudflare.needsKey, true);
-  assert.equal(
-    cloudflare.defaultModel,
-    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  );
+  assert.equal(cloudflare.defaultModel, CLOUDFLARE_DEFAULT_MODEL);
+  assert.equal(cloudflare.defaultModel, '@cf/zai-org/glm-4.7-flash');
   assert.equal(getApiProvider('unknown').id, 'local');
   assert.equal(isRemoteProvider('local'), false);
   assert.equal(isRemoteProvider('openai'), true);
@@ -467,6 +469,48 @@ test('public, storage, and stored config views never expose the API key', () => 
   });
 });
 
+test('saved legacy Cloudflare default migrates once to GLM-4.7 Flash', () => {
+  const legacy = {
+    provider: 'cloudflare',
+    baseUrl: CLOUDFLARE_BASE,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-saved',
+    accountId: CLOUDFLARE_ACCOUNT,
+    rememberKey: true,
+  };
+  assert.equal(API_DEFAULTS_VERSION_KEY, 'apiDefaultsVersion');
+  assert.equal(API_DEFAULTS_VERSION, 2);
+
+  const migrated = migrateApiConfigDefaults(legacy, undefined);
+  assert.notEqual(migrated, legacy);
+  assert.deepEqual(migrated, { ...legacy, model: CLOUDFLARE_DEFAULT_MODEL });
+  assert.equal(
+    migrateApiConfigDefaults(
+      { ...legacy, model: '  @cf/META/llama-3.3-70b-instruct-fp8-fast ' },
+      undefined,
+    ).model,
+    CLOUDFLARE_DEFAULT_MODEL,
+  );
+  assert.equal(migrateApiConfigDefaults(migrated, API_DEFAULTS_VERSION), migrated);
+
+  const explicitLegacy = {
+    ...legacy,
+    model: '  @cf/meta/llama-3.3-70b-instruct-fp8-fast  ',
+  };
+  assert.equal(
+    migrateApiConfigDefaults(explicitLegacy, API_DEFAULTS_VERSION),
+    explicitLegacy,
+  );
+  const custom = { ...legacy, model: '@cf/meta/llama-3.1-8b-instruct' };
+  assert.equal(migrateApiConfigDefaults(custom, undefined), custom);
+  const openai = {
+    provider: 'openai',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  };
+  assert.equal(migrateApiConfigDefaults(openai, undefined), openai);
+  assert.equal(migrateApiConfigDefaults(null, undefined), null);
+});
+
 test('chat requests adapt token field, temperature, stream options, and headers', () => {
   const messages = [{ role: 'user', content: 'hi' }];
   const openai = buildChatRequest(
@@ -533,6 +577,34 @@ test('chat requests adapt token field, temperature, stream options, and headers'
   assert.equal('max_completion_tokens' in cloudflare, false);
   assert.equal('stream_options' in cloudflare, false);
   assert.equal(cloudflare.temperature, 0);
+  assert.equal('chat_template_kwargs' in cloudflare, false);
+
+  const cloudflareDefault = buildChatRequest(
+    {
+      provider: 'cloudflare',
+      baseUrl: CLOUDFLARE_BASE,
+      model: '@cf/zai-org/glm-4.7-flash',
+    },
+    { messages, maxTokens: 160 },
+  );
+  assert.equal(cloudflareDefault.model, '@cf/zai-org/glm-4.7-flash');
+  assert.equal(cloudflareDefault.max_tokens, 160);
+  assert.equal(cloudflareDefault.temperature, 0);
+  assert.deepEqual(cloudflareDefault.chat_template_kwargs, {
+    enable_thinking: false,
+  });
+
+  const cloudflareGemma = buildChatRequest(
+    {
+      provider: 'cloudflare',
+      baseUrl: CLOUDFLARE_BASE,
+      model: '@cf/google/gemma-4-26b-a4b-it',
+    },
+    { messages, maxTokens: 64 },
+  );
+  assert.deepEqual(cloudflareGemma.chat_template_kwargs, {
+    enable_thinking: false,
+  });
 
   assert.deepEqual(
     buildChatHeaders({ apiKey: ' sk-test ' }),
@@ -591,6 +663,28 @@ test('readCompletionChunk handles deltas, arrays, full messages, usage, and erro
   assert.deepEqual(
     readCompletionChunk({ choices: [{ text: 'legacy' }] }),
     { content: 'legacy', usage: null, error: '' },
+  );
+  assert.deepEqual(
+    readCompletionChunk({ choices: [{ delta: { content: 6 } }] }),
+    { content: '6', usage: null, error: '' },
+  );
+  assert.deepEqual(
+    readCompletionChunk({ choices: [{ delta: { content: 0 } }] }),
+    { content: '0', usage: null, error: '' },
+  );
+  assert.deepEqual(
+    readCompletionChunk({ choices: [{ delta: { content: false } }] }),
+    { content: 'false', usage: null, error: '' },
+  );
+  assert.deepEqual(
+    readCompletionChunk({
+      choices: [{ delta: { content: [{ type: 'text', text: 155724 }] } }],
+    }),
+    { content: '155724', usage: null, error: '' },
+  );
+  assert.deepEqual(
+    readCompletionChunk({ choices: [{ text: 42 }] }),
+    { content: '42', usage: null, error: '' },
   );
   assert.deepEqual(readCompletionChunk({ error: { message: 'bad key' } }), {
     content: '',
@@ -824,6 +918,37 @@ test('streamChatCompletion streams SSE deltas, usage, and request details', asyn
     assert.equal(received.body.stream, true);
     assert.equal(received.body.max_completion_tokens, 50);
     assert.equal(received.body.stream_options.include_usage, true);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('streamChatCompletion keeps numeric stream tokens from Workers AI', async () => {
+  const { server, baseUrl } = await startServer(async (req, res) => {
+    await readRequestBody(req);
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+    });
+    res.write('data: {"choices":[{"delta":{"content":"Price: $"}}]}\n\n');
+    res.write('data: {"choices":[{"delta":{"content":0.005}}]}\n\n');
+    res.write('data: {"choices":[{"delta":{"content":6}}]}\n\n');
+    res.end('data: [DONE]\n\n');
+  });
+  try {
+    const deltas = [];
+    const result = await streamChatCompletion({
+      config: {
+        provider: 'cloudflare',
+        baseUrl,
+        model: '@cf/zai-org/glm-4.7-flash',
+        apiKey: 'cf-token',
+      },
+      messages: [{ role: 'user', content: 'Give the price' }],
+      maxTokens: 50,
+      onDelta: (text) => deltas.push(text),
+    });
+    assert.equal(result.text, 'Price: $0.0056');
+    assert.deepEqual(deltas, ['Price: $', 'Price: $0.005', 'Price: $0.0056']);
   } finally {
     await closeServer(server);
   }

@@ -406,8 +406,13 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /type === 'set-api-config'/);
   assert.match(source, /publicApiConfig\(apiConfig\)/);
   assert.match(source, /resolveStoredApiConfig\(storedRaw\)/);
-  assert.match(source, /apiConfig = await loadApiConfig\(stored\[API_CONFIG_KEY\]\)/);
+  assert.match(
+    source,
+    /migrateApiConfigDefaults\(\s*stored\[API_CONFIG_KEY\],\s*stored\[API_DEFAULTS_VERSION_KEY\],\s*\)/,
+  );
+  assert.match(source, /apiConfig = await loadApiConfig\(storedApiRaw\)/);
   assert.match(source, /\[API_CONFIG_KEY\]: apiConfigForStorage\(apiConfig\)/);
+  assert.match(source, /\[API_DEFAULTS_VERSION_KEY\]: API_DEFAULTS_VERSION/);
   assert.doesNotMatch(
     source,
     /\[API_CONFIG_KEY\]:\s*apiConfig\s*,/,

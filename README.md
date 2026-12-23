@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="166 unit tests passing" src="https://img.shields.io/badge/tests-166_passing-15803d?style=flat-square">
+  <img alt="168 unit tests passing" src="https://img.shields.io/badge/tests-168_passing-15803d?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
@@ -23,7 +23,7 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.12.2`, tested on Apple Silicon macOS with WebGPU in
+> **Status:** early `v0.12.3`, tested on Apple Silicon macOS with WebGPU in
 > Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are
 > not independently verified. The v0.12.2 GPU resilience paths were verified
@@ -40,7 +40,7 @@ API mode sends page text and questions only to the endpoint you choose.
 > by the same recovery flow. A physical Windows GPU-driver reset or a real
 > Windows machine with no usable adapter is still a manual check. API mode —
 > including the Cloudflare Workers AI preset, the background-owned key store,
-> v0.10 key
+> v0.10 key migration, the v0.12.3 GLM-4.7 Flash request shape and saved-default
 > migration, and the post-save connection test — was verified in isolated
 > headless Chrome for Testing against a local mock server with a temporary
 > test-only host permission; connecting a real provider and allowing the
@@ -439,7 +439,7 @@ no remote code; the extension talks directly to the endpoint you configure.
 | --- | --- | --- | --- |
 | **On-device** (default) | None — runs locally via WebGPU | Qwen3.5 4B / Qwen3 4B / Qwen3 1.7B | Not needed |
 | **API → OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Required |
-| **API → Cloudflare Workers AI** | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Required (Workers AI token) |
+| **API → Cloudflare Workers AI** | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` | `@cf/zai-org/glm-4.7-flash` | Required (Workers AI token) |
 | **API → OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Required |
 | **API → Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Required |
 | **API → Ollama (local)** | `http://localhost:11434/v1` | `qwen3:4b` | Not used |
@@ -454,8 +454,8 @@ To set it up:
 3. Pick a **Provider** and enter the **Model** name. For **Cloudflare Workers
    AI**, paste your 32-character Account ID and a Workers AI API token; Qumo
    derives the endpoint and prefills the default
-   `@cf/meta/llama-3.3-70b-instruct-fp8-fast` model (which you can replace
-   with another `@cf/...` model). For **Custom API**, enter the **Endpoint**
+   `@cf/zai-org/glm-4.7-flash` model (which you can replace with another
+   `@cf/...` model). For **Custom API**, enter the **Endpoint**
    base URL, for example `https://my-host/v1`. Enter your **API key** when the
    provider needs one; **Ollama (local)** does not use a key. Leave **Remember
    key on this device** unchecked for a memory-only key that is cleared when
@@ -533,9 +533,10 @@ Things to know:
   Cloudflare dashboard, and use a Workers AI API token as the API key. The
   panel derives the OpenAI-compatible endpoint
   `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`; the
-  default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, replaceable with
-  any other `@cf/...` model. The panel prefills the default model and notes
-  `Default is Llama 3.3 70B; change Model only for another @cf/... model.`
+  default model is `@cf/zai-org/glm-4.7-flash` (GLM-4.7 Flash, 131,072-token
+  context), replaceable with any other `@cf/...` model. The panel prefills the
+  default model and notes
+  `Default is GLM-4.7 Flash; change Model only for another @cf/... model.`
   Pressing **Save** tests the Account ID, token, and model together; a wrong
   Account ID is rejected before saving, and a wrong token or model name is
   reported by the connection test. In the Cloudflare dashboard, the **Use REST API**
@@ -556,6 +557,20 @@ Things to know:
   + API token preset is the practical alternative. Qumo's Cloudflare request
   shape and error handling were checked against a local mock server; real
   Workers AI calls from a normal browser profile remain a manual check.
+- **Cloudflare speed and model notes:** `@cf/zai-org/glm-4.7-flash` and
+  `@cf/google/gemma-4-26b-a4b-it` are reasoning-capable models that think by
+  default. Because Qumo asks for short, grounded answers with small output
+  limits, it sends `chat_template_kwargs: { enable_thinking: false }` for those
+  two models so hidden reasoning does not add latency or use up the answer
+  budget; other models are sent without that field. Existing saved Cloudflare
+  settings still on the old preset default
+  (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) migrate once to GLM-4.7 Flash
+  when v0.12.3 starts; any other saved model is kept, and re-selecting Llama
+  3.3 later also stays saved. Workers AI occasionally sends numeric tokens as
+  JSON numbers in its OpenAI-compatible stream; Qumo keeps those as text so
+  digits and prices do not disappear from answers. Cloudflare's model catalog,
+  free allowance, and pricing change over time, so check the current model page
+  and dashboard before relying on a model.
 - **Custom API:** the endpoint must implement OpenAI-style
   `POST <base URL>/chat/completions` (streaming SSE or a plain JSON response).
   Only `https://` URLs, or `http://` on `localhost` / `127.0.0.1`, are accepted.
@@ -806,8 +821,17 @@ flowchart LR
   loaded Ready in a fresh worker and answered once; and with the first
   streaming call throwing it, the worker was replaced, the model reloaded from
   cache, and the answer appeared once with no raw disposed error or duplicate.
-  Physical Windows GPU-driver resets and a real Windows no-adapter machine
-  remain manual.
+  The v0.12.3 Cloudflare changes were verified in isolated headless Chrome for
+  Testing on macOS against a local Cloudflare mock with a temporary test-only
+  host permission (rebuilt clean before packaging): a fresh preset showed
+  `@cf/zai-org/glm-4.7-flash` and the new note; the connection-test and Ask
+  requests carried `chat_template_kwargs: { enable_thinking: false }` for GLM
+  and Gemma but not another `@cf/...` model; numeric stream tokens produced
+  `The price is $125.` in the popup; a seeded legacy saved config with a
+  remembered key migrated once to GLM-4.7 Flash, kept working with the same
+  key, and a deliberate re-selection of Llama 3.3 stayed after an offscreen
+  reload. Real Workers AI calls, normal-profile host permission prompts, and a
+  physical Windows run remain manual.
 
 ## Acceptable use and disclaimer
 
@@ -980,7 +1004,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (166)
+npm test                                        # Node unit tests (168)
 ```
 
 `npm run build` validates each complete model folder against its

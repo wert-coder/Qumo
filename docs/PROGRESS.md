@@ -75,8 +75,13 @@ retries a failed local load once in a fresh worker, translates
 no-compatible-GPU and exhausted disposed-runtime failures into short actionable
 messages, and is verified with 166/166 unit tests plus isolated headless Brave
 E2E using temporary test-only worker hooks for adapter fallback, no adapter,
-disposed load, and disposed streaming, merged with tag `v0.12.2` (the current
-release version). The popup
+disposed load, and disposed streaming, merged with tag `v0.12.2`.
+`cf-fast-default` switches the Cloudflare Workers AI preset default to
+`@cf/zai-org/glm-4.7-flash`, disables default-on reasoning for GLM-4.7 Flash
+and Gemma 4 26B A4B with `chat_template_kwargs.enable_thinking: false`,
+migrates saved legacy Cloudflare defaults once, and preserves numeric/boolean
+stream tokens from Workers AI; 168/168 unit tests, isolated headless Chrome for
+Testing mock E2E, and tag `v0.12.3` (the current release version). The popup
 remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
@@ -87,6 +92,21 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Improved the Cloudflare Workers AI preset on `cf-fast-default` (v0.12.3):
+  `src/api.js` defaults Cloudflare to `@cf/zai-org/glm-4.7-flash`, adds
+  `chat_template_kwargs: { enable_thinking: false }` only for GLM-4.7 Flash
+  and Gemma 4 26B A4B, exports `migrateApiConfigDefaults` (one-time upgrade
+  from the legacy Llama 3.3 70B default, gated by `apiDefaultsVersion`), and
+  converts numeric/boolean JSON scalar content tokens to text instead of
+  dropping them. `src/offscreen.js` applies the migration before loading the
+  saved key and persists the defaults version. `src/popup.js` notes `Default
+  is GLM-4.7 Flash; change Model only for another @cf/... model.` Unit tests
+  168/168; download-once build/package; README, CHANGELOG (`v0.12.3`),
+  DECISIONS, PLAN, PROGRESS updated; version `0.12.3`. Verified in isolated
+  headless Chrome for Testing against a local Cloudflare mock (temporary
+  test-only host permission, rebuilt clean before packaging). Real Workers AI
+  calls, normal-profile host permission, and physical Windows remain manual.
 
 - Fixed Windows `Object has already been disposed` and no-compatible-GPU
   errors on `fix-windows-gpu-errors` (v0.12.2): `src/webgpu.js` wraps
@@ -606,6 +626,64 @@ reloaded by the agent).
     `dist/background.js` and requires the compact icon assets.
 
 ## Tested
+
+`cf-fast-default` (v0.12.3, 2026-12-23):
+
+- **Unit tests:** `npm test` — **168 tests passed, 0 failed**
+  (`test/api.test.mjs` adds GLM-4.7 Flash default, `enable_thinking` request
+  body, legacy-default migration, and numeric/boolean stream-token coverage;
+  `test/models.test.mjs` covers the offscreen migration/persistence contract;
+  `test/popup.test.mjs` checks the new Cloudflare note).
+- **Build/package:** clean download-once `QUMO_BUNDLE_MODEL=0 npm run build`
+  and `npm run package` produced `dist/` with no bundled models, no
+  `host_permissions` manifest entry, and
+  `release/qumo-v0.12.3-download-once.zip` (31 files, 34,799,670 bytes,
+  SHA-256
+  `5af441877b207f7d5d233b78f55c3a4895330490ccc0f324818248ea65f010ab`);
+  `unzip -t` passed and `dist/worker.js` matches the clean v0.12.2 worker
+  (SHA-256 `c9a16d18d05869fbf349ea65acad9691730401f6798cc50c5068e1f14b949401`).
+- **Cloudflare mock E2E (isolated headless Chrome for Testing 159.0.8154.112
+  on macOS, fresh profile, CDP `Fetch` mock for `https://api.cloudflare.com/*`,
+  temporary test-only host permission; rebuilt clean before packaging):**
+  - Fresh draft: provider `cloudflare` prefilled
+    `@cf/zai-org/glm-4.7-flash` and
+    `Default is GLM-4.7 Flash; change Model only for another @cf/... model.`
+  - Save + connection test: success notice and `API · @cf/zai-org/glm-4.7-flash`;
+    mock captured body `{model:"@cf/zai-org/glm-4.7-flash",messages:[{role:"user",
+    content:"Reply with OK."}],stream:true,max_tokens:16,
+    chat_template_kwargs:{enable_thinking:false},temperature:0}` with no
+    `max_completion_tokens` or `stream_options`. Reopened panel showed the
+    saved memory-only token line, GLM model, and note ending
+    `Sent to api.cloudflare.com.`
+  - Numeric tokens: SSE Ask response with content `"The price is $"`, JSON
+    number `12`, JSON number `5`, `"."` rendered `The price is $125.`
+    (`7 tokens`); the Ask body carried `max_tokens: 384`, `temperature: 0`,
+    `enable_thinking: false`.
+  - Model toggle: editing Model to `@cf/google/gemma-4-26b-a4b-it` sent
+    `enable_thinking: false`; editing to `@cf/meta/llama-3.1-8b-instruct` sent
+    no `chat_template_kwargs`; saved key was retained across model edits.
+  - Legacy migration: after saving a remembered key, offscreen
+    `qumo.settings.v1` was seeded with model
+    `@cf/meta/llama-3.3-70b-instruct-fp8-fast` and no `apiDefaultsVersion`,
+    then offscreen reloaded. It persisted
+    `model:"@cf/zai-org/glm-4.7-flash"` and `apiDefaultsVersion:2`; the reopened
+    popup showed `API · @cf/zai-org/glm-4.7-flash` with
+    `Saved token: remembered and encrypted on this device.`, and an Ask sent
+    `Authorization: Bearer cf-e2e-remembered` with the GLM body and returned
+    `The price is $125.`
+  - Explicit legacy choice: after version 2, selecting
+    `@cf/meta/llama-3.3-70b-instruct-fp8-fast` and saving sent no
+    `chat_template_kwargs`, persisted version 2 with the legacy model, and
+    stayed on Llama 3.3 after a second offscreen reload.
+- **Limits:** The Cloudflare endpoint was a CDP mock, not a real Workers AI
+  account; real model latency, answer quality, free-tier availability, real
+  token permissions, normal-profile host permission prompts, and physical
+  Windows/other Chromium checks remain manual.
+- **Stale branches:** audited and removed merged locals
+  `api-setup-feedback`, `cf-preset-secure-keys`, `fix-windows-model-reload`,
+  `fix-windows-gpu-errors` and merged remotes `fix-windows-model-reload`,
+  `fix-windows-gpu-errors`; `git fetch --prune` left only `main` tracking
+  `origin/main` before creating `cf-fast-default`.
 
 `fix-windows-gpu-errors` (v0.12.2, 2026-12-23):
 
