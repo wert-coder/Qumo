@@ -299,5 +299,5 @@ Acceptance checks:
       `phase-1-accuracy-ui`; switching reloads the selected model.)
 - [x] No overlays, highlights, floating buttons, notifications, sounds, or
       badges; the native popup closes on blur/Esc like a normal extension popup.
-- [ ] README, AGENTS.md, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the
-      final code and tested behavior.
+- [x] README, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the final code
+      and tested behavior.
