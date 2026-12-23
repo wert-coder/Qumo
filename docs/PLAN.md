@@ -214,6 +214,30 @@ Acceptance checks:
       without approval). User confirmed and asked to merge on 2026-12-23.
 - [x] Merge to `main` (merged 2026-12-23; tag `v0.1`).
 
+## Follow-up — Qumo branding, icon, and README (2026-12-23, `qumo-rebrand-readme`)
+
+**Status:** Implemented on `qumo-rebrand-readme`, verified in isolated headless
+Brave, pushed to the branch, and ready to merge after checks; normal Brave still
+needs an extension reload to show the new name/icon.
+
+Requested: pick a name (Qumo), clean the GitHub repo, and make the README look
+like a polished public project with real graphical elements.
+
+Acceptance checks:
+
+- [x] Renamed the extension, package, prompts, logs, port (`qumo`), storage
+      keys (`qumo.settings.v1`, `qumo.threads.v1`), and build variables
+      (`QUMO_*`) to Qumo. GitHub repo renamed to `wert-coder/qumo` with a new
+      description and topics.
+- [x] New monochrome Q monogram icon at 16, 32, 48, and 128 px.
+- [x] README overhaul with light/dark banner, badges, real light/dark
+      screenshots, model panel screenshot, Mermaid architecture diagram, and
+      tighter end-user sections. Assets in `docs/assets/`.
+- [x] `npm test` (73/73), full bundled build (3 models, 3 wasm runtimes,
+      `dist/` 5.4 GB), and isolated headless Brave checks pass after the
+      rename.
+- [ ] Merge to `main` after branch checks pass.
+
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
 Core page reading (selection/body, Google Docs export, partial-read notice,

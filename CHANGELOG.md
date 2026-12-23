@@ -2,6 +2,21 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Qumo branding, new icon, and README overhaul (`qumo-rebrand-readme`)
+
+- Renamed the project and extension from Page Notes to **Qumo** across the
+  manifest, popup, engine, prompts, package metadata, logs, and docs. Internal
+  names follow the rebrand: runtime port `qumo`, storage keys
+  `qumo.settings.v1` / `qumo.threads.v1`, and build variables `QUMO_*`.
+- Replaced the placeholder three-line icon with a monochrome **Q** monogram on
+  a slate rounded square at 16, 32, 48, and 128 px.
+- Overhauled the GitHub README with a light/dark banner, status badges, real
+  popup screenshots (light Ask, dark MCQ, model panel), an architecture
+  diagram, and tighter user-focused documentation. Artwork lives in
+  `docs/assets/`.
+- Renamed the GitHub repository to `wert-coder/qumo` and updated its
+  description and topics.
+
 ## Unreleased — Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
 
 - Added **Qwen3.5 4B** (`Qwen3.5-4B-q4f16_1-MLC`, 81 files, 2,269.9 MB) as the

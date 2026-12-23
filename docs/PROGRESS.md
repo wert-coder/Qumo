@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-22
+Updated: 2026-12-23
 
 ## Status
 
@@ -8,19 +8,22 @@ Updated: 2026-12-22
 engine: complete on `phase-1-model`, verified in isolated headless Brave on
 2026-12-22, and merged to `main` per the user's authorization.** Follow-up work
 on `phase-1-4b` added **Qwen3 4B** as default with an in-popup model choice and
-is merged to `main`. The current branch, **`phase-1-accuracy-ui`**, adds the
-three-model lineup (**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**),
-recall-first quiz answering, a redesigned minimal collapsible model panel, and
-offscreen settings persistence. It is implemented, verified in isolated
-headless Brave (unit tests **73/73**, both build modes), reloaded in normal
-Brave, and merged to `main` on 2026-12-23 after user confirmation (the popup
-was not opened on the new build in normal Brave by the agent). The popup is a
-360 px native toolbar popup with
-automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
-per-page chat history. An optional bundled-model mode shows a **Source**
-selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
-read ARIA radio/checkbox groups (Google Forms) and answer quiz-only pages from
-model knowledge. Tag `v0.1` awaits user confirmation.
+is merged to `main`. `phase-1-accuracy-ui` added the three-model lineup
+(**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**), recall-first quiz
+answering, the redesigned collapsible model panel, and offscreen settings
+persistence; it is verified in isolated headless Brave, merged to `main`, and
+tagged `v0.1`. The current branch, **`qumo-rebrand-readme`**, renames the
+project to **Qumo** (including the GitHub repo `wert-coder/qumo`), adds a Q
+monogram icon, and rebuilds the README with real product artwork. It is
+implemented, verified in isolated headless Brave (unit tests **73/73**, full
+3-model build **5.4 GB**, 3 wasm runtimes), pushed to the branch, and awaiting
+merge; normal Brave still needs an extension reload to show the new name/icon
+(the popup was not opened there on the new build by the agent). The popup is a
+360 px native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
+persistent local model, and per-page chat history. An optional bundled-model
+mode shows a **Source** selector (**Bundled / Download once**) inside the model
+panel. MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
+quiz-only pages from model knowledge.
 
 ## Done
 
@@ -158,6 +161,29 @@ model knowledge. Tag `v0.1` awaits user confirmation.
   - Tests updated (`test/models.test.mjs`, `test/manifest.test.mjs`,
     `test/prompt.test.mjs`, `test/answer.test.mjs`, `test/router.test.mjs`);
     `npm test` 73/73.
+- Qumo branding and README on `qumo-rebrand-readme` (2026-12-23):
+  - Renamed the extension to **Qumo** in the manifest (`name` and
+    `default_title`), popup title/header, offscreen title, system prompts,
+    console log prefix, docs, and `package.json`/lock. Internal identifiers now
+    follow the brand: `PORT_NAME = 'qumo'`, `qumo.settings.v1`,
+    `qumo.threads.v1`, `QUMO_BUNDLE_MODEL`, `QUMO_MODEL_ID`, and
+    `QUMO_MODEL_DIR`. Old pre-release `pageNotes.*` localStorage keys are
+    ignored (no migration layer); WebLLM model caches are unaffected.
+  - Replaced the placeholder 3-line icon with a monochrome **Q** monogram on a
+    slate rounded square, generated from a supersampled vector-style master at
+    16/32/48/128 px.
+  - Renamed the GitHub repository from `wert-coder/page-notes` to
+    `wert-coder/qumo` (remote URL updated), rewrote its description, and added
+    topics (`brave-extension`, `chrome-extension`, `llm`, `local-first`,
+    `privacy`, `webgpu`, `webllm`).
+  - Roomy end-user README replaced by a polished layout: light/dark banner
+    (`docs/assets/banner-light.png`, `banner-dark.png`) rendered from real
+    popup screenshots, shields badges, three real captures (`screenshot-light`
+    Ask, `screenshot-dark` MCQ, `screenshot-models` model panel), a Mermaid
+    architecture diagram, collapsible build variants, and concise limits/dev
+    sections. Assets were captured from an isolated headless Brave profile
+    using a controlled demo page (no normal-profile content). `AGENTS.md` was
+    dropped from the repo earlier on 2026-12-23 (recoverable from `e5b2865`).
 
 ## Tested
 
@@ -397,6 +423,44 @@ Normal-profile Brave install/reload (2026-12-22):
   Brave, so the normal profile cache was not seeded with Qwen3.5 4B (~2.27 GB)
   without approval; the new UI/recall behavior still awaits the user's test.
 
+Qumo branding, icon, and README (isolated headless Brave, 2026-12-23,
+`qumo-rebrand-readme`):
+
+- **Unit tests:** `npm test` — **73 tests passed, 0 failed** after the rename
+  (manifest name `Qumo`, port `qumo`, storage keys `qumo.*`).
+- **Build:** `npm run build` — passed; `dist/manifest.json` has `name: "Qumo"`,
+  `default_title: "Qumo"`; copied Qwen3.5 4B (81 files, 2,269.9 MB), Qwen3 4B
+  (77 files, 2,169.2 MB), Qwen3 1.7B (33 files, 934.2 MB); 3 wasms in
+  `dist/wasm/`; `dist/` 5.4 GB; 4 Qumo icon PNGs present.
+- **Icon:** supersampled Q monogram reviewed at 512 px preview; 16/32/48/128 px
+  PNGs generated from the same master.
+- **UI model/source switching** (isolated cached profile, 360 px popup):
+  initial `Ready` (`loaded in 4.3 s`), 3 model choices, model switch
+  Qwen3.5 4B → Qwen3 4B **3.5 s** / back **3.8 s**, Source switch Bundled →
+  Download once **3.9 s** / back **3.9 s**; `chrome.storage.local` mirrored
+  `{modelId, modelSource}`; reopen restored the thread; **Clear** and
+  panel-with-chat composer visibility checks passed. (That generic
+  `docs.google.com/forms/` tab was a 917-char landing page, so the old script's
+  page-title question returned `Not in the page.` as expected for that page and
+  was re-verified on a controlled page below.)
+- **Controlled demo page** (english article set on the example tab, light/dark
+  emulation): Ask `What is Qumo?` → `Qumo is a local-first Brave extension that
+  answers questions about the page you are reading.` (19 tokens, 6.9–7.2 tok/s,
+  6.0–6.2 s); MCQ on a 3-question page → `1. A. Mercury / 2. C. Carbon dioxide /
+  3. D. Pacific` (9 tokens, 6.6–6.9 tok/s, 5.2–5.4 s); popup header/title reads
+  `Qumo`; model panel shows 3 models + Source. Screenshots saved to
+  `docs/assets/` at native 360 px width (`screenshot-light` 360×319,
+  `screenshot-dark` 360×430, `screenshot-models` 360×469, `screenshot-ask-dark`
+  360×319); banners rendered at 2560×840 from a 1280×420 layout using the real
+  captures.
+- **Limits:** full PNG assets reviewed visually; banner layout checked in
+  light/dark; no network download of weights re-tested; normal Brave was not
+  reloaded for Qumo so the already-installed copy still shows the pre-reload
+  name/icon until Reload on `brave://extensions`. GitHub Markdown rendering of
+  the README (banner `<picture>`, screenshot row, Mermaid diagram, shields
+  badges) was not browser-verified against GitHub while the repo is private;
+  relative asset paths and image dimensions were verified locally.
+
 ## Not yet tested / limitations
 
 - The toolbar action was triggered via CDP (isolated Brave) or macOS
@@ -491,5 +555,7 @@ Normal-profile Brave install/reload (2026-12-22):
     (recall-first); on a page with no facts outside the questions, confirm
     answers come from model knowledge with no “the text says” framing.
 
-No raw browser profiles, logs, screenshots, or performance captures are
-committed.
+No raw browser profiles, logs, or performance captures are committed. The
+curated README artwork in `docs/assets/` (two banners and four popup captures)
+is generated from isolated headless Brave and a synthetic demo page; no
+normal-profile content is included.

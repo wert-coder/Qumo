@@ -583,3 +583,40 @@ decisions.
   and breaks the compact workflow); native select dropdowns (less readable
   labels without sublabels); letting the chat push the composer below the fold
   while the panel is open.
+
+## 2026-12-23 — Rename the project to Qumo
+
+- **Decision:** Rename the extension, package, manifest title, popup header,
+  system-prompt identity, logs, docs, runtime port, storage keys, and build
+  variables to **Qumo** (`qumo`, `qumo.settings.v1`, `qumo.threads.v1`,
+  `QUMO_BUNDLE_MODEL`, `QUMO_MODEL_ID`, `QUMO_MODEL_DIR`). Rename the GitHub
+  repository to `wert-coder/qumo` and update its description/topics. Replace
+  the placeholder three-line toolbar icon with a simple monochrome **Q**
+  monogram on a slate rounded square at 16/32/48/128 px.
+- **Reason:** The user chose Qumo from the suggested names and asked for the
+  repo to read as a polished public project. A short, neutral, searchable name
+  fits the minimal on-device Q&A product better than the generic “Page Notes”;
+  the Q monogram gives the extension a recognizable mark without adding color
+  or visual clutter. No migration of old `pageNotes.*` localStorage keys was
+  added because this is a pre-release `v0.1`; model-weight cache entries are
+  untouched, so weights do not need downloading again.
+- **Alternatives rejected:** Qumo AI (generic), Qumo GPT (OpenAI trademark and
+  misleading since models are Qwen), AskQumo/PageQ (longer or less brandable);
+  keeping the old three-line icon; storing a new settings migration layer for a
+  pre-release rename.
+
+## 2026-12-23 — README with real product artwork
+
+- **Decision:** Rebuild the README around a light/dark banner rendered from
+  real UI screenshots, status badges, three real popup captures (light Ask,
+  dark MCQ, model/source panel), and a Mermaid architecture diagram. Keep all
+  image files in `docs/assets/` and source photography/screenshots from
+  isolated headless Brave only (no normal-profile content).
+- **Reason:** The user asked for a README like polished popular projects with
+  proper graphical elements and no AI-slop feel. Real screenshots and a
+  consistent monochrome palette show the actual product, stay honest about
+  what it looks like, and remain useful when the UI changes. The banner uses
+  `<picture>` with separate light/dark PNGs so it matches GitHub themes.
+- **Alternatives rejected:** Stock illustrations, emoji feature grids, animated
+  GIFs (large and brittle), fake dashboard mockups, screenshot-less text walls,
+  and committing screenshots from the normal Brave profile.
