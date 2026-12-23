@@ -12,24 +12,31 @@ is merged to `main`. `phase-1-accuracy-ui` added the three-model lineup
 (**Qwen3.5 4B** default, **Qwen3 4B**, **Qwen3 1.7B**), recall-first quiz
 answering, the redesigned collapsible model panel, and offscreen settings
 persistence; it is verified in isolated headless Brave, merged to `main`, and
-tagged `v0.1`. The current branch, **`qumo-rebrand-readme`**, renames the
-project to **Qumo** (including the GitHub repo `wert-coder/qumo`), adds a Q
-monogram icon, and rebuilds the README with real product artwork. It is
-implemented, verified in isolated headless Brave (unit tests **73/73**, full
-3-model build **5.4 GB**, 3 wasm runtimes), pushed to the branch, and merged to
-`main` on 2026-12-23; normal Brave still needs an extension reload to show the
-new name/icon (the popup was not opened there on the new build by the agent). The popup is a
-360 px native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
-persistent local model, and per-page chat history. An optional bundled-model
-mode shows a **Source** selector (**Bundled / Download once**) inside the model
-panel. MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
-quiz-only pages from model knowledge.
+tagged `v0.1`. `qumo-rebrand-readme` renamed the project to **Qumo** (GitHub
+repo `wert-coder/Qumo`), added the Q monogram icon, and rebuilt the README
+with real product artwork; it was verified in isolated headless Brave (73/73
+unit tests, full 3-model build **5.4 GB**, 3 wasm runtimes) and merged to
+`main` on 2026-12-23. The current branch, **`compact-mode`**, adds an
+**Icon only** compact MCQ mode: clicking the Qumo icon answers quiz pages
+without opening a popup, with the option letter on the icon, a question-number
+badge, the answer/reason in the tooltip, and previous/next via icon click or
+`[` / `]` in the tab. It is implemented and verified in isolated headless Brave
+(83/83 unit tests, full build, zero new permissions) and is to be merged to
+`main`. The popup remains the normal mode: a 360 px native toolbar popup with
+automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
+per-page chat history. An optional bundled-model mode shows a **Source**
+selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
+read ARIA radio/checkbox groups (Google Forms) and answer quiz-only pages from
+model knowledge. Normal Brave still needs an extension reload to pick up the
+Qumo rename and compact mode (the popup was not opened there on the new build
+by the agent).
 
 ## Done
 
 - Initialized Git on `main`; phase work is on `phase-1-model`; the Qwen3 4B
-  follow-up is on `phase-1-4b`; the current accuracy/UI follow-up is on
-  `phase-1-accuracy-ui`.
+  follow-up is on `phase-1-4b`; `phase-1-accuracy-ui` added the current
+  accuracy/UI work; `qumo-rebrand-readme` handled the Qumo rename; compact MCQ
+  mode is on `compact-mode`.
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.
@@ -173,7 +180,8 @@ quiz-only pages from model knowledge.
     slate rounded square, generated from a supersampled vector-style master at
     16/32/48/128 px.
   - Renamed the GitHub repository from `wert-coder/page-notes` to
-    `wert-coder/qumo` (remote URL updated), rewrote its description, and added
+    `wert-coder/Qumo` (remote URL updated), rewrote its description (with the
+    local-only, no tracking/telemetry/accounts/API keys wording), and added
     topics (`brave-extension`, `chrome-extension`, `llm`, `local-first`,
     `privacy`, `webgpu`, `webllm`).
   - Roomy end-user README replaced by a polished layout: light/dark banner
@@ -184,6 +192,45 @@ quiz-only pages from model knowledge.
     sections. Assets were captured from an isolated headless Brave profile
     using a controlled demo page (no normal-profile content). `AGENTS.md` was
     dropped from the repo earlier on 2026-12-23 (recoverable from `e5b2865`).
+- Icon-only compact MCQ mode on `compact-mode` (2026-12-23):
+  - Added `src/background.js` (service worker) and `src/compact.js` (pure
+    helpers) plus `src/icons/compact/{a..f,q}-{16,32}.png`. The manifest adds
+    `background.service_worker` and the `toggle-compact` command
+    (`Alt+Shift+Q` / mac `Alt+Shift+Q`); the four permissions are unchanged and
+    no `contextMenus` or host permissions were added.
+  - Setting **Toolbar → Icon only** (or `Alt+Shift+Q`) calls
+    `chrome.action.setPopup({popup:''})`, so a toolbar click goes to
+    `chrome.action.onClicked`. The worker captures the active tab with the
+    shared `captureTabPage` helper, sends an MCQ job over the `qumo` port to
+    the offscreen engine, and paints per-tab toolbar state: `…` while loading,
+    the option letter (`A`–`F`, `?` for `Unsure` / `Not in the page.`) as the
+    icon, the answer number as the badge, and `Qumo — Q<n>/<total>: <answer> —
+    <reason> · click: next · [ / ]: prev/next` as the title. Error states use a
+    red `!` badge; no-MCQ pages use `0`.
+  - Icon clicks advance to the next answer (wrapping); `[` and `]` are caught
+    by a self-contained listener injected after an icon click (top frame
+    first, then all accessible frames), ignored in editable fields, and
+    disabled through a `qumo-compact-keys` message when compact mode is
+    switched off. Only the letter + number are persisted per tab
+    (`chrome.storage.session`); the answer text is re-derived from the page
+    thread so updated reasons survive worker restarts. Navigating or closing a
+    tab clears its state; switching compact off clears all tabs and restores
+    the popup action.
+  - A tab revisiting a page reuses that page's saved MCQ answer from its
+    thread (e2e: 135–155 ms instead of solving again). The popup model panel
+    adds a **Toolbar** radio (`Popup` / `Icon only`) and a hint note
+    (`Icon click: next answer · [ / ]: prev/next. Press ⌥⇧Q to switch back to
+    the popup.`); compact mode itself never opens a popup.
+  - `src/page-capture.js` now exports shared `captureTabPage(tab, scripting)`
+    (popup and worker use it). `src/offscreen.js` snapshots expose
+    `contextKey` and `total`; streaming `delta` messages mark `complete` lines
+    so the worker can merge growing MCQ lines while they stream.
+  - README adds an **Icon-only MCQ mode** section, updated permissions/privacy
+    wording, and `docs/assets/screenshot-compact.png` (360×498, isolated
+    headless Brave). Tests: new `test/compact.test.mjs`; updated
+    `test/manifest.test.mjs`, `test/models.test.mjs`,
+    `test/page-capture.test.mjs`. `scripts/build.mjs` bundles
+    `dist/background.js` and requires the compact icon assets.
 
 ## Tested
 
@@ -461,11 +508,62 @@ Qumo branding, icon, and README (isolated headless Brave, 2026-12-23,
   badges) was not browser-verified against GitHub while the repo is private;
   relative asset paths and image dimensions were verified locally.
 
+Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
+`compact-mode`):
+
+- **Unit tests:** `npm test` — **83 tests passed, 0 failed** (new
+  `test/compact.test.mjs` covers answer parsing/merging, navigation wrapping,
+  state/icon/badge/title, and worker wiring; manifest tests cover the background
+  worker, `toggle-compact` command, and unchanged four permissions; models
+  tests cover compact icons/bundle checks; page-capture tests cover the shared
+  `captureTabPage` helper).
+- **Build:** `npm run build` — passed; `dist/background.js` 49.4 kB alongside
+  `popup.js`/`offscreen.js`/`worker.js`; compact icons
+  `dist/icons/compact/{a..f,q}-{16,32}.png` present; full 3-model
+  `dist/` 5.4 GB.
+- **Cold compact run:** popup open/ready with warm model ~1.1 s; **Toolbar →
+  Icon only** hides the popup (note shows `Icon click: next answer · [ / ]:
+  prev/next. Press ⌥⇧Q to switch back to the popup.`); `chrome.commands.getAll()`
+  reports `toggle-compact` bound to `⌥⇧Q`; after closing the popup, an icon
+  click went to `chrome.action.onClicked`, badge `…` appeared, and the three
+  quiz answers completed (~4.6 s first answer, ~8.1 s all three); toolbar showed
+  `Q1/3: A. Mercury`, `Q2/3: C. Carbon dioxide`, `Q3/3: D. Pacific`; no
+  `popup.html` target appeared and no service-worker errors/warnings were
+  logged.
+- **Navigation without UI:** `]` and `[` moved next/previous and wrapped;
+  icon click advanced and wrapped; keys were ignored while an input was focused
+  (typed `]` stayed in the field) and worked again after blur.
+- **Multi-tab and cache:** a second tab on the same URL reused its page
+  thread's MCQ answer in ~112 ms with an independent index; closing that tab
+  left the first tab's state intact; a revisited page after re-enabling compact
+  mode answered in ~135–155 ms.
+- **States and cleanup:** navigation reset a tab to empty badge/`Qumo` title;
+  a page with no MCQs showed badge `0` (`Qumo — no MCQs found on this page.`);
+  an empty page showed badge `!` (`Qumo — No readable text on this page.`);
+  switching compact off cleared all badges/titles/icons and restored the popup
+  (Ready), and `[` / `]` then reached the page un-prevented. With the rebuilt
+  worker, the injected key listener's `state.enabled` flipped `true → false`
+  on mode off and back to `true` on the next icon click; a mode-on toggle
+  without a click left the old listener passive. Top-frame injection is done
+  before the all-frames pass.
+- **Limits:** the browser-level `Alt+Shift+Q` accelerator was verified as a
+  registered command and through the storage-toggle path, not as a physical
+  keypress in headless Brave (CDP key events do not trigger extension
+  commands). Compact mode answers MCQs only and does not persist across a
+  browser restart (`chrome.storage.session` is cleared by Brave). A tab
+  revisiting the same page reuses the saved MCQ answer instead of re-solving.
+
 ## Not yet tested / limitations
 
 - The toolbar action was triggered via CDP (isolated Brave) or macOS
   accessibility `AXPress` (normal Brave), not by a physical mouse click on the
   pinned toolbar icon; a human visual pass is still pending.
+- Compact Icon only mode: the `Alt+Shift+Q` accelerator is verified as a
+  registered shortcut and through the storage-toggle path, not as a physical
+  keypress in a normal browser; compact state is session-only and mode changes
+  made through the shortcut have not been exercised in normal Brave. Icon-only
+  answers MCQs only (no Ask/Auto) and a tab revisiting the same page reuses its
+  saved MCQ answer.
 - Model switching, Source switching, the collapsible model panel, and the
   unreadable-page state for the new build were tested in isolated headless
   Brave, not in normal Brave. The new build's popup was not opened in normal
@@ -511,7 +609,7 @@ Qumo branding, icon, and README (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (73 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (83 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -554,8 +652,21 @@ Qumo branding, icon, and README (isolated headless Brave, 2026-12-23,
 12. On a Google Forms quiz, click **MCQ** and confirm clean numbered answers
     (recall-first); on a page with no facts outside the questions, confirm
     answers come from model knowledge with no “the text says” framing.
+13. Open the model panel, set **Toolbar** to **Icon only**, close the popup,
+    and click the pinned Qumo icon on a numbered quiz page. Confirm no popup
+    opens, the badge shows `…` then the answer number, the icon switches to the
+    option letter, and the tooltip shows the answer and reason. Click the icon
+    to advance (wrapping) and press `[` / `]` to move previous/next; confirm
+    they do nothing while typing in a text field.
+14. In Icon only mode, open a second quiz tab on the same page and confirm it
+    tracks its own position; navigate a tab and confirm its icon resets. Try a
+    page with no MCQs (badge `0`) and a `brave://` page (badge `!`).
+15. Press `Alt+Shift+Q` (`⌥⇧Q`) or switch **Toolbar** back to **Popup**; confirm
+    the old icon-only badges clear and clicking the icon opens the normal popup
+    again. If the shortcut does not respond, set it at
+    `brave://extensions/shortcuts`.
 
 No raw browser profiles, logs, or performance captures are committed. The
-curated README artwork in `docs/assets/` (two banners and four popup captures)
+curated README artwork in `docs/assets/` (two banners and five popup captures)
 is generated from isolated headless Brave and a synthetic demo page; no
 normal-profile content is included.

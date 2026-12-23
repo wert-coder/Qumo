@@ -381,7 +381,8 @@ progress::-webkit-progress-value {
   white-space: nowrap;
 }
 
-.setting-source {
+.setting-source,
+.setting-toolbar {
   flex-direction: row;
   align-items: center;
   gap: 12px;
@@ -389,8 +390,16 @@ progress::-webkit-progress-value {
   border-top: 1px solid var(--border);
 }
 
-.setting-source .setting-label {
+.setting-source .setting-label,
+.setting-toolbar .setting-label {
   flex: none;
+}
+
+.setting-note {
+  margin: -3px 0 0;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.4;
 }
 
 .source-options {
@@ -430,6 +439,7 @@ progress::-webkit-progress-value {
 }
 
 .model-panel:not([hidden]) ~ .chat {
+  min-height: 54px;
   max-height: 124px;
 }
 

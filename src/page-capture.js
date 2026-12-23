@@ -222,3 +222,42 @@ export async function fetchGoogleDocFromTab(exportUrl, maxRaw) {
     };
   }
 }
+
+// Capture the active tab from either the popup or the background service
+// worker. The caller passes chrome.scripting so this module stays testable.
+export async function captureTabPage(tab, scripting) {
+  if (!tab?.id) throw new Error('No active tab.');
+  const exportUrl = tab.url ? buildGoogleDocsExportUrl(tab.url) : null;
+  if (exportUrl) {
+    const [injection] = await scripting.executeScript({
+      target: { tabId: tab.id },
+      func: fetchGoogleDocFromTab,
+      args: [exportUrl, MAX_RAW_PAGE_CHARS],
+    });
+    const classified = classifyGoogleDocsResult(injection?.result);
+    if (!classified.ok) {
+      return { status: 'error', message: classified.message };
+    }
+    const built = buildPageContext({
+      kind: 'page',
+      text: classified.result.text,
+      totalChars: classified.result.totalChars,
+    });
+    return built.text
+      ? { status: 'captured', ...built, label: 'google doc' }
+      : { status: 'empty', label: 'Google Doc' };
+  }
+
+  const [injection] = await scripting.executeScript({
+    target: { tabId: tab.id },
+    func: extractPageFromTab,
+    args: [MAX_RAW_PAGE_CHARS],
+  });
+  const built = buildPageContext(
+    injection?.result ?? { kind: 'page', text: '', totalChars: 0 },
+  );
+  const label = built.kind === 'selection' ? 'selection' : 'page';
+  return built.text
+    ? { status: 'captured', ...built, label }
+    : { status: 'empty', label };
+}

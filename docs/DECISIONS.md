@@ -590,7 +590,7 @@ decisions.
   system-prompt identity, logs, docs, runtime port, storage keys, and build
   variables to **Qumo** (`qumo`, `qumo.settings.v1`, `qumo.threads.v1`,
   `QUMO_BUNDLE_MODEL`, `QUMO_MODEL_ID`, `QUMO_MODEL_DIR`). Rename the GitHub
-  repository to `wert-coder/qumo` and update its description/topics. Replace
+  repository to `wert-coder/Qumo` and update its description/topics. Replace
   the placeholder three-line toolbar icon with a simple monochrome **Q**
   monogram on a slate rounded square at 16/32/48/128 px.
 - **Reason:** The user chose Qumo from the suggested names and asked for the
@@ -620,3 +620,80 @@ decisions.
 - **Alternatives rejected:** Stock illustrations, emoji feature grids, animated
   GIFs (large and brittle), fake dashboard mockups, screenshot-less text walls,
   and committing screenshots from the normal Brave profile.
+
+## 2026-12-23 — Plain-language repository description
+
+- **Decision:** Set the GitHub repository description to “Qumo — ask questions
+  about the page you're on, right from your Brave toolbar. Runs locally on your
+  device with WebGPU. No tracking, no telemetry, no accounts, no API keys.” The
+  project and repo display name are capitalized **Qumo**; other descriptions
+  (manifest, package, README copy) keep their existing wording.
+- **Reason:** The user asked for a clearer description in plain words that
+  calls out local-only operation and the absence of tracking, telemetry,
+  accounts, and API keys, changing it only where it appears first (the GitHub
+  repository description).
+- **Alternatives rejected:** Rewriting every metadata description across the
+  project (beyond the requested first-placement change); marketing claims like
+  “AI-powered” or “99% accurate” (misleading/unverified).
+
+## 2026-12-23 — Icon-only compact MCQ mode (no popup, no right-click)
+
+- **Decision:** Add a **Toolbar** choice (`Popup` / `Icon only`) in the popup
+  model panel and a `toggle-compact` command (`Alt+Shift+Q`, `⌥⇧Q` on macOS).
+  In Icon only mode call `chrome.action.setPopup({popup:''})` so toolbar clicks
+  fire `chrome.action.onClicked`; the background service worker captures the
+  active tab and drives the existing offscreen MCQ pipeline. Show per-tab state
+  on the toolbar icon itself: option letter icon (`A`–`F`, `?` for `Unsure` /
+  `Not in the page.`), question-number badge, tooltip with the answer and
+  reason, `…` while loading/working, `0` when no MCQs are found, and a red `!`
+  on errors. Clicking the icon advances (wrapping) and `[` / `]` in the page
+  move previous/next. Each tab keeps its position; compact state is stored in
+  `chrome.storage.session`. Switching the mode off clears every tab and
+  restores the popup action. Compact mode answers MCQs only.
+- **Reason:** The user asked for a zero-interface mode where clicking the
+  toolbar icon answers MCQs via the changing icon/badge, with previous/next
+  working in the same tab without right-clicking or opening any popup, and
+  explicitly rejected per-tab popup windows. Icon click + in-page bracket keys
+  need no new permissions, which aligns with the existing four-permission
+  constraint; the offscreen engine stays reusable across popup and compact
+  modes.
+- **Alternatives rejected:** `contextMenus` right-click navigation (requires a
+  new permission and opens a menu UI; the user asked for no right-clicking);
+  reopening the popup for each answer (violates “no interface”); in-page
+  floating controls/overlays (adds UI to pages and breaks the no-injection
+  promise); global keyboard commands for prev/next (shortcut conflicts,
+  no tab context); a second model/worker in the service worker (WebGPU is not
+  available there and it would duplicate the loaded model); keeping full
+  compact answers only in session storage (they go stale when the thread's
+  answer updates; letter + number are re-joined with the page thread text).
+
+## 2026-12-23 — Compact key listener lifecycle and shared capture
+
+- **Decision:** Inject the invisible `[` / `]` keydown listener from the worker
+  only after an icon click in compact mode: first in the top frame, then in all
+  accessible frames in a separate try/catch. Each frame keeps
+  `globalThis.__qumoCompactKeyState = {enabled}` in its isolated world; a
+  `qumo-compact-keys` message disables it when compact mode is switched off.
+  The listener ignores editable targets (inputs, textareas, selects,
+  contenteditable, textbox/searchbox/combobox roles), modifier combos, and
+  composition, consumes keys only while enabled, and uses capture phase with
+  `stopPropagation`. Disable tabs are tracked in `compactKeyTabs` and
+  re-enabled on the next icon click. Share page capture through
+  `captureTabPage(tab, scripting)` in `src/page-capture.js`, expose
+  `contextKey`, `total`, and `delta.complete` from the offscreen engine, and
+  merge compact lines from the saved page thread. Update README wording to say
+  the listener “stops intercepting keys” when the mode is off (the listener
+  object cannot be removed without reloading the page) rather than claiming it
+  disappears.
+- **Reason:** A failing third-party iframe must not prevent `[` / `]` from
+  working in the top frame; switching compact mode off must return `[` / `]` to
+  the page, which re-injection alone cannot do because the old listener remains
+  attached until navigation. Sharing capture and thread-aware answer merging
+  keeps popup and compact results consistent and survives service-worker sleep
+  without storing full answer text.
+- **Alternatives rejected:** Injecting with `allFrames: true` only (an
+  inaccessible iframe can abort or skip the top frame); removing the listener
+  object on mode off (impossible without a shared reference or a full page
+  reload); duplicating capture and parsing logic in `background.js` (drift and
+  duplicate test surface); persisting full compact answers in session storage
+  (stale text, larger state).

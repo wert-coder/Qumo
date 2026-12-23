@@ -208,6 +208,7 @@ async function bundleScripts() {
   await build({
     absWorkingDir: ROOT,
     entryPoints: {
+      background: 'src/background.js',
       popup: 'src/popup.js',
       offscreen: 'src/offscreen.js',
       worker: 'src/worker.js',
@@ -231,6 +232,7 @@ async function main() {
   await bundleScripts();
 
   for (const file of [
+    'background.js',
     'popup.js',
     'offscreen.js',
     'worker.js',

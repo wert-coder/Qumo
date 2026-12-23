@@ -92,7 +92,7 @@
         </button>
       </div>
 
-      <section id="model-panel" class="model-panel" aria-label="Model settings" hidden>
+      <section id="model-panel" class="model-panel" aria-label="Qumo settings" hidden>
         <div class="setting">
           <span id="model-label" class="setting-label">Model</span>
           <div class="model-options" role="radiogroup" aria-labelledby="model-label">
@@ -154,6 +154,27 @@
             </label>
           </div>
         </div>
+
+        <div class="setting setting-toolbar">
+          <span id="toolbar-label" class="setting-label">Toolbar</span>
+          <div class="source-options" role="radiogroup" aria-labelledby="toolbar-label">
+            <label
+              class="source-option"
+              title="Click the Qumo icon to open this popup."
+            >
+              <input type="radio" name="toolbar-mode" value="popup" checked />
+              <span>Popup</span>
+            </label>
+            <label
+              class="source-option"
+              title="Click the Qumo icon to solve the page's MCQs. The icon shows the answer letter and the badge shows the question number; [ and ] move between answers without opening any UI."
+            >
+              <input type="radio" name="toolbar-mode" value="compact" />
+              <span>Icon only</span>
+            </label>
+          </div>
+        </div>
+        <p id="compact-note" class="setting-note" hidden></p>
       </section>
 
       <p id="notice" class="notice" role="alert" hidden></p>

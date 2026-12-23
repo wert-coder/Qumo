@@ -10,13 +10,14 @@
   <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="73 unit tests passing" src="https://img.shields.io/badge/tests-73_passing-15803d?style=flat-square">
+  <img alt="83 unit tests passing" src="https://img.shields.io/badge/tests-83_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal Brave extension that reads the page you're on and answers
 questions about it with a small language model running entirely on your Mac via
-WebGPU.** Click the pinned toolbar icon, ask in a compact popup, and close it
-when you're done. No account, no API key, no backend, no telemetry.
+WebGPU.** Click the pinned toolbar icon to ask in a compact popup, or switch the
+toolbar to **Icon only** and get multiple-choice answers right on the icon — no
+window to open. No account, no API key, no backend, no telemetry.
 
 > **Status:** early `v0.1`, tested on Apple Silicon macOS with Brave and WebGPU.
 > Benchmarks below are sample results from fixed test pages, not a guarantee of
@@ -45,6 +46,12 @@ when you're done. No account, no API key, no backend, no telemetry.
   `number. option — short reason`, or `Unsure` when the page doesn't support an
   answer. Works with numbered question blocks and Google Forms-style ARIA
   radio/checkbox groups.
+- **Icon-only MCQ mode** — switch **Toolbar** to **Icon only** and the Qumo
+  icon itself becomes the answer sheet: the icon shows the option letter, the
+  badge shows the question number, and the tooltip shows the full short answer.
+  Click the icon for the next answer or press `[` / `]` in the page for
+  previous/next — no popup or right-click menu opens. Each tab keeps its own
+  position, and `Alt+Shift+Q` (`⌥⇧Q` on macOS) switches back to the popup.
 - **Auto** — answers every question found on the page (multiple-choice,
   fill-in-the-blank, short-answer) in page order.
 - **Three local models** — **Qwen3.5 4B** (default, best accuracy), **Qwen3 4B**
@@ -84,8 +91,8 @@ Check important answers.
 Qumo is loaded as an unpacked Manifest V3 extension built locally:
 
 ```sh
-git clone https://github.com/wert-coder/qumo.git
-cd qumo
+git clone https://github.com/wert-coder/Qumo.git
+cd Qumo
 npm install
 npm run model:download -- all   # fetch all three models (~5.3 GB)
 npm run build
@@ -140,12 +147,44 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 5. **Switch models:** click the current model in the header to open the model
    panel. In a bundled build, the **Source** row switches between **Bundled**
    and **Download once** for the selected model. Switching reloads the model;
-   your chat thread stays intact.
+   your chat thread stays intact. The **Toolbar** row switches between
+   **Popup** and **Icon only**.
 6. Press **Stop** during a long answer to keep the partial reply. Use **Read
    again** after changing the page or selection, and **Clear** to remove the
    page's history.
 7. Close the popup with `Esc` or by clicking elsewhere. The model stays loaded,
    and any answer in progress finishes in the background.
+
+### Icon-only MCQ mode
+
+<p align="center">
+  <img src="docs/assets/screenshot-compact.png" width="240" alt="Qumo settings panel with Toolbar set to Icon only and the shortcut hint">
+</p>
+
+Prefer no popup at all? Open the model panel and set **Toolbar** to **Icon
+only**, or press `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle the mode from
+anywhere. The choice is remembered.
+
+- **Click the Qumo icon on a quiz page.** No popup opens. While the model loads
+  or solves, the badge shows `…`; as answers arrive the icon changes to the
+  option letter (`A`–`F`, or `?` for `Unsure` / `Not in the page.`) and the
+  badge shows the question number. Hover the icon for the question position,
+  answer text, and reason.
+- **Move between answers without any UI.** Click the icon to advance (it wraps
+  after the last answer), or press `[` for previous and `]` for next in the
+  page. The bracket keys are ignored while you are typing in a text field,
+  dropdown, or textarea. Each tab keeps its own position; a tab on the same page
+  reuses the saved MCQ answer from that page's thread instead of solving again.
+- **States at a glance.** A plain Qumo icon means the tab has no active
+  session; badge `0` means no MCQs were found; a red `!` with a `?` icon means
+  the page could not be read or the model failed; a `…` badge shows progress.
+  Navigating a tab clears its compact session and icon.
+- **Return to the popup.** Press `Alt+Shift+Q` again; the next click on the
+  Qumo icon opens the normal popup. If the shortcut is not assigned in your
+  browser, set it at `brave://extensions/shortcuts`.
+
+Icon-only mode answers multiple-choice questions only. For Ask, Auto, or chat
+history, switch back to **Popup**.
 
 ## Privacy and permissions
 
@@ -154,22 +193,32 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 - **Network only for weights when needed.** Bundled builds copy local files
   into Brave's cache without contacting Hugging Face. Download-once builds
   fetch weights from Hugging Face on first use.
-- **Reading only on demand.** Page text is read when you open the popup or
-  press **Read again**. Qumo does not inject UI into pages, highlight, add
-  buttons, monitor browsing, or listen in the background.
+- **Reading only on demand.** Page text is read when you open the popup, press
+  **Read again**, or, in **Icon only** mode, click the Qumo icon on a page.
+  Qumo does not add buttons or overlays, highlight content, or monitor
+  browsing. Only in Icon only mode, after an icon click,
+  Qumo installs a tiny invisible key listener in that tab so `[` and `]` can
+  move between answers; it ignores editable fields, stops intercepting keys as
+  soon as Icon only mode is switched off, and is not carried to other tabs or
+  pages.
 - **Local data.** Page text, questions, answers, settings, and chat history
   stay on your machine. History is kept in extension local storage (at most 15
-  pages, 24 messages each). Opening a Google Doc fetches its text export from
-  Google inside the tab's own session.
+  pages, 24 messages each). The toolbar mode is saved in
+  `chrome.storage.local`, and per-tab answer positions live in
+  `chrome.storage.session`, which Brave clears when the browser closes. Opening
+  a Google Doc fetches its text export from Google inside the tab's own
+  session.
 
 | Permission | Why it's needed |
 | --- | --- |
 | `activeTab` | Read the current tab only after you click the toolbar icon. |
-| `scripting` | Run the self-contained page-reading function in that tab. |
-| `offscreen` | Keep the local model loaded and finish answers after the popup closes. |
-| `storage` | Mirror the selected model and source settings. |
+| `scripting` | Run the self-contained page-reading functions in that tab and, in Icon only mode after a click, the invisible `[` / `]` key listener. |
+| `offscreen` | Keep the local model loaded, finish answers after the popup closes, and solve MCQs for Icon only mode. |
+| `storage` | Remember the selected model, source, and toolbar mode; keep per-tab icon state in session storage. |
 
-No host permissions (`<all_urls>` or similar) are requested.
+No host permissions (`<all_urls>` or similar) and no `contextMenus` permission
+are requested; Icon only mode uses an ordinary icon click plus `[` / `]` keys
+instead of a right-click menu.
 
 ## How it works
 
@@ -177,16 +226,23 @@ No host permissions (`<all_urls>` or similar) are requested.
 flowchart LR
     tab[Active tab] -->|"activeTab + scripting"| popup[Popup UI<br/>capture and render]
     popup -->|"runtime port"| offscreen[Offscreen document<br/>engine state and threads]
-    offscreen --> worker[Web Worker<br/>WebLLM 0.2.89]
-    worker --> gpu[WebGPU<br/>Qwen model]
+    click["Icon click (Icon only mode)"] -->|per-tab state| background[Background worker<br/>icon, badge, tooltip]
+    background -->|"activeTab + scripting"| tab
+    background -->|"runtime port"| offscreen
+    offscreen --> llm[Web Worker<br/>WebLLM 0.2.89]
+    llm --> gpu[WebGPU<br/>Qwen model]
     offscreen --> cache[(Brave local cache)]
 ```
 
-The popup handles page capture and rendering over a named `chrome.runtime`
-port. A hidden offscreen document owns the WebLLM worker, model lifecycle,
-generation, and per-page threads so the model stays warm and in-flight answers
-finish after the popup closes. Plain JavaScript, HTML, and CSS are bundled by
-esbuild into `dist/`; there is no background service worker.
+In normal mode the popup handles page capture and rendering over a named
+`chrome.runtime` port. A hidden offscreen document owns the WebLLM worker,
+model lifecycle, generation, and per-page threads so the model stays warm and
+in-flight answers finish after the popup closes. In Icon only mode, a
+background service worker turns the toolbar popup off, captures the page after
+an icon click, sends an MCQ run over the same port, and paints the answer
+letter, question number badge, and tooltip per tab; a tiny injected listener
+forwards `[` and `]` to it. Plain JavaScript, HTML, and CSS are bundled by
+esbuild into `dist/`.
 
 ## Limits
 
@@ -197,6 +253,12 @@ esbuild into `dist/`; there is no background service worker.
   the model's own knowledge (recall-first: options are hidden while the model
   answers, then matched back). Even a perfect fixed-benchmark score is not a
   guarantee on unseen questions.
+- **Icon-only mode:** shows one MCQ answer at a time on the toolbar icon —
+  option letter, question-number badge, and the answer in the hover tooltip.
+  It answers multiple-choice questions only (no Ask or Auto), needs a readable
+  page, and cannot show long answers. `[` and `]` only work after an icon click
+  in that tab and are ignored while typing in a field. If `Alt+Shift+Q` is not
+  assigned by the browser, set it at `brave://extensions/shortcuts`.
 - **Question extraction:** MCQ/Auto pick up numbered question blocks with
   lettered options or clear short-answer markers, plus ARIA radio/checkbox
   groups (Google Forms-style). Unnumbered custom layouts, native HTML radio
@@ -238,6 +300,14 @@ esbuild into `dist/`; there is no background service worker.
   says `Part of page`, the text is past the 8,000-character cap.
 - **A page thread looks stale:** click **Read again** to re-read the page;
   **Clear** deletes the thread for that page.
+- **Icon-only mode click opens the popup (or nothing happens):** press
+  `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle back, or reopen the popup and set
+  **Toolbar** to **Icon only** again. Check `brave://extensions/shortcuts` if
+  the shortcut did nothing. After rebuilding, click **Reload** on
+  `brave://extensions` and revisit the tab.
+- **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
+  (restricted page, empty page, or model error); `0` means no MCQ questions
+  were found. Click the icon again to retry; the tooltip explains the state.
 
 ## Development
 
@@ -246,7 +316,7 @@ npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
 npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
-npm test                                        # Node unit tests (73)
+npm test                                        # Node unit tests (83)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -256,8 +326,11 @@ model weights or build output.
 
 ```
 src/popup.*           Native popup: capture, history UI, modes, model panel
+src/background.js     Compact-mode service worker: icon/badge/title, [ ] keys
+src/compact.js        Pure compact helpers: answer parsing, icon/badge/title state
 src/offscreen.*       Offscreen document: WebLLM worker, state, Stop, settings
 src/worker.js         WebLLM worker handler with the local wasm model library
+src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers
 src/page-capture.js   Selection/body/Google Docs capture, ARIA groups, truncation
 src/prompt.js         Page, general, quiz, and recall prompts

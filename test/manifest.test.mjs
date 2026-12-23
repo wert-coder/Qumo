@@ -37,9 +37,17 @@ test('manifest is MV3 with only the allowed permissions including offscreen', ()
   assert.equal(manifest.minimum_chrome_version, '116');
 });
 
-test('manifest opens the toolbar action popup with no background worker', () => {
+test('manifest opens the toolbar popup and registers the compact-mode worker', () => {
   assert.equal(manifest.action.default_popup, 'popup.html');
-  assert.equal(manifest.background, undefined);
+  assert.deepEqual(manifest.background, { service_worker: 'background.js' });
+  assert.equal(
+    manifest.commands?.['toggle-compact']?.description,
+    'Switch between the Qumo popup and icon-only mode',
+  );
+  assert.deepEqual(manifest.commands?.['toggle-compact']?.suggested_key, {
+    default: 'Alt+Shift+Q',
+    mac: 'Alt+Shift+Q',
+  });
 });
 
 test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS only', async () => {
@@ -58,6 +66,10 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /aria-controls="model-panel"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
+  assert.match(html, /name="toolbar-mode"/);
+  assert.match(html, /value="popup"/);
+  assert.match(html, /value="compact"/);
+  assert.match(html, /id="compact-note"/);
   assert.match(html, /value="Qwen3\.5-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-1\.7B-q4f16_1-MLC"/);
@@ -109,6 +121,16 @@ test('icons exist at 16, 32, 48, and 128 px', async () => {
   }
 });
 
+test('compact icon variants exist at 16 and 32 px', async () => {
+  for (const key of ['a', 'b', 'c', 'd', 'e', 'f', 'q']) {
+    for (const size of [16, 32]) {
+      const relative = `src/icons/compact/${key}-${size}.png`;
+      const buffer = await readFile(path.join(ROOT, relative));
+      assert.deepEqual(pngSize(buffer), { width: size, height: size }, relative);
+    }
+  }
+});
+
 test('declared dist files exist after a build', async () => {
   const distIndex = await readFile(path.join(ROOT, 'dist/manifest.json'), 'utf8').catch(
     () => null,
@@ -119,6 +141,7 @@ test('declared dist files exist after a build', async () => {
   }
   for (const file of [
     'manifest.json',
+    'background.js',
     'popup.js',
     'popup.html',
     'offscreen.js',
@@ -128,6 +151,8 @@ test('declared dist files exist after a build', async () => {
     'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
     'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
     'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    'icons/compact/a-16.png',
+    'icons/compact/q-32.png',
   ]) {
     assert.ok((await stat(path.join(ROOT, 'dist', file))).size > 0, file);
   }

@@ -2,6 +2,33 @@
 
 User-visible changes by phase. Dates are in UTC.
 
+## Unreleased — Icon-only compact MCQ mode (`compact-mode`)
+
+- Added **Icon only** toolbar mode: switch **Toolbar** to **Icon only** in the
+  model panel (or press `Alt+Shift+Q` / `⌥⇧Q`) and the popup is disabled.
+  Clicking the Qumo icon on an MCQ page captures the page, runs the same
+  offscreen WebLLM pipeline, and shows the answer on the icon itself: option
+  letter (`A`–`F`, `?` for `Unsure` / `Not in the page.`), question-number
+  badge, and the short answer plus reason in the hover tooltip. No popup or
+  right-click menu opens, and no new permissions were added.
+- Clicking the icon advances to the next answer (wrapping after the last);
+  `[` and `]` move previous/next through an invisible key listener injected
+  only into that tab after an icon click. The keys are ignored in editable
+  fields, the listener stops intercepting when Icon only mode is switched off,
+  and each tab keeps its own position in `chrome.storage.session`. The badge
+  shows `0` when no MCQs are found and a red `!` when the page is unreadable or
+  the model fails.
+- Compact tab sessions reuse the page's saved MCQ answer when the same page is
+  opened again, and clear when the tab navigates or the mode is switched off.
+  The popup remains the normal mode; its model panel gains a **Toolbar** row
+  and a compact-mode hint.
+- Page capture is now shared by the popup and worker in `src/page-capture.js`
+  (`captureTabPage`). Offscreen snapshots expose `contextKey` and the total
+  question count, and streaming `delta` messages mark completed lines so
+  compact runs can merge partial answers. Added `src/background.js` (service
+  worker for compact mode; no `contextMenus` or host permissions). README
+  documents Icon only mode with a new settings screenshot.
+
 ## Unreleased — Qumo branding, new icon, and README overhaul (`qumo-rebrand-readme`)
 
 - Renamed the project and extension from Page Notes to **Qumo** across the
@@ -14,7 +41,7 @@ User-visible changes by phase. Dates are in UTC.
   popup screenshots (light Ask, dark MCQ, model panel), an architecture
   diagram, and tighter user-focused documentation. Artwork lives in
   `docs/assets/`.
-- Renamed the GitHub repository to `wert-coder/qumo` and updated its
+- Renamed the GitHub repository to `wert-coder/Qumo` and updated its
   description and topics.
 
 ## Unreleased — Qwen3.5 4B default, recall-first quizzes, and minimal UI (`phase-1-accuracy-ui`)
