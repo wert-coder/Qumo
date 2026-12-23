@@ -895,6 +895,28 @@ Requested: review stale README/docs content and simplify README for end users
       or tag because docs-only; merged to `main` with `--no-ff` and deleted
       the branch.
 
+## Follow-up — Shorter README and clearer install steps (2026-12-23, `docs-readme-short`, docs-only)
+
+Requested: the README still felt too long; make the main download/install part
+clearer and readable for non-technical users.
+
+- [x] Cut `README.md` from ~450 to ~295 lines (from ~1,050 originally) and
+      moved `## Install` up front with a plain-language, 7-step "Download and
+      load the extension" walkthrough (release zip link, unzip, browser
+      address list, Developer mode, Load unpacked, pin, open a page) and a
+      first-use model download note.
+- [x] Kept Windows installer and source-build instructions as short secondary
+      sections; trimmed Models, Requirements, Supported browsers, Guide,
+      Minimal mode, API mode, Privacy, Limits, Troubleshooting, and
+      Documentation while keeping every required anchor/heading and the exact
+      license strings.
+- [x] Moved removed reference detail into `docs/TECHNICAL.md`: Minimal-mode
+      state/navigation reference, installer troubleshooting, and a general
+      troubleshooting reference (WebGPU, rebuild, cache, partial pages, API).
+- [x] Updated `PROGRESS.md`/`DECISIONS.md`; verified links/anchors and
+      `npm test` 168/168; merged `--no-ff` to `main` without a version bump,
+      tag, or release, and deleted the branch.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
