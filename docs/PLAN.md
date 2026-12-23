@@ -695,6 +695,46 @@ integration; store API keys more safely locally.
       real Cloudflare Workers AI (and other provider) requests with a real
       token; physical shortcuts/Stop.
 
+## Follow-up — API setup feedback and connection test (2026-12-23, `api-setup-feedback`, v0.12.0)
+
+Requested after v0.11.0: entering a Cloudflare Account ID and API token gave no
+cue that settings were saved or valid, and no guidance on what to do next.
+
+- [x] Saving API settings shows `Saving…`, then `Saved. Testing <provider>
+      connection…` with the Save button reading **Saving…** / **Testing…** and
+      panel controls disabled while the probe runs; the key input is cleared
+      after storing.
+- [x] `testApiConnection` (`src/api.js`) sends a real `Reply with OK.` request
+      through `streamChatCompletion` with `max_tokens: 16`, no page text, and a
+      20 s timeout; offscreen `handleTestApi` runs it outside the message
+      queue and returns `api-test-result`.
+- [x] A successful test closes the panel and shows a green `Connected to
+      <provider>. Type a question below, or choose MCQ or Auto.` notice
+      (`role="status"`); a failed test keeps settings and the panel open,
+      shows `Saved, but the connection test failed: <error>` in red, and
+      re-enables Save for retry. Reconnects clear pending test state.
+- [x] Reopening the panel shows a green saved-state line (`Saved token:
+      memory-only, clears when the browser closes.` or `Saved token:
+      remembered and encrypted on this device.`, or `key` for other
+      providers), the `Saved token — leave blank to keep` placeholder, saved
+      Account ID/model/Remember state, and Cloudflare default-model guidance.
+      Opening the panel clears an old success notice.
+- [x] Unit tests 159/159 (`test/api.test.mjs`, `test/popup.test.mjs`,
+      `test/models.test.mjs` updated); download-once build and
+      `release/qumo-v0.12.0-download-once.zip` packaged.
+- [x] README, CHANGELOG (`v0.12.0`), `docs/DECISIONS.md`, `docs/PLAN.md`,
+      `docs/PROGRESS.md` updated; version bumped to `0.12.0`.
+- [x] Verified on macOS in isolated headless Chrome for Testing
+      159.0.8154.112 against a CDP mock Cloudflare endpoint with a temporary
+      test-only `host_permissions` manifest entry (rebuilt clean before
+      packaging): pending state observed with a delayed probe; success notice,
+      panel close, saved-token panel state, Cloudflare note, 401 failure with
+      panel open and Save enabled, retry success, Ask after success, Remember
+      wording and popup reopen; screenshots reviewed.
+- [ ] Manual checks: real Cloudflare/other provider requests and keys,
+      optional host-permission prompt and visual pass in normal-profile Brave,
+      physical shortcuts/Stop, physical Windows.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches

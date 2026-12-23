@@ -52,6 +52,7 @@ const apiRememberRow = document.querySelector('#api-remember-row');
 const apiRememberLabel = document.querySelector('#api-remember-label');
 const apiRememberCheckbox = document.querySelector('#api-remember-checkbox');
 const apiNote = document.querySelector('#api-note');
+const apiStorageNote = document.querySelector('#api-storage-note');
 const apiSaveButton = document.querySelector('#api-save-button');
 const apiStatus = document.querySelector('#api-status');
 const modelSourceRow = document.querySelector('#model-source-row');
@@ -119,10 +120,13 @@ let apiInfo = {
 let providerDraft = 'local';
 let draftTouched = false;
 let apiStatusText = '';
+let apiStatusState = 'error';
 let apiPermissionMissing = false;
 let permissionNotice = '';
 let apiPermissionSeq = 0;
 let apiSaving = false;
+let apiTesting = false;
+let apiTestSeq = 0;
 
 function createConnectingModel() {
   return {
@@ -194,13 +198,16 @@ function hasReadablePage() {
   return pageContext.status === 'captured' && Boolean(pageContext.text);
 }
 
-function showNotice(message) {
+function showNotice(message, state = 'error') {
   noticeEl.textContent = message;
+  noticeEl.dataset.state = state;
+  noticeEl.setAttribute('role', state === 'success' ? 'status' : 'alert');
   noticeEl.hidden = false;
 }
 
 function hideNotice() {
   noticeEl.textContent = '';
+  delete noticeEl.dataset.state;
   noticeEl.hidden = true;
 }
 
@@ -412,11 +419,14 @@ function apiKeyMissing() {
 
 function renderApiStatus() {
   apiStatus.textContent = apiStatusText;
+  if (apiStatusText) apiStatus.dataset.state = apiStatusState;
+  else delete apiStatus.dataset.state;
   apiStatus.hidden = !apiStatusText;
 }
 
-function setApiStatus(message) {
+function setApiStatus(message, state = 'error') {
   apiStatusText = message || '';
+  apiStatusState = state;
   renderApiStatus();
 }
 
@@ -478,6 +488,7 @@ function updateApiDraftUi() {
   const cloudflare = providerDraft === 'cloudflare';
   const same = draftMatchesSavedEndpoint();
   const needsKeyField = providerDraft !== 'ollama';
+  const tokenWord = cloudflare ? 'token' : 'key';
   localSettings.hidden = true;
   apiSettings.hidden = false;
   apiAccountRow.hidden = !cloudflare;
@@ -492,7 +503,7 @@ function updateApiDraftUi() {
   if (providerDraft === 'ollama') {
     apiKeyInput.placeholder = '';
   } else if (same && apiInfo.hasKey) {
-    apiKeyInput.placeholder = 'Saved key — leave blank to keep';
+    apiKeyInput.placeholder = `Saved ${tokenWord} — leave blank to keep`;
   } else {
     apiKeyInput.placeholder = cloudflare
       ? 'Paste Cloudflare API token'
@@ -501,19 +512,41 @@ function updateApiDraftUi() {
         : 'Optional API key';
   }
   const host = apiHostLabel(draftBaseUrl());
-  apiNote.textContent = host
-    ? `Page text and questions are sent to ${host}.`
-    : 'Page text and questions are sent to the API endpoint.';
+  if (cloudflare) {
+    apiNote.textContent = host
+      ? `Default is Llama 3.3 70B; change Model only for another @cf/... model. Sent to ${host}.`
+      : 'Default is Llama 3.3 70B; change Model only for another @cf/... model.';
+  } else {
+    apiNote.textContent = host
+      ? `Page text and questions are sent to ${host}.`
+      : 'Page text and questions are sent to the API endpoint.';
+  }
+  if (same && apiInfo.hasKey) {
+    apiStorageNote.dataset.state = 'saved';
+    apiStorageNote.textContent = apiInfo.rememberKey
+      ? `Saved ${tokenWord}: remembered and encrypted on this device.`
+      : `Saved ${tokenWord}: memory-only, clears when the browser closes.`;
+  } else {
+    delete apiStorageNote.dataset.state;
+    apiStorageNote.textContent = needsKeyField
+      ? 'Keys stay in memory until the browser closes. Remembered keys are encrypted on this device.'
+      : 'No API key is needed for this provider.';
+  }
   renderApiStatus();
 }
 
 function openModelPanel() {
+  if (noticeEl.dataset.state === 'success') hideNotice();
   providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
   if (isRemoteActive()) lastRemoteProvider = apiInfo.provider;
   draftTouched = false;
   syncApiDraft(providerDraft);
   apiStatusText = '';
-  if (apiPermissionMissing && isRemoteProvider(providerDraft)) {
+  apiStatusState = 'error';
+  if (apiTesting) {
+    apiStatusText = `Saved. Testing ${getApiProvider(apiInfo.provider).label} connection…`;
+    apiStatusState = 'pending';
+  } else if (apiPermissionMissing && isRemoteProvider(providerDraft)) {
     const host = apiHostLabel(apiInfo.baseUrl) || 'the API host';
     apiStatusText = `Permission to contact ${host} was denied. Press Save to allow it.`;
   } else if (isRemoteProvider(providerDraft) && apiKeyMissing()) {
@@ -648,7 +681,7 @@ async function switchToLocalProvider() {
 }
 
 async function saveApiSettings() {
-  if (!isRemoteProvider(providerDraft) || apiSaving) return;
+  if (!isRemoteProvider(providerDraft) || apiSaving || apiTesting) return;
   const def = getApiProvider(providerDraft);
   const baseInput = providerDraft === 'custom' ? apiBaseInput.value : '';
   const typedKey = apiKeyInput.value.trim();
@@ -671,7 +704,7 @@ async function saveApiSettings() {
     setApiStatus(validation.error);
     return;
   }
-  setApiStatus('');
+  setApiStatus('Saving…', 'pending');
   apiSaving = true;
   renderModelSource();
 
@@ -711,22 +744,21 @@ async function saveApiSettings() {
     accountId: validation.config.accountId,
     rememberKey: validation.config.rememberKey,
   };
-  // Apply before awaiting permission: if the browser closes the popup to show
-  // the prompt, the provider choice is still saved and works once allowed.
   const posted = postApiConfig(config);
-  apiSaving = false;
   if (!posted) {
+    apiSaving = false;
+    setApiStatus('Could not change the API settings. Try again.');
     renderModelSource();
     return;
   }
   lastRemoteProvider = validation.config.provider;
-  setModelPanel(false);
   draftTouched = false;
-  renderModelSource();
+  apiKeyInput.value = '';
   let granted = true;
   if (pattern) {
     granted = await permissionPromise;
     if (!granted) {
+      apiSaving = false;
       apiPermissionMissing = true;
       const message = `Qumo needs permission to contact ${host}. Open settings and press Save to allow it.`;
       permissionNotice = message;
@@ -745,6 +777,26 @@ async function saveApiSettings() {
   const previousPattern = previousBase ? hostPermissionPattern(previousBase) : '';
   if (previousPattern && previousPattern !== pattern) {
     await removeHostPermission(previousBase);
+  }
+
+  apiSaving = false;
+  apiTestSeq += 1;
+  const testId = apiTestSeq;
+  if (!port || connectionError) {
+    setApiStatus('Saved, but the connection test could not start. Reopen the popup to test it.', 'error');
+    renderModelSource();
+    return;
+  }
+  apiTesting = true;
+  setApiStatus(`Saved. Testing ${def.label} connection…`, 'pending');
+  renderModelSource();
+  try {
+    port.postMessage({ type: 'test-api', id: testId });
+  } catch (error) {
+    console.warn('[Qumo] Could not start the API connection test.', error);
+    apiTesting = false;
+    setApiStatus('Saved, but the connection test could not start. Reopen the popup to test it.', 'error');
+    renderModelSource();
   }
 }
 
@@ -777,6 +829,7 @@ async function checkApiPermission() {
     showNotice(message);
     if (modelPanelOpen && providerDraft === apiInfo.provider && !apiStatusText) {
       apiStatusText = `Permission to contact ${host} was denied. Press Save to allow it.`;
+      apiStatusState = 'error';
       renderApiStatus();
     }
   } else if (permissionNotice) {
@@ -808,7 +861,7 @@ function renderModelSource() {
   modelSelect.disabled = disabled;
   modelSourceSelect.value = modelSource;
   modelSourceSelect.disabled = disabled;
-  const apiDisabled = disabled || apiSaving;
+  const apiDisabled = disabled || apiSaving || apiTesting;
   for (const button of runOnButtons) button.disabled = apiDisabled;
   providerSelect.value = isRemoteProvider(providerDraft)
     ? providerDraft
@@ -820,6 +873,7 @@ function renderModelSource() {
   apiKeyInput.disabled = apiDisabled || providerDraft === 'ollama';
   apiRememberCheckbox.disabled = apiDisabled || providerDraft === 'ollama';
   apiSaveButton.disabled = apiDisabled;
+  apiSaveButton.textContent = apiTesting ? 'Testing…' : apiSaving ? 'Saving…' : 'Save';
   updateApiDraftUi();
   modelButton.disabled = !isConnected();
   if (modelPanelOpen && (!isConnected() || Boolean(current) || sending)) {
@@ -1235,6 +1289,33 @@ function handleAck(message) {
   refresh({ chat: true });
 }
 
+function handleApiTestResult(message) {
+  if (!apiTesting || message.id !== apiTestSeq) return;
+  apiTesting = false;
+  const provider = getApiProvider(apiInfo.provider);
+  if (message.ok) {
+    setApiStatus('');
+    draftTouched = false;
+    setModelPanel(false);
+    refresh();
+    showNotice(
+      `Connected to ${provider.label}. Type a question below, or choose MCQ or Auto.`,
+      'success',
+    );
+    if (mode === 'ask' && isReady() && !current && document.activeElement === document.body) {
+      questionInput.focus();
+    }
+    return;
+  }
+  const error =
+    typeof message.error === 'string' && message.error.trim()
+      ? message.error.trim()
+      : 'Connection test failed.';
+  if (!modelPanelOpen) openModelPanel();
+  setApiStatus(`Saved, but the connection test failed: ${error}`, 'error');
+  renderModelSource();
+}
+
 function handleEngineMessage(message) {
   if (!message || typeof message !== 'object') return;
   if (message.type === 'snapshot') handleSnapshot(message);
@@ -1242,6 +1323,7 @@ function handleEngineMessage(message) {
   else if (message.type === 'thread') handleThread(message);
   else if (message.type === 'delta') handleDelta(message);
   else if (message.type === 'ack') handleAck(message);
+  else if (message.type === 'api-test-result') handleApiTestResult(message);
 }
 
 async function ensureOffscreen() {
@@ -1284,6 +1366,11 @@ function scheduleReconnect() {
   sending = false;
   pendingRuns.clear();
   current = null;
+  if (apiTesting) {
+    apiTesting = false;
+    apiTestSeq += 1;
+    if (apiStatusState === 'pending') setApiStatus('');
+  }
   if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
     connectionError =
       'Lost the connection to the Qumo engine. Press Retry or reopen the popup.';

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
   API_PROVIDERS,
+  API_TEST_MAX_TOKENS,
   apiConfigForStorage,
   apiHostLabel,
   buildChatHeaders,
@@ -20,6 +21,7 @@ import {
   readCompletionChunk,
   resolveStoredApiConfig,
   streamChatCompletion,
+  testApiConnection,
   validateApiConfig,
   validateApiConfigWithKeyRetention,
 } from '../src/api.js';
@@ -668,6 +670,113 @@ test('streamChatCompletion sends Cloudflare requests to the derived endpoint wit
   assert.equal(request.body.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.equal(request.body.max_tokens, 64);
   assert.equal('stream_options' in request.body, false);
+});
+
+test('testApiConnection sends a tiny request through the real provider path', async () => {
+  const config = validateApiConfig({
+    provider: 'cloudflare',
+    accountId: ` ${CLOUDFLARE_ACCOUNT.toUpperCase()} `,
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    apiKey: 'cf-secret-token',
+  }).config;
+  let request = null;
+  const fetchImpl = async (url, init) => {
+    request = {
+      url,
+      method: init.method,
+      headers: init.headers,
+      body: JSON.parse(init.body),
+    };
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: 'OK' } }],
+        usage: { prompt_tokens: 8, completion_tokens: 1 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  const result = await testApiConnection({ config, fetchImpl });
+  assert.deepEqual(result, {
+    ok: true,
+    provider: 'cloudflare',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  });
+  assert.equal(request.url, `${CLOUDFLARE_BASE}/chat/completions`);
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.Authorization, 'Bearer cf-secret-token');
+  assert.equal(request.body.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(request.body.stream, true);
+  assert.equal(request.body.max_tokens, API_TEST_MAX_TOKENS);
+  assert.equal('stream_options' in request.body, false);
+  assert.equal(request.body.messages[0].role, 'user');
+});
+
+test('testApiConnection rejects invalid configs and surfaces provider errors', async () => {
+  await assert.rejects(
+    testApiConnection({
+      config: { provider: 'local', baseUrl: '', model: '', apiKey: '' },
+    }),
+    /Choose an API provider first\./,
+  );
+  await assert.rejects(
+    testApiConnection({
+      config: validateApiConfig(
+        {
+          provider: 'cloudflare',
+          accountId: CLOUDFLARE_ACCOUNT,
+          model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+          apiKey: '',
+        },
+        { requireKey: false },
+      ).config,
+    }),
+    /Enter an API key first\./,
+  );
+  await assert.rejects(
+    testApiConnection({
+      config: validateApiConfig({
+        provider: 'cloudflare',
+        accountId: CLOUDFLARE_ACCOUNT,
+        model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        apiKey: 'cf-wrong-token',
+      }).config,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            errors: [{ code: 10000, message: 'Authentication error' }],
+          }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } },
+        ),
+    }),
+    /API error 401: Authentication error Check the API key in Qumo settings\./,
+  );
+});
+
+test('testApiConnection times out a hanging endpoint without leaking the timer', async () => {
+  let aborted = false;
+  const config = {
+    provider: 'custom',
+    baseUrl: 'https://api.example.com/v1',
+    model: 'slow-model',
+    apiKey: '',
+  };
+  const fetchImpl = (url, init) =>
+    new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        aborted = true;
+        const error = new Error('Aborted');
+        error.name = 'AbortError';
+        reject(error);
+      });
+    });
+  const started = Date.now();
+  await assert.rejects(
+    testApiConnection({ config, fetchImpl, timeoutMs: 25 }),
+    /Connection test timed out\. Check the endpoint, network, and host permission\./,
+  );
+  assert.equal(aborted, true);
+  assert.ok(Date.now() - started < 2000);
 });
 
 test('streamChatCompletion streams SSE deltas, usage, and request details', async () => {

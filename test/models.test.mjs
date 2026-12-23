@@ -277,6 +277,9 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /persistSettings\(\)/);
   assert.match(source, /reloadModel\(\)/);
   assert.match(source, /streamChatCompletion\(/);
+  assert.match(source, /testApiConnection\(\{ config: apiConfig \}\)/);
+  assert.match(source, /message\.type === 'test-api'/);
+  assert.match(source, /type: 'api-test-result'/);
   assert.match(source, /type === 'set-api-config'/);
   assert.match(source, /publicApiConfig\(apiConfig\)/);
   assert.match(source, /resolveStoredApiConfig\(storedRaw\)/);
