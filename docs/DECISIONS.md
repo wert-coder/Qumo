@@ -724,3 +724,26 @@ decisions.
   diffs); bumping only at large phase boundaries (the user asked to update as
   changes land); rewriting the existing legacy `v0.1` tag or old commits
   (history is append-only and the tag was already pushed).
+
+## 2026-12-23 — README usage guide and acceptable-use disclaimer
+
+- **Decision:** Expand `README.md` with a quick-start table and step-by-step
+  popup guide, a plain-language six-step “How it works” walkthrough alongside
+  the architecture diagram, a top-level pointer to responsible use, and an
+  **Acceptable use and disclaimer** section. The disclaimer limits intended
+  use to lawful, permitted purposes (no cheating, rule violations, paywall or
+  access-control bypass, copyright infringement, deception, or other unethical
+  or unlawful use), states that installing, loading, or using Qumo constitutes
+  agreement and sole user responsibility, and releases the creator,
+  contributors, distributors, and other third parties from liability to the
+  fullest extent permitted by law. This is a docs-only change, so no version
+  bump.
+- **Reason:** The user asked for README instructions/guide on how the current
+  version works and for a clear automatic-agreement disclaimer that users are
+  responsible for their own use while everyone else is released from
+  responsibility. Keeping it in the README makes it visible where people
+  install and learn the tool.
+- **Alternatives rejected:** A separate `DISCLAIMER.md` only (easy to miss);
+  a long formal EULA or legalistic terms (poor fit for a small open project and
+  not legal advice); omitting the academic-integrity and permitted-use limits
+  (leaves the intended scope unclear).
