@@ -10,18 +10,22 @@
   <img alt="Brave MV3" src="https://img.shields.io/badge/Brave-MV3-475467?style=flat-square&logo=brave&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="86 unit tests passing" src="https://img.shields.io/badge/tests-86_passing-15803d?style=flat-square">
+  <img alt="100 unit tests passing" src="https://img.shields.io/badge/tests-100_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal Brave extension that reads the page you're on and answers
 questions about it with a small language model running entirely on your Mac via
-WebGPU.** Click the pinned toolbar icon to ask in a compact popup, or switch the
-toolbar to **Icon only** and get multiple-choice answers right on the icon — no
-window to open. No account, no API key, no backend, no telemetry.
+WebGPU — or, optionally, with an API model you configure.** Click the pinned
+toolbar icon to ask in a compact popup, or switch the toolbar to **Icon only**
+and get multiple-choice answers right on the icon — no window to open. Local
+mode needs no account, API key, backend, or telemetry; optional API mode sends
+page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.3.0`, tested on Apple Silicon macOS with Brave and WebGPU.
-> Benchmarks below are sample results from fixed test pages, not a guarantee of
-> accuracy on unseen questions. See [Limits](#limits).
+> **Status:** early `v0.4.0`, tested on Apple Silicon macOS with Brave and WebGPU.
+> API mode was verified in isolated headless Brave against local
+> OpenAI-compatible mock servers; connecting a real provider from normal Brave is
+> still a manual check. Benchmarks below are sample results from fixed test
+> pages, not a guarantee of accuracy on unseen questions. See [Limits](#limits).
 >
 > **Use responsibly:** Qumo is for lawful, permitted use only. See
 > [Acceptable use and disclaimer](#acceptable-use-and-disclaimer).
@@ -38,8 +42,8 @@ window to open. No account, no API key, no backend, no telemetry.
 ## Highlights
 
 - **Native toolbar popup** — compact 360 px popup with a calm monochrome
-  light/dark interface, a collapsible settings panel with single-line Model,
-  Source, and Toolbar dropdowns, and streaming replies.
+  light/dark interface, a collapsible settings panel with single-line Provider,
+  Model, Source, and Toolbar dropdowns, and streaming replies.
 - **Reads the page automatically** — uses selected text if present, otherwise
   the visible page text (Google Docs go through their text export). A context
   line shows exactly what was read.
@@ -61,6 +65,12 @@ window to open. No account, no API key, no backend, no telemetry.
 - **Three local models** — **Qwen3.5 4B** (default, best accuracy), **Qwen3 4B**
   (faster), and **Qwen3 1.7B** (lightweight). Click the model name in the
   header to switch; the choice is remembered.
+- **Optional API mode** — choose **OpenAI**, **OpenRouter**, **Groq**, **Ollama
+  (local)**, or a **Custom API** OpenAI-compatible endpoint in the same panel.
+  Page text and questions are sent only to that host, the API key is kept in
+  local extension storage, and host access is requested at runtime for that
+  endpoint alone. On-device stays the default. See
+  [Optional API mode](#optional-api-mode).
 - **Bundled or download-once weights** — bundled builds copy model files into
   Brave's cache on first load with no network access; download-once builds fetch
   from Hugging Face once and cache locally.
@@ -84,6 +94,9 @@ Check important answers.
 ## Requirements
 
 - Brave on macOS with WebGPU enabled (tested on Apple Silicon; other GPUs vary).
+  API mode does not need WebGPU.
+- Optional for API mode: an OpenAI-compatible API such as OpenAI, OpenRouter,
+  Groq, a local Ollama server, or a custom endpoint.
 - Node.js 20+ (tested with Node 24) to build from source.
 - Disk: ~11 GB free for a fully bundled build with all three models (~5.4 GB
   in `dist/` plus ~5.4 GB when Brave copies them into cache), or ~33 MB for a
@@ -157,6 +170,7 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
 | Solve every question found on the page | **Auto** | Click **Auto**. Multiple-choice, fill-in-the-blank, and short-answer questions are answered in page order. |
 | Get MCQ answers with no popup | **Icon only** | Open the model panel and set **Toolbar → Icon only** (or press `Alt+Shift+Q` / `⌥⇧Q`). See [Icon-only MCQ mode](#icon-only-mcq-mode). |
 | Change model or source | Model panel | Click the model name in the header, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once**. |
+| Use a hosted or self-hosted API model | Provider | Open the model panel, set **Provider** to OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
 
 ### Step-by-step in the popup
 
@@ -170,10 +184,11 @@ locally. `QUMO_BUNDLE_MODEL=1` requires every model folder to be complete.
    same page thread. Use **Answer** to rerun the current mode after the page
    changes.
 5. **Switch models:** click the current model in the header to open the model
-   panel. In a bundled build, the **Source** row switches between **Bundled**
-   and **Download once** for the selected model. Switching reloads the model;
-   your chat thread stays intact. The **Toolbar** row switches between
-   **Popup** and **Icon only**.
+   panel. Keep **Provider** on **On-device** to use the local models; in a
+   bundled build, the **Source** row switches between **Bundled** and
+   **Download once** for the selected model. Switching reloads the model; your
+   chat thread stays intact. The **Toolbar** row switches between **Popup** and
+   **Icon only**. Choose another **Provider** to use an API model instead.
 6. Press **Stop** during a long answer to keep the partial reply. Use **Read
    again** after changing the page or selection, and **Clear** to remove the
    page's history.
@@ -211,13 +226,78 @@ anywhere. The choice is remembered.
 Icon-only mode answers multiple-choice questions only. For Ask, Auto, or chat
 history, switch back to **Popup**.
 
+### Optional API mode
+
+Qumo is local by default. If you prefer a hosted or self-hosted model — for
+example on a machine without WebGPU, or when you want a larger model — you can
+connect an OpenAI-compatible API. Qumo still has no server of its own and loads
+no remote code; the extension talks directly to the endpoint you configure.
+
+<p align="center">
+  <img src="docs/assets/screenshot-api.png" width="240" alt="Qumo API mode settings with Provider set to OpenAI">
+</p>
+
+| Provider | Endpoint used | Default model | API key |
+| --- | --- | --- | --- |
+| **On-device** (default) | None — runs locally via WebGPU | Qwen3.5 4B / Qwen3 4B / Qwen3 1.7B | Not needed |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Required |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Required |
+| **Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Required |
+| **Ollama (local)** | `http://localhost:11434/v1` | `qwen3:4b` | Not used |
+| **Custom API** | Any base URL you enter (must be `https://`, or `http://` on `localhost` / `127.0.0.1`) | Any model name | Optional |
+
+To set it up:
+
+1. Click the current model name in the header to open the settings panel.
+2. Change **Provider** to one of the API options.
+3. Enter the **Model** name (and, for **Custom API**, the **Endpoint** base URL,
+   for example `https://my-host/v1`). Enter your **API key** when the provider
+   needs one. **Ollama (local)** does not use a key.
+4. Press **Save**. Brave may ask for permission to access that host — Qumo
+   requests it only for the endpoint you entered, and only at this point. If
+   you deny it, Qumo shows a notice and you can press **Save** again to allow
+   it.
+5. Ask, MCQ, Auto, and **Icon only** mode now use the API model. The model
+   button shows the model name and the popup shows `API · <model>`. **Stop**
+   cancels a streaming reply.
+6. To go back, set **Provider** to **On-device**. It applies immediately,
+   removes the old endpoint's host permission, and reloads the local model.
+
+Things to know:
+
+- **What leaves your machine:** while API mode is active, the page text (or
+  selection) Qumo captures, your question, and recent chat context for that page
+  are sent to the endpoint shown in the panel. The panel spells this out, for
+  example `Page text and questions are sent to api.openai.com.` Qumo itself
+  receives nothing.
+- **API key storage:** the key is stored only in the offscreen document's local
+  storage on this device. After saving it is never shown back in the popup (only
+  whether a saved key exists). Leaving the key blank when changing the model
+  name for the same endpoint keeps the saved key; changing providers or the
+  custom endpoint requires a key again when the provider needs one.
+- **Ollama (local):** start Ollama yourself and pull the model you name
+  (`ollama pull qwen3:4b`). It listens on `http://localhost:11434/v1` by default.
+  If Ollama rejects the browser origin, allow extensions before starting it,
+  for example `OLLAMA_ORIGINS=chrome-extension://* ollama serve`.
+- **Custom API:** the endpoint must implement OpenAI-style
+  `POST <base URL>/chat/completions` (streaming SSE or a plain JSON response).
+  Only `https://` URLs, or `http://` on `localhost` / `127.0.0.1`, are accepted.
+
 ## Privacy and permissions
 
-- **On-device inference.** Models run in a Web Worker with WebGPU; there is no
-  backend, API key, analytics, telemetry, or remote JavaScript.
-- **Network only for weights when needed.** Bundled builds copy local files
+- **On-device by default.** In local mode, models run in a Web Worker with
+  WebGPU; there is no Qumo backend, API key, analytics, telemetry, or remote
+  JavaScript.
+- **Optional API mode is opt-in.** Only after you choose a provider and press
+  **Save** does Qumo send the captured page text, your question, and recent
+  chat context directly to that endpoint. The API key stays in the offscreen
+  document's local storage and is sent only in the `Authorization` header to
+  that endpoint. Switching back to **On-device** stops API use and drops the
+  host permission.
+- **Network only for weights or your API.** Bundled builds copy local files
   into Brave's cache without contacting Hugging Face. Download-once builds
-  fetch weights from Hugging Face on first use.
+  fetch weights from Hugging Face on first use. In API mode, requests go only
+  to the endpoint you configured.
 - **Reading only on demand.** Page text is read when you open the popup, press
   **Read again**, or, in **Icon only** mode, click the Qumo icon on a page.
   Qumo does not add buttons or overlays, highlight content, or monitor
@@ -227,12 +307,13 @@ history, switch back to **Popup**.
   soon as Icon only mode is switched off, and is not carried to other tabs or
   pages.
 - **Local data.** Page text, questions, answers, settings, and chat history
-  stay on your machine. History is kept in extension local storage (at most 15
-  pages, 24 messages each). The toolbar mode is saved in
-  `chrome.storage.local`, and per-tab answer positions live in
-  `chrome.storage.session`, which Brave clears when the browser closes. Opening
-  a Google Doc fetches its text export from Google inside the tab's own
-  session.
+  stay on your machine unless you enable API mode. History is kept in extension
+  local storage (at most 15 pages, 24 messages each). The toolbar mode is saved
+  in `chrome.storage.local`, and per-tab answer positions live in
+  `chrome.storage.session`, which Brave clears when the browser closes. Model,
+  source, and API settings (including the API key) live in the offscreen
+  document's `localStorage`. Opening a Google Doc fetches its text export from
+  Google inside the tab's own session.
 
 | Permission | Why it's needed |
 | --- | --- |
@@ -240,15 +321,18 @@ history, switch back to **Popup**.
 | `scripting` | Run the self-contained page-reading functions in that tab and, in Icon only mode after a click, the invisible `[` / `]` key listener. |
 | `offscreen` | Keep the local model loaded, finish answers after the popup closes, and solve MCQs for Icon only mode. |
 | `storage` | Remember the selected model, source, and toolbar mode; keep per-tab icon state in session storage. |
+| `optional_host_permissions` | Not granted at install. Requested at runtime only when you save an API endpoint, for that endpoint's host (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`). Removed when you switch back to On-device or change endpoints. |
 
-No host permissions (`<all_urls>` or similar) and no `contextMenus` permission
-are requested; Icon only mode uses an ordinary icon click plus `[` / `]` keys
-instead of a right-click menu.
+No host permissions are granted at install and no `contextMenus` permission is
+requested; Icon only mode uses an ordinary icon click plus `[` / `]` keys
+instead of a right-click menu. The only host access comes from the optional API
+mode above.
 
 ## How it works
 
 Qumo is a native toolbar front end plus a local inference engine that stays
-warm between clicks. Nothing is sent to a Qumo server — there isn't one.
+warm between clicks, with an optional direct connection to an API you choose.
+Nothing is sent to a Qumo server — there isn't one.
 
 ```mermaid
 flowchart LR
@@ -260,6 +344,7 @@ flowchart LR
     offscreen --> llm[Web Worker<br/>WebLLM 0.2.89]
     llm --> gpu[WebGPU<br/>Qwen model]
     offscreen --> cache[(Brave local cache)]
+    offscreen -.->|"optional API mode (fetch + SSE)"| api[Chosen API endpoint]
 ```
 
 1. **You trigger a read.** Opening the popup, pressing **Read again**, or — in
@@ -276,15 +361,19 @@ flowchart LR
    blocks and ARIA radio/checkbox groups (for Google Forms-style pages) and
    ask the model one short question at a time. Quiz-only pages use a
    recall-first pass before matching the answer back to an option.
-4. **The model runs locally.** A hidden offscreen document owns a Web Worker
-   running WebLLM 0.2.89 with WebGPU and a Qwen model. The WebAssembly runtime
-   is bundled at build time; weights come from the bundled copy or are fetched
-   from Hugging Face once and cached by Brave. The model stays loaded after
-   the popup closes, and no account, API key, or backend is involved.
+4. **The model answers locally — or through your API.** By default a hidden
+   offscreen document owns a Web Worker running WebLLM 0.2.89 with WebGPU and a
+   Qwen model. The WebAssembly runtime is bundled at build time; weights come
+   from the bundled copy or are fetched from Hugging Face once and cached by
+   Brave. If you configure API mode, the offscreen document instead skips the
+   local engine and sends an OpenAI-compatible `fetch` request (streaming SSE
+   when the endpoint supports it) directly to the endpoint you saved. Either
+   way the setup stays loaded after the popup closes.
 5. **The answer streams back and is saved.** Replies stream into the popup
    with token, speed, and time stats. Per-page chat threads and compact usage
    stats are saved in extension local storage. **Stop** keeps the partial
-   reply; **Clear** removes the current page's thread.
+   reply (and aborts an API request); **Clear** removes the current page's
+   thread.
 6. **Icon only mode reuses the same engine.** A background service worker
    switches the toolbar popup off, captures the page after an icon click, sends
    an MCQ run over the same runtime port, and paints the option letter,
@@ -328,9 +417,18 @@ flowchart LR
 - **History:** capped at 15 pages, 24 messages per page, and 4,000 characters
   per stored message. Ask prompts include up to the last 3 complete Ask pairs
   with the same route.
+- **API mode:** replies come from the provider you configured and are subject
+  to its accuracy, availability, rate limits, privacy practices, and billing;
+  Qumo does not verify or endorse them. Only OpenAI-compatible
+  `/chat/completions` endpoints are supported, custom endpoints must be
+  `https://` or loopback `http://`, and the API key is stored unencrypted in
+  the extension's local profile storage. Real-provider checks in normal Brave
+  are still manual.
 - **Test coverage:** browser checks used Brave DevTools protocol on isolated
   profiles and accessibility automation in normal Brave, not a physical
-  toolbar click. WebGPU speed varies by machine.
+  toolbar click. WebGPU speed varies by machine. API mode was tested against a
+  local mock server because headless Brave cannot grant optional host
+  permissions interactively.
 
 ## Acceptable use and disclaimer
 
@@ -344,7 +442,9 @@ assistance, do not use Qumo on it. You are responsible for checking every
 answer — local models can be wrong.
 
 **By installing, loading, or using Qumo, you agree to this disclaimer and use
-Qumo entirely at your own risk.** You — not the creator, maintainers, or any
+Qumo entirely at your own risk.** If you connect an API provider, you are also
+responsible for complying with that provider's terms and for any fees it
+charges. You — not the creator, maintainers, or any
 other person — are solely responsible for how you use Qumo, the questions you
 ask, the answers you receive, and any decision, consequence, loss, or damage
 that follows. To the fullest extent permitted by law, the creator and every
@@ -381,6 +481,18 @@ not legal advice.
 - **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
   (restricted page, empty page, or model error); `0` means no MCQ questions
   were found. Click the icon again to retry; the tooltip explains the state.
+- **`API error 401` / `403`:** the provider rejected the API key. Open the
+  model panel, enter the key again, and press **Save**.
+- **`API error 404`:** check the model name (and, for Custom API, the base
+  URL). Some providers require a prefixed model name.
+- **`API error 429`:** the provider rate-limited or ran out of quota; wait and
+  try again or check your provider account.
+- **`Could not reach <host>` or a permission notice:** press **Save** in the
+  model panel and allow access to that host, check the URL and network, and
+  make sure a local server is running. For Ollama, see the origin note under
+  [Optional API mode](#optional-api-mode).
+- **WebGPU is unavailable:** local models need WebGPU, but API mode does not —
+  choose an API provider in the model panel to use Qumo without local WebGPU.
 
 ## Development
 
@@ -389,7 +501,7 @@ npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
 npm run model:download -- all                   # all three models (~5.3 GB)
 npm run build                                   # bundle extension into dist/
-npm test                                        # Node unit tests (86)
+npm test                                        # Node unit tests (100)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -401,7 +513,8 @@ model weights or build output.
 src/popup.*           Native popup: capture, history UI, modes, model panel
 src/background.js     Compact-mode service worker: icon/badge/title, [ ] keys
 src/compact.js        Pure compact helpers: answer parsing, icon/badge/title state
-src/offscreen.*       Offscreen document: WebLLM worker, state, Stop, settings
+src/offscreen.*       Offscreen document: WebLLM worker, API client, state, Stop, settings
+src/api.js            Pure API helpers: provider presets, validation, SSE streaming
 src/worker.js         WebLLM worker handler with the local wasm model library
 src/icons/compact/    A–F and ? toolbar icon variants at 16 and 32 px
 src/threads.js        Per-page chat-history helpers

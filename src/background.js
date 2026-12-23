@@ -407,7 +407,7 @@ async function ensureOffscreen() {
         url: OFFSCREEN_PATH,
         reasons: ['WORKERS', 'LOCAL_STORAGE'],
         justification:
-          'Keep the local WebLLM model loaded and answer MCQs for icon-only mode.',
+          'Keep the model loaded and answer MCQs for icon-only mode.',
       })
       .catch((error) => {
         const text = String(error?.message || error);
@@ -448,7 +448,7 @@ function handlePortDisconnect() {
   for (const [tabId, session] of [...sessions]) {
     if (session.status !== 'working') continue;
     session.status = 'error';
-    session.message = 'Lost the connection to the local engine. Click to try again.';
+    session.message = 'Lost the connection to the Qumo engine. Click to try again.';
     session.detail = '';
     setSession(tabId, session);
     void renderTab(tabId, session);
@@ -818,7 +818,7 @@ async function startOrResumeCompact(tab, pageKey) {
   const tabId = tab.id;
   const pageTitle = tab.title ? String(tab.title).slice(0, 200) : '';
   const portPromise = ensurePort().catch((error) => {
-    console.warn('[Qumo] Could not start the local engine.', error);
+    console.warn('[Qumo] Could not start the Qumo engine.', error);
     return null;
   });
 
@@ -872,9 +872,9 @@ async function startOrResumeCompact(tab, pageKey) {
     if (!connected) throw new Error('Engine not connected.');
     snapshot = await requestSnapshot(pageKey);
   } catch (error) {
-    console.warn('[Qumo] Could not reach the local engine.', error);
+    console.warn('[Qumo] Could not reach the Qumo engine.', error);
     working.status = 'error';
-    working.message = 'Could not reach the local engine. Click to try again.';
+    working.message = 'Could not reach the Qumo engine. Click to try again.';
     working.detail = '';
     setSession(tabId, working);
     await renderTab(tabId, working);

@@ -22,22 +22,51 @@ option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
 full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.3.0`**: systematic release versioning was added
+current release version is **`0.4.0`**: systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
-agreement (86/86 unit tests now). `ui-declutter` replaced the popup's radio
+agreement (86/86 unit tests then). `ui-declutter` replaced the popup's radio
 lists with compact single-line Model/Source/Toolbar dropdowns and bumped the
-release to `0.3.0`. The popup remains the normal mode: a 360 px native toolbar popup with
-automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
-per-page chat history. An optional bundled-model mode shows a **Source**
-selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
-read ARIA radio/checkbox groups (Google Forms) and answer quiz-only pages from
-model knowledge. Normal Brave still needs an extension reload to pick up the
-Qumo rename and compact mode (the popup was not opened there on the new build
-by the agent).
+release to `0.3.0`. `api-mode` adds optional API mode (OpenAI, OpenRouter,
+Groq, Ollama (local), or a Custom OpenAI-compatible endpoint) while keeping
+on-device WebGPU as the default; it is implemented, verified in isolated
+headless Brave against local mock servers (100/100 unit tests), and is merged
+to `main` with tag `v0.4.0`. The popup remains the normal mode: a 360 px native
+toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a persistent
+local model, and per-page chat history. An optional bundled-model mode shows a
+**Source** selector (**Bundled / Download once**) inside the model panel.
+MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
+quiz-only pages from model knowledge. Normal Brave still needs an extension
+reload to pick up the Qumo rename, compact mode, and API mode (the normal
+profile was not opened or reloaded by the agent).
 
 ## Done
 
+- Added optional API mode on `api-mode` (v0.4.0): provider presets and pure
+  helpers in `src/api.js` (URL safety: HTTPS or loopback HTTP only; key
+  retention for the same provider and endpoint; `max_completion_tokens` for
+  OpenAI; no temperature for OpenAI reasoning models; `stream_options` only
+  where supported; Bearer header; SSE parser and plain-JSON fallback; friendly
+  401/403/404/429/network errors), offscreen integration (settings persisted in
+  `qumo.settings.v1`, public `api` state without the key, remote mode skips
+  WebGPU and terminates the local worker, Stop aborts with `AbortController`,
+  switching back reloads local), popup Provider select and remote fields
+  (Model, Endpoint for Custom, password API key, host disclosure note, Save,
+  runtime `chrome.permissions.request`, host permission removal on switch),
+  and `optional_host_permissions` plus CSP `connect-src` updates for `https:`
+  and loopback HTTP without adding remote scripts. `npm test` passes 100/100.
+  Isolated headless Brave against a local mock OpenAI-compatible SSE server
+  verified: custom provider save with host permission (via a temporary
+  host-permission manifest variant, never committed), Ask streaming (page
+  text, key header, and request body checked on the mock server), persistent
+  per-page thread after popup reopen, MCQ auto-run returning `1. B / 2. B`,
+  401 error message in chat, Stop cancelling a slow stream into the stopped
+  state, saved-key retention when changing the model name, and switching back
+  to On-device (local model reload, header back to `Qwen3.5 4B`). Real
+  `chrome.permissions.request` prompts cannot be granted in headless Brave —
+  the denial path showed the permission notice as designed; the real prompt
+  grant, host-permission removal, and real provider calls still need a manual
+  normal-Brave check.
 - Initialized Git on `main`; phase work is on `phase-1-model`; the Qwen3 4B
   follow-up is on `phase-1-4b`; `phase-1-accuracy-ui` added the current
   accuracy/UI work; `qumo-rebrand-readme` handled the Qumo rename; compact MCQ
@@ -631,7 +660,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (86 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (100 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -687,8 +716,16 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
     the old icon-only badges clear and clicking the icon opens the normal popup
     again. If the shortcut does not respond, set it at
     `brave://extensions/shortcuts`.
+16. Optional API mode: open the model panel, set **Provider** to an API option,
+    enter a model and key (or use Ollama (local)), press **Save**, and allow
+    the host permission prompt. Confirm the header shows the API model, the
+    status shows `API · <model>`, Ask/MCQ/Auto stream replies, `Stop` cancels,
+    and a wrong key shows `API error 401` in the thread. Switch **Provider**
+    back to **On-device** and confirm the local model reloads and the host
+    permission is removed at `brave://extensions` (site access / permission
+    details).
 
 No raw browser profiles, logs, or performance captures are committed. The
-curated README artwork in `docs/assets/` (two banners and five popup captures)
-is generated from isolated headless Brave and a synthetic demo page; no
+curated README artwork in `docs/assets/` (two banners and six popup captures)
+is generated from isolated headless Brave and synthetic demo pages; no
 normal-profile content is included.

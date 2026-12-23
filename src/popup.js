@@ -1,6 +1,14 @@
 import { captureTabPage } from './page-capture.js';
 import { COMPACT_MODE_KEY } from './compact.js';
 import {
+  apiHostLabel,
+  getApiProvider,
+  hostPermissionPattern,
+  isRemoteProvider,
+  normalizeBaseUrl,
+  validateApiConfig,
+} from './api.js';
+import {
   DEFAULT_MODEL_ID,
   MODEL_ID_KEY,
   MODEL_SOURCE_KEY,
@@ -24,6 +32,17 @@ const recaptureButton = document.querySelector('#recapture-button');
 const modelButton = document.querySelector('#model-button');
 const modelButtonLabel = document.querySelector('#model-button-label');
 const modelPanel = document.querySelector('#model-panel');
+const providerSelect = document.querySelector('#provider-select');
+const localSettings = document.querySelector('#local-settings');
+const apiSettings = document.querySelector('#api-settings');
+const apiModelInput = document.querySelector('#api-model-input');
+const apiBaseRow = document.querySelector('#api-base-row');
+const apiBaseInput = document.querySelector('#api-base-input');
+const apiKeyRow = document.querySelector('#api-key-row');
+const apiKeyInput = document.querySelector('#api-key-input');
+const apiNote = document.querySelector('#api-note');
+const apiSaveButton = document.querySelector('#api-save-button');
+const apiStatus = document.querySelector('#api-status');
 const modelSourceRow = document.querySelector('#model-source-row');
 const modelSelect = document.querySelector('#model-select');
 const modelSourceSelect = document.querySelector('#model-source-select');
@@ -76,6 +95,13 @@ let mirroredModelId = '';
 let mirroredModelSource = '';
 let compactMode = false;
 let compactShortcut = '';
+let apiInfo = { provider: 'local', baseUrl: '', model: '', hasKey: false };
+let providerDraft = 'local';
+let draftTouched = false;
+let apiStatusText = '';
+let apiPermissionMissing = false;
+let permissionNotice = '';
+let apiPermissionSeq = 0;
 
 function createConnectingModel() {
   return {
@@ -297,6 +323,275 @@ async function loadToolbarSettings() {
   renderToolbarMode();
 }
 
+function normalizeApiInfo(raw) {
+  if (!raw || typeof raw !== 'object' || !isRemoteProvider(raw.provider)) {
+    return { provider: 'local', baseUrl: '', model: '', hasKey: false };
+  }
+  return {
+    provider: raw.provider,
+    baseUrl: typeof raw.baseUrl === 'string' ? raw.baseUrl : '',
+    model: typeof raw.model === 'string' ? raw.model : '',
+    hasKey: raw.hasKey === true,
+  };
+}
+
+function isRemoteActive() {
+  return isRemoteProvider(apiInfo.provider);
+}
+
+function renderApiStatus() {
+  apiStatus.textContent = apiStatusText;
+  apiStatus.hidden = !apiStatusText;
+}
+
+function setApiStatus(message) {
+  apiStatusText = message || '';
+  renderApiStatus();
+}
+
+function syncApiDraft(providerId) {
+  providerDraft = isRemoteProvider(providerId) ? providerId : 'local';
+  if (providerDraft === 'local') {
+    apiModelInput.value = '';
+    apiBaseInput.value = '';
+    apiKeyInput.value = '';
+    return;
+  }
+  const def = getApiProvider(providerDraft);
+  const sameActive = isRemoteActive() && apiInfo.provider === providerDraft;
+  apiModelInput.value = sameActive
+    ? apiInfo.model || def.defaultModel || ''
+    : def.defaultModel || '';
+  apiBaseInput.value =
+    providerDraft === 'custom' ? (sameActive ? apiInfo.baseUrl : '') : '';
+  apiKeyInput.value = '';
+}
+
+function draftBaseUrl() {
+  if (providerDraft === 'local') return '';
+  return providerDraft === 'custom'
+    ? normalizeBaseUrl(apiBaseInput.value)
+    : getApiProvider(providerDraft).baseUrl;
+}
+
+function draftMatchesSavedEndpoint() {
+  return (
+    isRemoteActive() &&
+    apiInfo.provider === providerDraft &&
+    draftBaseUrl() === apiInfo.baseUrl
+  );
+}
+
+function updateApiDraftUi() {
+  if (providerDraft === 'local') {
+    localSettings.hidden = false;
+    apiSettings.hidden = true;
+    renderApiStatus();
+    return;
+  }
+  const def = getApiProvider(providerDraft);
+  const same = draftMatchesSavedEndpoint();
+  localSettings.hidden = true;
+  apiSettings.hidden = false;
+  apiBaseRow.hidden = providerDraft !== 'custom';
+  apiKeyRow.hidden = providerDraft === 'ollama';
+  apiModelInput.placeholder = def.defaultModel || 'Model name';
+  if (providerDraft === 'ollama') {
+    apiKeyInput.placeholder = '';
+  } else if (same && apiInfo.hasKey) {
+    apiKeyInput.placeholder = 'Saved key — leave blank to keep';
+  } else {
+    apiKeyInput.placeholder = def.needsKey ? 'Paste API key' : 'Optional API key';
+  }
+  const host = apiHostLabel(draftBaseUrl());
+  apiNote.textContent = host
+    ? `Page text and questions are sent to ${host}.`
+    : 'Page text and questions are sent to the API endpoint.';
+  renderApiStatus();
+}
+
+function openModelPanel() {
+  providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
+  draftTouched = false;
+  syncApiDraft(providerDraft);
+  apiStatusText = '';
+  if (apiPermissionMissing && isRemoteProvider(providerDraft)) {
+    const host = apiHostLabel(apiInfo.baseUrl) || 'the API host';
+    apiStatusText = `Permission to contact ${host} was denied. Press Save to allow it.`;
+  }
+  setModelPanel(true);
+  renderModelSource();
+}
+
+function changeProviderDraft(providerId) {
+  const next = isRemoteProvider(providerId) ? providerId : 'local';
+  if (next === 'local') {
+    providerDraft = 'local';
+    draftTouched = false;
+    syncApiDraft('local');
+    setApiStatus('');
+    if (isRemoteActive()) {
+      void switchToLocalProvider();
+    } else {
+      renderModelSource();
+    }
+    return;
+  }
+  providerDraft = next;
+  draftTouched = true;
+  syncApiDraft(next);
+  setApiStatus('');
+  renderModelSource();
+}
+
+function postApiConfig(config) {
+  if (!port || connectionError || current || sending) {
+    showNotice('Could not change the provider right now. Try again.');
+    renderModelSource();
+    return false;
+  }
+  try {
+    port.postMessage({ type: 'set-api-config', config });
+  } catch (error) {
+    console.warn('[Qumo] Could not change the API settings.', error);
+    showNotice('Could not change the API settings. Try again.');
+    renderModelSource();
+    return false;
+  }
+  return true;
+}
+
+async function removeHostPermission(baseUrl) {
+  const pattern = baseUrl ? hostPermissionPattern(baseUrl) : '';
+  if (!pattern || typeof chrome.permissions?.remove !== 'function') return;
+  try {
+    await chrome.permissions.remove({ origins: [pattern] });
+  } catch (error) {
+    console.warn('[Qumo] Could not drop the API host permission.', error);
+  }
+}
+
+async function switchToLocalProvider() {
+  const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
+  apiPermissionSeq += 1;
+  apiPermissionMissing = false;
+  if (permissionNotice) {
+    if (noticeEl.textContent === permissionNotice) hideNotice();
+    permissionNotice = '';
+  }
+  if (!postApiConfig({ provider: 'local' })) {
+    providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
+    syncApiDraft(providerDraft);
+    return;
+  }
+  hideNotice();
+  resetModelUi();
+  renderModelSource();
+  if (previousBase) await removeHostPermission(previousBase);
+}
+
+async function saveApiSettings() {
+  if (!isRemoteProvider(providerDraft)) return;
+  const baseInput = providerDraft === 'custom' ? apiBaseInput.value : '';
+  const typedKey = apiKeyInput.value.trim();
+  const existingSame =
+    isRemoteActive() &&
+    apiInfo.provider === providerDraft &&
+    (providerDraft !== 'custom' || normalizeBaseUrl(baseInput) === apiInfo.baseUrl);
+  const keepSavedKey = existingSame && apiInfo.hasKey && !typedKey;
+  const validation = validateApiConfig({
+    provider: providerDraft,
+    baseUrl: baseInput,
+    model: apiModelInput.value,
+    apiKey: keepSavedKey ? 'existing-saved-key' : apiKeyInput.value,
+  });
+  if (!validation.ok) {
+    setApiStatus(validation.error);
+    return;
+  }
+  setApiStatus('');
+  const config = {
+    ...validation.config,
+    apiKey: keepSavedKey ? '' : typedKey,
+  };
+  const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
+  const pattern = hostPermissionPattern(validation.config.baseUrl);
+  const host = apiHostLabel(validation.config.baseUrl) || 'the API host';
+  // Apply before asking for permission: if Brave closes the popup to show the
+  // permission prompt, the provider choice is still saved and will work once
+  // the user allows access.
+  if (!postApiConfig(config)) return;
+  setModelPanel(false);
+  draftTouched = false;
+  let granted = true;
+  if (pattern) {
+    if (typeof chrome.permissions?.request === 'function') {
+      try {
+        granted = await chrome.permissions.request({ origins: [pattern] });
+      } catch (error) {
+        console.warn('[Qumo] Could not request API host permission.', error);
+        granted = false;
+      }
+    }
+    if (!granted) {
+      apiPermissionMissing = true;
+      const message = `Qumo needs permission to contact ${host}. Open settings and press Save to allow it.`;
+      permissionNotice = message;
+      showNotice(message);
+      setApiStatus(`Permission to contact ${host} was denied. Press Save to allow it.`);
+      setModelPanel(true);
+      renderModelSource();
+      return;
+    }
+    apiPermissionMissing = false;
+    if (permissionNotice) {
+      if (noticeEl.textContent === permissionNotice) hideNotice();
+      permissionNotice = '';
+    }
+  }
+  const previousPattern = previousBase ? hostPermissionPattern(previousBase) : '';
+  if (previousPattern && previousPattern !== pattern) {
+    await removeHostPermission(previousBase);
+  }
+}
+
+async function checkApiPermission() {
+  if (!isRemoteActive()) {
+    apiPermissionSeq += 1;
+    apiPermissionMissing = false;
+    if (permissionNotice) {
+      if (noticeEl.textContent === permissionNotice) hideNotice();
+      permissionNotice = '';
+    }
+    return;
+  }
+  const pattern = hostPermissionPattern(apiInfo.baseUrl);
+  if (!pattern || typeof chrome.permissions?.contains !== 'function') return;
+  const seq = ++apiPermissionSeq;
+  let granted = false;
+  try {
+    granted = await chrome.permissions.contains({ origins: [pattern] });
+  } catch {
+    granted = false;
+  }
+  if (seq !== apiPermissionSeq) return;
+  if (!isRemoteActive() || hostPermissionPattern(apiInfo.baseUrl) !== pattern) return;
+  const host = apiHostLabel(apiInfo.baseUrl) || 'the API host';
+  apiPermissionMissing = !granted;
+  if (!granted) {
+    const message = `Qumo needs permission to contact ${host}. Open settings and press Save to allow it.`;
+    permissionNotice = message;
+    showNotice(message);
+    if (modelPanelOpen && providerDraft === apiInfo.provider && !apiStatusText) {
+      apiStatusText = `Permission to contact ${host} was denied. Press Save to allow it.`;
+      renderApiStatus();
+    }
+  } else if (permissionNotice) {
+    if (noticeEl.textContent === permissionNotice) hideNotice();
+    permissionNotice = '';
+  }
+}
+
 function renderModelSource() {
   let label = 'Model';
   try {
@@ -304,14 +599,29 @@ function renderModelSource() {
   } catch {
     // Keep the generic label if the engine reports an unknown model id.
   }
-  modelButtonLabel.textContent = label;
-  modelButton.title = `Change model (currently ${label})`;
+  const remote = isRemoteActive();
+  if (remote) {
+    const providerLabel = getApiProvider(apiInfo.provider).label;
+    const modelName = apiInfo.model || providerLabel;
+    modelButtonLabel.textContent = modelName;
+    modelButton.title = `Change provider or model (${providerLabel}: ${modelName})`;
+  } else {
+    modelButtonLabel.textContent = label;
+    modelButton.title = `Change model (currently ${label})`;
+  }
   modelSourceRow.hidden = !bundledModels.has(selectedModelId);
   const disabled = !isConnected() || Boolean(current) || sending;
   modelSelect.value = selectedModelId;
   modelSelect.disabled = disabled;
   modelSourceSelect.value = modelSource;
   modelSourceSelect.disabled = disabled;
+  providerSelect.value = providerDraft;
+  providerSelect.disabled = disabled;
+  apiModelInput.disabled = disabled;
+  apiBaseInput.disabled = disabled || providerDraft !== 'custom';
+  apiKeyInput.disabled = disabled;
+  apiSaveButton.disabled = disabled;
+  updateApiDraftUi();
   modelButton.disabled = !isConnected();
   if (modelPanelOpen && (!isConnected() || Boolean(current) || sending)) {
     setModelPanel(false);
@@ -596,6 +906,17 @@ function applyEngineState(message, { snapshot = false } = {}) {
   if (message.modelSource === 'bundled' || message.modelSource === 'remote') {
     modelSource = message.modelSource;
   }
+  const nextApi = normalizeApiInfo(message.api);
+  const apiChanged =
+    nextApi.provider !== apiInfo.provider ||
+    nextApi.baseUrl !== apiInfo.baseUrl ||
+    nextApi.model !== apiInfo.model ||
+    nextApi.hasKey !== apiInfo.hasKey;
+  apiInfo = nextApi;
+  if (apiChanged && (!modelPanelOpen || !draftTouched)) {
+    providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
+    syncApiDraft(providerDraft);
+  }
   mirrorModelChoice();
   modelState = normalizeModel(message.model);
   current = message.current ?? null;
@@ -604,20 +925,29 @@ function applyEngineState(message, { snapshot = false } = {}) {
   const loadedText = Number.isFinite(modelState.loadedInSeconds)
     ? `loaded in ${formatDuration(modelState.loadedInSeconds)}`
     : '';
+  const remote = isRemoteActive();
+  const apiStats = remote ? `API · ${apiInfo.model}` : '';
 
   if (!wasInitialized) {
     if (snapshot) {
-      if (modelState.status === 'ready') modelStats = 'model warm';
+      if (modelState.status === 'ready') {
+        modelStats = remote ? apiStats : 'model warm';
+      }
     } else {
       engineInitialized = true;
-      if (modelState.status === 'ready') modelStats = loadedText;
+      if (modelState.status === 'ready') {
+        modelStats = remote ? apiStats : loadedText;
+      }
     }
   } else if (modelState.status === 'ready' && previousStatus !== 'ready') {
-    modelStats = loadedText;
+    modelStats = remote ? apiStats : loadedText;
+  } else if (modelState.status === 'ready' && remote) {
+    modelStats = apiStats;
   } else if (modelState.status !== 'ready') {
     modelStats = '';
   }
   connectionError = '';
+  void checkApiPermission();
 }
 
 function handleSnapshot(message) {
@@ -719,7 +1049,7 @@ async function ensureOffscreen() {
         url: OFFSCREEN_PATH,
         reasons: ['WORKERS', 'LOCAL_STORAGE'],
         justification:
-          'Keep the local WebLLM model loaded and finish answers after the popup closes.',
+          'Keep the model loaded and finish answers after the popup closes.',
       })
       .catch((error) => {
         const text = String(error?.message || error);
@@ -748,7 +1078,7 @@ function scheduleReconnect() {
   current = null;
   if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
     connectionError =
-      'Lost the connection to the local engine. Press Retry or reopen the popup.';
+      'Lost the connection to the Qumo engine. Press Retry or reopen the popup.';
     engineInitialized = false;
     modelState = createConnectingModel();
     modelStats = '';
@@ -789,9 +1119,9 @@ async function connectEngine() {
     });
     nextPort.postMessage({ type: 'hello', pageKey });
   } catch (error) {
-    console.error('[Qumo] Could not start the local engine.', error);
+    console.error('[Qumo] Could not start the Qumo engine.', error);
     connectionError =
-      'Could not start the local engine. Press Retry or reopen the popup.';
+      'Could not start the Qumo engine. Press Retry or reopen the popup.';
   } finally {
     connecting = false;
     refresh();
@@ -927,7 +1257,7 @@ function buildRunPayload(runMode, question) {
 function sendRun(payload, pendingInfo) {
   if (!port || connectionError) {
     sending = false;
-    showNotice('Not connected to the local engine. Press Retry.');
+    showNotice('Not connected to the Qumo engine. Press Retry.');
     refresh();
     return false;
   }
@@ -1039,6 +1369,36 @@ modelSourceSelect.addEventListener('change', () => {
   changeModelSource(modelSourceSelect.value);
 });
 
+providerSelect.addEventListener('change', () => {
+  changeProviderDraft(providerSelect.value);
+});
+
+apiModelInput.addEventListener('input', () => {
+  draftTouched = true;
+  setApiStatus('');
+});
+
+apiBaseInput.addEventListener('input', () => {
+  draftTouched = true;
+  setApiStatus('');
+  updateApiDraftUi();
+});
+
+apiKeyInput.addEventListener('input', () => {
+  draftTouched = true;
+  setApiStatus('');
+});
+
+apiSaveButton.addEventListener('click', () => {
+  void saveApiSettings();
+});
+
+apiSettings.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  void saveApiSettings();
+});
+
 toolbarModeSelect.addEventListener('change', () => {
   void changeToolbarMode(toolbarModeSelect.value === 'compact');
 });
@@ -1051,8 +1411,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 modelButton.addEventListener('click', () => {
   if (modelButton.disabled) return;
-  setModelPanel(!modelPanelOpen);
-  if (modelPanelOpen) renderModelSource();
+  if (modelPanelOpen) {
+    setModelPanel(false);
+  } else {
+    openModelPanel();
+  }
 });
 
 document.addEventListener('click', (event) => {

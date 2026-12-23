@@ -767,3 +767,43 @@ decisions.
   the quick toolbar workflow); removing model/source/toolbar choices
   (regresses existing features); hiding settings behind a second click on an
   icon-only button (harder to discover/access with a keyboard).
+
+## 2026-12-23 — Optional API mode via direct OpenAI-compatible fetch
+
+- **Decision:** Keep on-device WebGPU as the default and add an opt-in API
+  mode in the offscreen document. Settings gain a **Provider** select with
+  **On-device**, **OpenAI**, **OpenRouter**, **Groq**, **Ollama (local)**
+  (`http://localhost:11434/v1`, no key), and **Custom API** (OpenAI-compatible
+  base URL; `https://` or loopback `http://` only). Requests are plain `fetch`
+  calls with an SSE parser and JSON fallback in `src/api.js`; no provider SDK or
+  remote script is loaded. Local mode skips the local WebGPU worker and marks
+  the model ready; switching back tears down the remote config and reloads the
+  local engine. **Stop** aborts the request with `AbortController`.
+- **Permissions and secrets:** Add `optional_host_permissions` (`https://*/*`,
+  `http://localhost/*`, `http://127.0.0.1/*`) and allow `https:` plus loopback
+  HTTP in CSP `connect-src` (host permissions still gate every request).
+  Nothing is granted at install: `chrome.permissions.request` runs from the
+  Save click for `hostPermissionPattern(baseUrl)` only, and the previous host is
+  removed with `chrome.permissions.remove` when switching to On-device or to a
+  different endpoint. The API key lives only in the offscreen document's
+  `localStorage` (`qumo.settings.v1`) and is never included in broadcasts or
+  `state`; the popup receives `api: { provider, baseUrl, model, hasKey }`.
+  Saving with a blank key for the same provider and endpoint keeps the saved
+  key so changing the model name does not require retyping it. CSP `script-src`
+  remains `'self' 'wasm-unsafe-eval'` (no remote code, no inline scripts).
+- **Reason:** The user asked for an optional non-local AI path in addition to
+  local WebGPU. A direct OpenAI-compatible client covers OpenAI, OpenRouter,
+  Groq, Ollama, and self-hosted endpoints with one small, auditable code path,
+  works inside the MV3 CSP, and lets the existing offscreen engine, compact
+  mode, threads, and Stop button work unchanged. Keeping host access optional
+  preserves the minimal-permission promise for local users.
+- **Alternatives rejected:** Puter.js or other remote script tags (blocked by
+  MV3 CSP and violates the no-remote-code rule); bundling provider SDKs
+  (larger bundle, still needs fetch/SSE handling, little gain over the common
+  chat-completions shape); requesting `host_permissions` at install (forces
+  broad access on every user, including local-only users, and makes consent
+  less explicit); storing the key in `chrome.storage.local` (would widen
+  exposure to any extension page and the popup mirror; offscreen `localStorage`
+  keeps it out of popup state); adding a Qumo proxy server (requires a backend
+  and conflicts with the no-servers design); disabling the local worker only
+  lazily (wastes GPU memory while a remote model is active).

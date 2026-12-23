@@ -374,3 +374,59 @@ Acceptance checks:
       badges; the native popup closes on blur/Esc like a normal extension popup.
 - [x] README, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the final code
       and tested behavior.
+
+
+## Follow-up — Optional API mode (2026-12-23, `api-mode`, v0.4.0)
+
+Requested: an optional non-local AI (API) mode while keeping local WebGPU as
+the default.
+
+Acceptance checks:
+
+- [x] **Provider** select offers On-device (default), OpenAI, OpenRouter, Groq,
+      Ollama (local), and Custom API; remote rows show Model, Endpoint for
+      Custom, API key (hidden for Ollama), a note naming the host that receives
+      page text and questions, and Save. Choosing On-device applies immediately.
+      (Unit tests; isolated headless Brave popup check.)
+- [x] API calls are direct `fetch` + SSE (with JSON fallback) from the offscreen
+      document against `/chat/completions`; no remote script or SDK is loaded,
+      and CSP `script-src` stays `'self' 'wasm-unsafe-eval'`. Custom endpoints
+      accept only `https://` or loopback `http://`. (Unit tests including a
+      local mock HTTP server; manifest tests.)
+- [x] Host access is optional and requested at runtime for the saved endpoint's
+      host only; no host permission is granted at install. Switching back to
+      On-device or changing endpoints removes the old host permission.
+      (Manifest tests; permission-denied notice verified headless. The real
+      permission prompt grant/removal cannot be automated in headless Brave —
+      grant flow was exercised with a temporary host-permission manifest variant
+      in an isolated profile; manual normal-Brave check pending.)
+- [x] API keys are stored only in offscreen `localStorage` (`qumo.settings.v1`),
+      never echoed to the popup (state exposes only `hasKey`), and retained for
+      the same provider/endpoint when the model name changes. (Unit tests;
+      headless Brave showed `Saved key — leave blank to keep` and the mock
+      server received the saved Bearer token on subsequent requests.)
+- [x] Ask streaming, MCQ/Auto, per-page history, Stop (aborts in-flight request),
+      401/403/404/429/network error messages, and switching back to On-device
+      work in API mode. (Headless Brave against local mock server: Ask, MCQ
+      `1. B / 2. B`, reopen persistence, 401 error in chat, Stop ended in
+      `stopped` state, switch back reloaded the local model.)
+- [x] `npm test` 100/100 and full 3-model build succeed with version `0.4.0`;
+      README documents API mode, privacy, permissions, limits, and
+      troubleshooting.
+- [ ] Manual check in normal Brave with a real provider (for example OpenAI,
+      OpenRouter, Groq, or a local Ollama server), including the optional host
+      permission prompt and switching back to On-device.
+- [ ] Human visual pass of the expanded API settings panel at 360 px in normal
+      Brave.
+
+## Requested follow-ups
+
+Queued from user requests after API mode, to be developed one by one on their
+own branches with version bumps/tags:
+
+- Open-main-UI / popup keyboard shortcut.
+- Easy Windows installation path and guide.
+- Additional browser support and checks beyond Brave on macOS.
+- Remaining unchecked Phase 2–5 items below (long-page chunking, real Google
+  Docs checks, prompt-injection browser test, Stop during MCQ/Auto, final logo
+  and human visual passes).

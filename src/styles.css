@@ -313,6 +313,14 @@ progress::-webkit-progress-value {
   background: var(--surface);
 }
 
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
 .setting-row {
   display: flex;
   align-items: center;
@@ -320,14 +328,15 @@ progress::-webkit-progress-value {
   min-height: 28px;
 }
 
-.setting-row + .setting-row {
+.setting-group .setting-row + .setting-row,
+.setting-row.setting-row-top {
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
 
 .setting-label {
   flex: none;
-  width: 44px;
+  width: 48px;
   color: var(--faint);
   font-size: 10px;
   font-weight: 600;
@@ -335,7 +344,8 @@ progress::-webkit-progress-value {
   text-transform: uppercase;
 }
 
-.setting-select {
+.setting-select,
+.setting-input {
   flex: 1 1 auto;
   min-width: 0;
   height: 26px;
@@ -347,14 +357,28 @@ progress::-webkit-progress-value {
   font: inherit;
   font-size: 11.5px;
   line-height: 1.2;
+}
+
+.setting-select {
   cursor: pointer;
 }
 
-.setting-select:hover:not(:disabled) {
+.setting-input {
+  padding: 0 7px;
+}
+
+.setting-input::placeholder {
+  color: var(--faint);
+  opacity: 0.85;
+}
+
+.setting-select:hover:not(:disabled),
+.setting-input:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
-.setting-select:disabled {
+.setting-select:disabled,
+.setting-input:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -364,6 +388,22 @@ progress::-webkit-progress-value {
   color: var(--faint);
   font-size: 10.5px;
   line-height: 1.4;
+}
+
+.setting-error {
+  color: var(--error);
+}
+
+.api-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.api-actions .setting-note {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .notice {
@@ -489,7 +529,8 @@ textarea:focus-visible {
 .model-button:focus-visible,
 .button:focus-visible,
 .link-button:focus-visible,
-.setting-select:focus-visible {
+.setting-select:focus-visible,
+.setting-input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -545,6 +586,14 @@ textarea:focus-visible {
 
 .button.secondary:hover:not(:disabled) {
   background: var(--surface);
+}
+
+.button.small {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 11.5px;
 }
 
 .button:disabled {

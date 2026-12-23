@@ -34,6 +34,11 @@ test('manifest is MV3 with only the allowed permissions including offscreen', ()
   ]);
   assert.equal(manifest.host_permissions, undefined);
   assert.equal(manifest.optional_permissions, undefined);
+  assert.deepEqual([...manifest.optional_host_permissions].sort(), [
+    'http://127.0.0.1/*',
+    'http://localhost/*',
+    'https://*/*',
+  ]);
   assert.equal(manifest.minimum_chrome_version, '116');
 });
 
@@ -67,9 +72,20 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /<select id="model-select"/);
   assert.match(html, /<select id="model-source-select"/);
   assert.match(html, /<select id="toolbar-mode-select"/);
+  assert.match(html, /<select id="provider-select"/);
+  assert.match(html, /id="local-settings"/);
+  assert.match(html, /id="api-settings"/);
+  assert.match(html, /id="api-model-input"/);
+  assert.match(html, /id="api-base-input"/);
+  assert.match(html, /id="api-key-input"/);
+  assert.match(html, /id="api-save-button"/);
+  assert.match(html, /name="provider"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
   assert.match(html, /name="toolbar-mode"/);
+  for (const provider of ['local', 'openai', 'openrouter', 'groq', 'ollama', 'custom']) {
+    assert.match(html, new RegExp(`<option value="${provider}">`));
+  }
   assert.match(html, /value="popup"/);
   assert.match(html, /value="compact"/);
   assert.match(html, /id="compact-note"/);
@@ -90,28 +106,28 @@ test('offscreen markup uses only its external bundle script', async () => {
   assert.equal((html.match(/<script\b/gi) || []).length, 1);
 });
 
-test('CSP allows wasm compilation, blocks inline/eval, and limits network to Hugging Face', () => {
+test('CSP allows wasm compilation, blocks inline/eval/remote scripts, and limits connections to self, https, and local APIs', () => {
   const csp = manifest.content_security_policy.extension_pages;
-  assert.match(csp, /'wasm-unsafe-eval'/);
+  const directives = csp.split(';').map((part) => part.trim());
+  const scriptSrc = directives.find((part) => part.startsWith('script-src '));
+  assert.ok(scriptSrc, 'script-src missing');
+  assert.deepEqual(
+    scriptSrc.split(/\s+/).slice(1).sort(),
+    ["'self'", "'wasm-unsafe-eval'"].sort(),
+  );
   assert.doesNotMatch(csp, /(^|[;\s])'unsafe-eval'/);
   assert.doesNotMatch(csp, /'unsafe-inline'/);
   assert.doesNotMatch(csp, /raw\.githubusercontent\.com/);
   assert.doesNotMatch(csp, /<all_urls>/);
-  const connectSrc = csp
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('connect-src '));
+  assert.doesNotMatch(scriptSrc, /https?:/);
+  const connectSrc = directives.find((part) => part.startsWith('connect-src '));
   assert.ok(connectSrc, 'connect-src missing');
-  const allowedConnectHosts = new Set([
+  assert.deepEqual(connectSrc.split(/\s+/).slice(1).sort(), [
     "'self'",
-    'https://huggingface.co',
-    'https://*.huggingface.co',
-    'https://*.hf.co',
-  ]);
-  assert.deepEqual(
-    connectSrc.split(/\s+/).slice(1).sort(),
-    [...allowedConnectHosts].sort(),
-  );
+    'http://127.0.0.1:*',
+    'http://localhost:*',
+    'https:',
+  ].sort());
 });
 
 test('icons exist at 16, 32, 48, and 128 px', async () => {
