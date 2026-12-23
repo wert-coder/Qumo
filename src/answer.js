@@ -1,3 +1,5 @@
+import { quizRecallKind } from './prompt.js';
+
 // WebLLM 0.2.89 prepends this exact empty thinking block when
 // `extra_body.enable_thinking` is false. Keep it out of the visible answer.
 // Built from char codes so the tags are never interpreted as markup.
@@ -138,6 +140,107 @@ export function normalizeMcqAnswer(line, question) {
   }
   const detail = cleanReason(reason || rest);
   return `${match.letter}. ${match.text}${detail ? ` — ${detail}` : ''}`;
+}
+
+function recallKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function looseOptionKey(value) {
+  return recallKey(value).replace(/^(?:a|an|the)\s+/, '');
+}
+
+function stemKey(key) {
+  return key
+    .split(' ')
+    .map((word) => {
+      if (word.length > 3 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+      if (
+        word.length > 3 &&
+        word.endsWith('s') &&
+        !word.endsWith('ss') &&
+        !word.endsWith('us')
+      ) {
+        return word.slice(0, -1);
+      }
+      return word;
+    })
+    .join(' ');
+}
+
+function containsWords(haystack, needle) {
+  if (!needle) return false;
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
+function cleanRecallAnswer(raw) {
+  const text = stripEmptyThinkingBlock(String(raw ?? '')).trim();
+  const firstLine = text
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean) ?? '';
+  const cleaned = firstLine
+    .replace(/^(?:answer|response)\s*[:\-]\s*/i, '')
+    .replace(/^["'`“”]+|["'`“”]+$/g, '')
+    .replace(/[.!]+$/, '')
+    .trim();
+  if (/^unsure$/i.test(cleaned)) return '';
+  return cleaned;
+}
+
+// Map a quiz question answered from open recall (without seeing the options)
+// back to its option. Returns null when the recall text does not clearly match
+// one option, so the caller can fall back to an options-based request.
+export function matchRecallOption(raw, question) {
+  const cleaned = cleanRecallAnswer(raw);
+  if (!cleaned || !question || question.kind !== 'mcq') return null;
+  const options = Array.isArray(question.options) ? question.options : [];
+  if (!options.length) return null;
+  const kind = quizRecallKind(question);
+  const key = recallKey(cleaned);
+  if (!key) return null;
+
+  if (kind === 'truefalse' || kind === 'yesno') {
+    const words = kind === 'truefalse' ? ['true', 'false'] : ['yes', 'no'];
+    const found = words.filter((word) => containsWords(key, word));
+    if (found.length !== 1) return null;
+    return options.find((option) => recallKey(option.text) === found[0]) ?? null;
+  }
+
+  const answerKey = looseOptionKey(cleaned);
+  if (!answerKey) return null;
+  const answerStem = stemKey(answerKey);
+  const scored = [];
+  for (const option of options) {
+    const optionKey = looseOptionKey(option.text);
+    if (!optionKey) continue;
+    const optionStem = stemKey(optionKey);
+    let score = 0;
+    if (answerKey === optionKey) {
+      score = 100 + optionKey.length;
+    } else if (answerStem === optionStem) {
+      score = 95 + optionStem.length;
+    } else if (/^\d+$/.test(optionKey)) {
+      if (containsWords(answerKey, optionKey)) score = 80 + optionKey.length;
+    } else if (optionKey.length >= 3 && containsWords(answerKey, optionKey)) {
+      score = 60 + optionKey.length;
+    } else if (optionStem.length >= 3 && containsWords(answerStem, optionStem)) {
+      score = 55 + optionStem.length;
+    } else if (answerKey.length >= 3 && containsWords(optionKey, answerKey)) {
+      score = 40 + answerKey.length;
+    } else if (answerStem.length >= 3 && containsWords(optionStem, answerStem)) {
+      score = 35 + answerStem.length;
+    }
+    if (score > 0) scored.push({ option, score });
+  }
+  if (!scored.length) return null;
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length > 1 && scored[0].score === scored[1].score) return null;
+  return scored[0].option;
 }
 
 export function formatQuestionLine(raw, index, question) {

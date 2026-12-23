@@ -32,6 +32,7 @@ test('page questions and summaries route to page when text is available', () => 
     'What does the text say about energy?',
     'Who wrote this?',
     'What website is this?',
+    'What is the title of this quiz?',
   ]) {
     assert.equal(routeAskQuestion(question, photosynthesis), 'page', question);
   }

@@ -6,7 +6,12 @@ import {
   fetchGoogleDocFromTab,
   MAX_RAW_PAGE_CHARS,
 } from './page-capture.js';
-import { DEFAULT_MODEL_ID } from './models.js';
+import {
+  DEFAULT_MODEL_ID,
+  MODEL_ID_KEY,
+  MODEL_SOURCE_KEY,
+  getModel,
+} from './models.js';
 import { contextSignature, normalizePageKey } from './threads.js';
 
 const OFFSCREEN_PATH = 'offscreen.html';
@@ -22,7 +27,10 @@ const contextText = document.querySelector('#context-text');
 const retryButton = document.querySelector('#retry-button');
 const clearButton = document.querySelector('#clear-button');
 const recaptureButton = document.querySelector('#recapture-button');
-const modelRow = document.querySelector('#model-row');
+const modelButton = document.querySelector('#model-button');
+const modelButtonLabel = document.querySelector('#model-button-label');
+const modelPanel = document.querySelector('#model-panel');
+const modelSourceRow = document.querySelector('#model-source-row');
 const modelChoiceInputs = [...document.querySelectorAll('input[name="model-choice"]')];
 const modelSourceInputs = [...document.querySelectorAll('input[name="model-source"]')];
 const noticeEl = document.querySelector('#notice');
@@ -67,6 +75,9 @@ let sending = false;
 let clientSeq = 0;
 const pendingRuns = new Map();
 let connectionError = '';
+let modelPanelOpen = false;
+let mirroredModelId = '';
+let mirroredModelSource = '';
 
 function createConnectingModel() {
   return {
@@ -237,8 +248,22 @@ function renderContext() {
   }
 }
 
+function setModelPanel(open) {
+  modelPanelOpen = Boolean(open);
+  modelPanel.hidden = !modelPanelOpen;
+  modelButton.setAttribute('aria-expanded', modelPanelOpen ? 'true' : 'false');
+}
+
 function renderModelSource() {
-  modelRow.hidden = !bundledModels.has(selectedModelId);
+  let label = 'Model';
+  try {
+    label = getModel(selectedModelId).label;
+  } catch {
+    // Keep the generic label if the engine reports an unknown model id.
+  }
+  modelButtonLabel.textContent = label;
+  modelButton.title = `Change model (currently ${label})`;
+  modelSourceRow.hidden = !bundledModels.has(selectedModelId);
   const disabled = !isConnected() || Boolean(current) || sending;
   for (const input of modelChoiceInputs) {
     input.checked = input.value === selectedModelId;
@@ -247,6 +272,10 @@ function renderModelSource() {
   for (const input of modelSourceInputs) {
     input.checked = input.value === modelSource;
     input.disabled = disabled;
+  }
+  modelButton.disabled = !isConnected();
+  if (modelPanelOpen && (!isConnected() || Boolean(current) || sending)) {
+    setModelPanel(false);
   }
 }
 
@@ -413,12 +442,27 @@ function refresh({ chat = false } = {}) {
   updateControls();
 }
 
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function queryActiveTab() {
-  let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) {
-    [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) {
+        [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      }
+      if (!tab?.id) {
+        [tab] = await chrome.tabs.query({ active: true });
+      }
+      if (tab?.id) return tab;
+    } catch {
+      // The popup can open a moment before the window has an active tab.
+    }
+    if (attempt < 4) await delay(60);
   }
-  return tab ?? null;
+  return null;
 }
 
 function capturePage(tabArg) {
@@ -435,6 +479,21 @@ function capturePage(tabArg) {
       if (!tab?.id) throw new Error('No active tab.');
       activeTab = tab;
       if (tab.title) pageTitle = String(tab.title).slice(0, 200);
+      // If the first active-tab lookup came up empty, adopt the real tab here
+      // so threads and the engine snapshot use the right page key.
+      if (pageKey === 'page' && tab.url) {
+        const nextKey = normalizePageKey(tab.url);
+        if (nextKey !== pageKey) {
+          pageKey = nextKey;
+          if (port) {
+            try {
+              port.postMessage({ type: 'hello', pageKey });
+            } catch {
+              // The reconnect loop handles a dropped port.
+            }
+          }
+        }
+      }
 
       const exportUrl = tab.url ? buildGoogleDocsExportUrl(tab.url) : null;
       if (exportUrl) {
@@ -493,6 +552,31 @@ function capturePage(tabArg) {
   return task;
 }
 
+// The offscreen engine owns and persists the choice in localStorage; the
+// popup mirrors it to chrome.storage.local so extension storage reflects it.
+function mirrorModelChoice() {
+  if (
+    selectedModelId === mirroredModelId &&
+    modelSource === mirroredModelSource
+  ) {
+    return;
+  }
+  mirroredModelId = selectedModelId;
+  mirroredModelSource = modelSource;
+  try {
+    chrome.storage.local
+      .set({
+        [MODEL_ID_KEY]: selectedModelId,
+        [MODEL_SOURCE_KEY]: modelSource,
+      })
+      .catch((error) =>
+        console.warn('[Page Notes] Could not mirror the model choice.', error),
+      );
+  } catch (error) {
+    console.warn('[Page Notes] Could not mirror the model choice.', error);
+  }
+}
+
 function applyEngineState(message, { snapshot = false } = {}) {
   const previousStatus = modelState.status;
   const wasInitialized = engineInitialized;
@@ -506,6 +590,7 @@ function applyEngineState(message, { snapshot = false } = {}) {
   if (message.modelSource === 'bundled' || message.modelSource === 'remote') {
     modelSource = message.modelSource;
   }
+  mirrorModelChoice();
   modelState = normalizeModel(message.model);
   current = message.current ?? null;
   outcome = message.outcome === 'stopped' ? 'stopped' : null;
@@ -730,6 +815,7 @@ function changeModel(nextModelId) {
   }
   selectedModelId = nextModelId;
   resetModelUi();
+  setModelPanel(false);
   try {
     port.postMessage({ type: 'set-model', modelId: nextModelId });
   } catch (error) {
@@ -758,6 +844,7 @@ function changeModelSource(nextSource) {
   }
   modelSource = nextSource;
   resetModelUi();
+  setModelPanel(false);
   try {
     port.postMessage({ type: 'set-model-source', source: nextSource });
   } catch (error) {
@@ -865,6 +952,7 @@ function maybeRunPending() {
 }
 
 function chooseMode(nextMode) {
+  setModelPanel(false);
   if (nextMode === 'ask') {
     if (sending) return;
     mode = 'ask';
@@ -893,6 +981,7 @@ function chooseMode(nextMode) {
 
 async function submitAsk() {
   if (mode !== 'ask' || sending || current || !isReady()) return;
+  setModelPanel(false);
   const question = questionInput.value.trim();
   if (!question) return;
   sending = true;
@@ -947,6 +1036,26 @@ for (const input of modelSourceInputs) {
     if (input.checked) changeModelSource(input.value);
   });
 }
+
+modelButton.addEventListener('click', () => {
+  if (modelButton.disabled) return;
+  setModelPanel(!modelPanelOpen);
+  if (modelPanelOpen) renderModelSource();
+});
+
+document.addEventListener('click', (event) => {
+  if (!modelPanelOpen) return;
+  if (modelPanel.contains(event.target) || modelButton.contains(event.target)) return;
+  setModelPanel(false);
+});
+
+modelPanel.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !modelPanelOpen) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setModelPanel(false);
+  modelButton.focus();
+});
 
 stopButton.addEventListener('click', () => {
   if (!port || !current || current.stopRequested) return;

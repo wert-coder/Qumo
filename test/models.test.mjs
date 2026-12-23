@@ -23,44 +23,58 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (file) => readFile(path.join(ROOT, 'src', file), 'utf8');
 
 test('default model id exists in the installed WebLLM package', () => {
-  assert.equal(DEFAULT_MODEL_ID, 'Qwen3-4B-q4f16_1-MLC');
+  assert.equal(DEFAULT_MODEL_ID, 'Qwen3.5-4B-q4f16_1-MLC');
   const record = prebuiltAppConfig.model_list.find(
     (candidate) => candidate.model_id === DEFAULT_MODEL_ID,
   );
   assert.ok(record, 'default model missing from prebuiltAppConfig');
-  assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC');
+  assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC');
   assert.equal(DEFAULT_MODEL.remoteUrl, record.model);
   assert.equal(
     DEFAULT_MODEL.cacheBaseUrl,
-    'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/',
+    'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/',
   );
   assert.equal(
     record.model_lib,
-    'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+    'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
   );
+  assert.equal(DEFAULT_MODEL.wasmFile, 'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm');
 });
 
-test('Qwen3 4B and 1.7B are selectable and exist in the installed WebLLM package', () => {
-  assert.equal(MODELS.length, 2);
+test('all selectable models exist in the installed WebLLM package', () => {
+  assert.equal(MODELS.length, 3);
+  assert.deepEqual(
+    MODELS.map((model) => model.id),
+    [
+      'Qwen3.5-4B-q4f16_1-MLC',
+      'Qwen3-4B-q4f16_1-MLC',
+      'Qwen3-1.7B-q4f16_1-MLC',
+    ],
+  );
   assert.equal(DEFAULT_MODEL.id, DEFAULT_MODEL_ID);
+  assert.equal(DEFAULT_MODEL.label, 'Qwen3.5 4B');
   assert.equal(DEFAULT_MODEL.shortLabel, '4B');
   assert.equal(getModel(DEFAULT_MODEL_ID), DEFAULT_MODEL);
 
+  for (const model of MODELS) {
+    const record = prebuiltAppConfig.model_list.find(
+      (candidate) => candidate.model_id === model.id,
+    );
+    assert.ok(record, `${model.id} missing from prebuiltAppConfig`);
+    assert.equal(model.remoteUrl, record.model);
+    assert.equal(model.cacheBaseUrl, `${record.model}/resolve/main/`);
+    assert.equal(
+      model.wasmFile,
+      `wasm/${record.model_lib.split('/').pop()}`,
+      `${model.id} wasm must match the pinned WebLLM runtime library`,
+    );
+  }
+
+  const fourB = getModel('Qwen3-4B-q4f16_1-MLC');
+  assert.equal(fourB.label, 'Qwen3 4B');
+  assert.equal(fourB.shortLabel, '4B');
   const small = getModel('Qwen3-1.7B-q4f16_1-MLC');
   assert.equal(small.shortLabel, '1.7B');
-  const record = prebuiltAppConfig.model_list.find(
-    (candidate) => candidate.model_id === small.id,
-  );
-  assert.ok(record, '1.7B model missing from prebuiltAppConfig');
-  assert.equal(small.remoteUrl, record.model);
-  assert.equal(
-    small.cacheBaseUrl,
-    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
-  );
-  assert.equal(
-    record.model_lib,
-    'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
-  );
   assert.throws(() => getModel('Qwen3-8B-q4f16_1-MLC'), /Unknown model/);
 });
 
@@ -70,6 +84,10 @@ test('model source defaults to bundled when available and falls back to remote',
   assert.equal(MODEL_BUNDLE_MANIFEST, 'bundle.json');
   assert.equal(
     modelBundleManifestPath(DEFAULT_MODEL_ID),
+    'models/Qwen3.5-4B-q4f16_1-MLC/bundle.json',
+  );
+  assert.equal(
+    modelBundleManifestPath('Qwen3-4B-q4f16_1-MLC'),
     'models/Qwen3-4B-q4f16_1-MLC/bundle.json',
   );
   assert.equal(
@@ -100,7 +118,7 @@ test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', 
   assert.equal(manifest.totalBytes, 2175);
   assert.equal(
     manifest.files[0].url,
-    'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
+    'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
   );
   assert.equal(manifest.files[1].cache, 'webllm/model');
 
@@ -177,6 +195,10 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'set-model'/);
   assert.match(source, /input\.value === modelSource/);
   assert.match(source, /input\.value === selectedModelId/);
+  assert.match(source, /getModel\(selectedModelId\)\.label/);
+  assert.match(source, /aria-expanded/);
+  assert.match(source, /chrome\.storage\.local\s*\.set\(/);
+  assert.match(source, /mirrorModelChoice\(\)/);
   assert.match(
     source,
     /questions: Array\.isArray\(pageContext\.questions\) \? pageContext\.questions : \[\]/,
@@ -197,6 +219,8 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
     source,
     /buildQuestionChatMessages\(item, quizFallback \? '' : referenceText, \{/,
   );
+  assert.match(source, /buildQuizRecallMessages\(item\)/);
+  assert.match(source, /matchRecallOption\(recallText, item\)/);
   assert.match(source, /hasReferenceFacts\(referenceText\)/);
   assert.match(source, /normalizeStructuredQuestions\(raw\.questions\)/);
   assert.match(source, /selectQuestionsForPage\(page, run\.mode\)/);
@@ -214,6 +238,11 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /engine\.interruptGenerate\(\)/);
   assert.match(source, /worker !== nextWorker \|\| seq !== loadSeq/);
   assert.match(source, /localStorage\.setItem\(STORAGE_KEY/);
+  assert.match(source, /const SETTINGS_STORAGE_KEY = 'pageNotes\.settings\.v1'/);
+  assert.match(source, /function loadSettings\(\)/);
+  assert.match(source, /function persistSettings\(\)/);
+  assert.match(source, /persistSettings\(\);\s*reloadModel\(\)/);
+  assert.match(source, /const stored = loadSettings\(\)/);
   assert.match(source, /prepareBundledModel\(seq, selectedModelId\)/);
   assert.match(source, /caches\.open\(scope\)/);
   assert.match(source, /cache\.match\(file\.url\)/);
@@ -222,5 +251,6 @@ test('offscreen engine owns the model, turns thinking off, and keeps page thread
   assert.match(source, /message\.type === 'set-model-source'/);
   assert.match(source, /modelBundleManifestPath\(modelId\)/);
   assert.match(source, /MODEL_ID_KEY/);
+  assert.doesNotMatch(source, /chrome\.storage\.local/);
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });

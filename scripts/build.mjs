@@ -17,6 +17,11 @@ const MODEL_DIST = path.join(DIST, 'models');
 // so the extension never fetches executable code at runtime.
 const RUNTIME_LIBS = [
   {
+    file: 'Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    url: 'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    sha256: '678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b',
+  },
+  {
     file: 'Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
     url: 'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
     sha256: '363f4dbb789f0518e52295d1f4685d2d61feae4ac4e2a6a95621e4af29450bd7',

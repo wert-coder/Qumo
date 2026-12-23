@@ -17,9 +17,10 @@ user's authorization. Tag `v0.1` awaits user confirmation.
 
 Build the extension skeleton, open a native toolbar-anchored popup from the
 pinned toolbar icon, load the local model in a Web Worker (originally
-`Qwen3-1.7B-q4f16_1-MLC`; now `Qwen3-4B-q4f16_1-MLC` by default with 1.7B as a
-fallback), automatically capture the active page, and answer short
-page-grounded questions in the popup.
+`Qwen3-1.7B-q4f16_1-MLC`; now `Qwen3.5-4B-q4f16_1-MLC` by default with
+`Qwen3-4B-q4f16_1-MLC` and `Qwen3-1.7B-q4f16_1-MLC` as alternatives),
+automatically capture the active page, and answer short page-grounded questions
+in the popup.
 
 Acceptance checks:
 
@@ -166,6 +167,52 @@ Acceptance checks:
       switching and a download-once-only build were tested in isolated
       headless Brave, not in normal Brave.
 
+## Follow-up — Accuracy, recall-first quizzes, and minimal UI (2026-12-22, `phase-1-accuracy-ui`)
+
+**Status:** Implemented and verified in isolated headless Brave on 2026-12-22;
+reloaded in normal Brave, awaiting user confirmation. Not merged to `main` yet.
+
+Requested after the 4B default still missed four science-quiz questions:
+“we need more better models i need 99% atleast accuracy also ui needs tobe
+better; less clutter; small but good interface readability and ui ux minimal but
+proper”.
+
+Acceptance checks:
+
+- [x] Three selectable models: `Qwen3.5-4B-q4f16_1-MLC` (default, Best
+      accuracy), `Qwen3-4B-q4f16_1-MLC` (Faster), and
+      `Qwen3-1.7B-q4f16_1-MLC` (Lightweight), each with its own bundle folder,
+      manifest, and pinned wasm. (`npm test` 73/73; build output.)
+- [x] Recall-first quiz answering: open recall without options (24 tokens;
+      True/False and Yes/No constrained, others 1–5 words), map back to an
+      option, fall back to the options prompt only if mapping fails. (Unit
+      tests; 30-question science quiz: Qwen3.5 4B 30/30 in 84.5 s, Qwen3 4B
+      30/30 in 65.4 s, Qwen3 1.7B 24/30 in 29.9 s. Harder 30-question mixed
+      benchmark: Qwen3.5 4B 30/30 in 67.3 s, Qwen3 4B 27/30 in ~52 s. Qwen3.5 2B
+      trial 24/30 science, 22/30 hard; dropped.)
+- [x] Thinking-on was tested on Qwen3.5 4B and produced only a blank output
+      for 768 tokens in 108 s; thinking stays off.
+- [x] Minimal UI redesign: compact current-model button with chevron and
+      collapsible model panel (3 radio rows with sublabels, Source row only
+      when bundled), segmented Ask/MCQ/Auto control, monochrome light/dark
+      styling, chat max-height 296 px closed / 92 px open so the composer stays
+      visible at 360 px. (Isolated headless Brave UI test; light/dark
+      screenshots reviewed.)
+- [x] Settings persistence: offscreen `localStorage` (`pageNotes.settings.v1`)
+      with popup mirror to `chrome.storage.local`; model/source switches reload
+      in 3.4–3.9 s and survive popup reopen. (UI test.)
+- [x] Unreadable-page state: `Can't read this page.`, MCQ/Auto disabled, model
+      button still connected. (Isolated headless Brave on a data/empty page.)
+- [x] Download-once build (`PAGE_NOTES_BUNDLE_MODEL=0`) keeps all three model
+      choices, hides the Source row, and loads Qwen3.5 4B from cache. (Isolated
+      headless Brave; fresh-network download not re-tested.)
+- [x] Final full build: 3 models bundled (81/77/33 files; 2,269.9 / 2,169.2 /
+      934.2 MB), 3 wasms in `dist/wasm/`, `dist/` 5.4 GB; `npm test` 73/73.
+- [ ] Normal Brave: extension reloaded from final `dist/`; popup not yet opened
+      on the new build (to avoid seeding the normal profile cache without
+      approval). User test and confirmation pending.
+- [ ] Merge to `main` (held until user confirms).
+
 ## Phase 2 — Reading: long pages and Google Docs browser checks (`phase-2-reading`)
 
 Core page reading (selection/body, Google Docs export, partial-read notice,
@@ -243,10 +290,12 @@ Acceptance checks:
 - [ ] The minimal toolbar popup stays compact and usable in light and dark
       mode. (Current 360 px popup reviewed in emulated light and dark mode in
       headless Brave; final polish and a human visual pass pending.)
-- [x] Settings allow choosing between `Qwen3-1.7B-q4f16_1-MLC` and
-      `Qwen3-4B-q4f16_1-MLC`; switching models is explicit and does not
-      silently keep the wrong model loaded. (Delivered early as the popup
-      **Model** row on `phase-1-4b`; switching reloads the selected model.)
+- [x] Settings allow choosing between `Qwen3.5-4B-q4f16_1-MLC`,
+      `Qwen3-4B-q4f16_1-MLC`, and `Qwen3-1.7B-q4f16_1-MLC`; switching models
+      is explicit and does not silently keep the wrong model loaded. (Delivered
+      early as the popup **Model** row on `phase-1-4b`, redesigned as a
+      collapsible panel behind the header model button on
+      `phase-1-accuracy-ui`; switching reloads the selected model.)
 - [x] No overlays, highlights, floating buttons, notifications, sounds, or
       badges; the native popup closes on blur/Esc like a normal extension popup.
 - [ ] README, AGENTS.md, PLAN, PROGRESS, DECISIONS, and CHANGELOG match the

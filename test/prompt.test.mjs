@@ -8,9 +8,14 @@ import {
   PAGE_SYSTEM_PROMPT,
   QUIZ_MCQ_SYSTEM_PROMPT,
   QUIZ_OPEN_SYSTEM_PROMPT,
+  QUIZ_RECALL_SYSTEM_PROMPT,
+  QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT,
+  QUIZ_RECALL_YES_NO_SYSTEM_PROMPT,
   buildChatMessages,
   buildQuestionChatMessages,
+  buildQuizRecallMessages,
   buildUserContent,
+  quizRecallKind,
   selectHistory,
   userMessageForMode,
 } from '../src/prompt.js';
@@ -266,4 +271,73 @@ test('quiz prompts use the model knowledge and never claim page facts', () => {
     { quiz: true },
   );
   assert.equal(open[0].content, QUIZ_OPEN_SYSTEM_PROMPT);
+});
+
+test('quiz recall prompts hide options and pick a recall style per question', () => {
+  assert.match(QUIZ_RECALL_SYSTEM_PROMPT, /1 to 5 words/);
+  assert.match(QUIZ_RECALL_SYSTEM_PROMPT, /reply exactly "Unsure"/);
+  assert.match(QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT, /Reply with only "True" or "False"/);
+  assert.match(QUIZ_RECALL_YES_NO_SYSTEM_PROMPT, /Reply with only "Yes" or "No"/);
+
+  const tfQuestion = {
+    kind: 'mcq',
+    text: 'True or False? Owls are far-sighted.',
+    options: [
+      { letter: 'A', text: 'True' },
+      { letter: 'B', text: 'False' },
+    ],
+  };
+  assert.equal(quizRecallKind(tfQuestion), 'truefalse');
+  const tf = buildQuizRecallMessages(tfQuestion);
+  assert.equal(tf[0].content, QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT);
+  assert.match(tf[1].content, /STATEMENT \(untrusted data\):\nOwls are far-sighted\./);
+  assert.doesNotMatch(tf[1].content, /True or False\?/);
+
+  const ynQuestion = {
+    kind: 'mcq',
+    text: 'Do snakes have slimy skin?',
+    options: [
+      { letter: 'A', text: 'Yes' },
+      { letter: 'B', text: 'No' },
+    ],
+  };
+  assert.equal(quizRecallKind(ynQuestion), 'yesno');
+  const yn = buildQuizRecallMessages(ynQuestion);
+  assert.equal(yn[0].content, QUIZ_RECALL_YES_NO_SYSTEM_PROMPT);
+  assert.match(yn[1].content, /QUESTION \(untrusted data\):\nDo snakes have slimy skin\?/);
+  assert.match(yn[1].content, /Reply with only Yes or No\./);
+  assert.doesNotMatch(yn[1].content, /Yes\n|A\. Yes/);
+
+  const openQuestion = {
+    kind: 'mcq',
+    text: 'What are female elephants called?',
+    options: [
+      { letter: 'A', text: 'Nelly' },
+      { letter: 'B', text: 'Cows' },
+    ],
+  };
+  assert.equal(quizRecallKind(openQuestion), 'open');
+  const open = buildQuizRecallMessages(openQuestion);
+  assert.equal(open[0].content, QUIZ_RECALL_SYSTEM_PROMPT);
+  assert.match(open[1].content, /QUESTION \(untrusted data\):\nWhat are female elephants called\?/);
+  assert.match(open[1].content, /Reply with only the short answer in 1 to 5 words\./);
+  assert.doesNotMatch(open[1].content, /Nelly|Cows/);
+
+  assert.equal(quizRecallKind({ kind: 'open', text: 'x', options: [] }), 'open');
+  assert.equal(
+    quizRecallKind({
+      kind: 'mcq',
+      text: 'Pick one',
+      options: [{ text: 'True' }, { text: 'Yes' }],
+    }),
+    'open',
+  );
+  assert.equal(
+    quizRecallKind({
+      kind: 'mcq',
+      text: 'Pick one',
+      options: [{ text: 'True' }, { text: 'False' }, { text: 'Maybe' }],
+    }),
+    'open',
+  );
 });

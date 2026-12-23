@@ -4,6 +4,7 @@ import {
   EMPTY_THINKING_BLOCK,
   cleanQuestionAnswer,
   formatQuestionLine,
+  matchRecallOption,
   normalizeMcqAnswer,
   stripEmptyThinkingBlock,
 } from '../src/answer.js';
@@ -142,4 +143,129 @@ test('normalizeMcqAnswer strips false page-reference framing from reasons', () =
     normalizeMcqAnswer('A — The text says pandas mostly eat bamboo', question),
     'A. Bamboo — pandas mostly eat bamboo',
   );
+});
+
+test('maps quiz recall answers back to options without showing the options', () => {
+  const tf = {
+    kind: 'mcq',
+    text: 'Rabbits are born blind.',
+    options: [
+      { letter: 'A', text: 'True' },
+      { letter: 'B', text: 'False' },
+    ],
+  };
+  assert.equal(matchRecallOption('True.', tf)?.letter, 'A');
+  assert.equal(matchRecallOption(`${EMPTY_THINKING_BLOCK}True`, tf)?.letter, 'A');
+  assert.equal(matchRecallOption('Answer: False', tf)?.letter, 'B');
+  assert.equal(matchRecallOption('Unsure', tf), null);
+  assert.equal(matchRecallOption('both true and false', tf), null);
+
+  const yn = {
+    kind: 'mcq',
+    text: 'Do snakes have slimy skin?',
+    options: [
+      { letter: 'A', text: 'Yes' },
+      { letter: 'B', text: 'No' },
+    ],
+  };
+  assert.equal(matchRecallOption('No.', yn)?.letter, 'B');
+
+  const animals = {
+    kind: 'mcq',
+    text: 'What are female elephants called?',
+    options: [
+      { letter: 'A', text: 'Nelly' },
+      { letter: 'B', text: 'Cows' },
+      { letter: 'C', text: 'Horses' },
+    ],
+  };
+  assert.equal(matchRecallOption('Cows', animals)?.letter, 'B');
+  assert.equal(matchRecallOption('cow', animals)?.letter, 'B');
+  assert.equal(matchRecallOption('Horse', animals)?.letter, 'C');
+  assert.equal(matchRecallOption('Elephants', animals), null);
+
+  const birds = {
+    kind: 'mcq',
+    text: 'Which bird cannot fly?',
+    options: [
+      { letter: 'A', text: 'Penguin' },
+      { letter: 'B', text: 'Eagle' },
+    ],
+  };
+  assert.equal(matchRecallOption('A penguin.', birds)?.letter, 'A');
+  assert.equal(matchRecallOption('eagle', birds)?.letter, 'B');
+
+  const covers = {
+    kind: 'mcq',
+    text: 'What covers a hedgehog?',
+    options: [
+      { letter: 'A', text: 'Spines' },
+      { letter: 'B', text: 'Scales' },
+    ],
+  };
+  assert.equal(matchRecallOption('spiky spines', covers)?.letter, 'A');
+
+  const kid = {
+    kind: 'mcq',
+    text: 'What is a baby goat called?',
+    options: [
+      { letter: 'A', text: 'A kid' },
+      { letter: 'B', text: 'A calf' },
+    ],
+  };
+  assert.equal(matchRecallOption('kid', kid)?.letter, 'A');
+
+  const years = {
+    kind: 'mcq',
+    text: 'How long have crocodiles been around for?',
+    options: [
+      { letter: 'A', text: '200 million years' },
+      { letter: 'B', text: '300 million years' },
+    ],
+  };
+  assert.equal(matchRecallOption('200 million years', years)?.letter, 'A');
+
+  const numbers = {
+    kind: 'mcq',
+    text: 'How many legs does a spider have?',
+    options: [
+      { letter: 'A', text: '6' },
+      { letter: 'B', text: '8' },
+      { letter: 'C', text: '10' },
+    ],
+  };
+  assert.equal(matchRecallOption('8', numbers)?.letter, 'B');
+  assert.equal(matchRecallOption('ten', numbers), null);
+
+  const wings = {
+    kind: 'mcq',
+    text: 'How many pairs of wings do bees have?',
+    options: [
+      { letter: 'A', text: '1' },
+      { letter: 'B', text: '2' },
+      { letter: 'C', text: '3' },
+    ],
+  };
+  assert.equal(matchRecallOption('2', wings)?.letter, 'B');
+  assert.equal(matchRecallOption('A', wings), null);
+
+  const mane = {
+    kind: 'mcq',
+    text: "What is a male lion's distinctive feature?",
+    options: [
+      { letter: 'A', text: "It's mane" },
+      { letter: 'B', text: 'A trunk' },
+    ],
+  };
+  assert.equal(matchRecallOption('Its mane', mane)?.letter, 'A');
+
+  const sides = {
+    kind: 'mcq',
+    text: 'Pick a side',
+    options: [
+      { letter: 'A', text: 'Left' },
+      { letter: 'B', text: 'Right' },
+    ],
+  };
+  assert.equal(matchRecallOption(`${EMPTY_THINKING_BLOCK}Both`, sides), null);
 });

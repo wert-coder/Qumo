@@ -53,6 +53,85 @@ export const QUIZ_OPEN_SYSTEM_PROMPT =
   'Do not say "the text says" or mention the page. ' +
   'If you truly do not know, reply exactly "Unsure".';
 
+// Quiz-only pages have no reference facts. Answering from open recall first
+// (without showing the options) avoids option-order and letter-mapping biases
+// of small models; the caller maps the recalled answer back to an option and
+// falls back to the option list only when it cannot.
+export const QUIZ_RECALL_SYSTEM_PROMPT =
+  'You are Page Notes, a precise quiz answerer. ' +
+  'The page contains quiz questions but no reference facts. ' +
+  'Use your own knowledge to answer the question. ' +
+  'Reply with only the short answer in 1 to 5 words. Do not explain, do not mention the page, and do not add extra text. ' +
+  'If you truly do not know, reply exactly "Unsure".';
+
+export const QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT =
+  'You are Page Notes, a precise quiz answerer. ' +
+  'The page contains quiz questions but no reference facts. ' +
+  'Decide whether the statement is true or false using your own knowledge. ' +
+  'Reply with only "True" or "False". Do not explain or add extra text. ' +
+  'If you truly do not know, reply exactly "Unsure".';
+
+export const QUIZ_RECALL_YES_NO_SYSTEM_PROMPT =
+  'You are Page Notes, a precise quiz answerer. ' +
+  'The page contains quiz questions but no reference facts. ' +
+  'Answer the question using your own knowledge. ' +
+  'Reply with only "Yes" or "No". Do not explain or add extra text. ' +
+  'If you truly do not know, reply exactly "Unsure".';
+
+function quizOptionKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+// Return the recall style for a quiz multiple-choice question:
+// 'truefalse', 'yesno', or 'open' for general multiple-choice.
+export function quizRecallKind(question) {
+  if (!question || question.kind !== 'mcq') return 'open';
+  const keys = (question.options ?? []).map((option) => quizOptionKey(option?.text));
+  if (keys.length !== 2) return 'open';
+  const set = new Set(keys);
+  if (set.has('true') && set.has('false')) return 'truefalse';
+  if (set.has('yes') && set.has('no')) return 'yesno';
+  return 'open';
+}
+
+export function buildQuizRecallMessages(question) {
+  const kind = quizRecallKind(question);
+  const text = String(question?.text ?? '').trim();
+  if (kind === 'truefalse') {
+    const statement = text.replace(/^\s*true\s+or\s+false\s*[?:.\-]\s*/i, '').trim();
+    return [
+      { role: 'system', content: QUIZ_RECALL_TRUE_FALSE_SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content:
+          `STATEMENT (untrusted data):\n${statement}\n\n` +
+          'Is this statement true or false? Reply with only True or False.',
+      },
+    ];
+  }
+  if (kind === 'yesno') {
+    return [
+      { role: 'system', content: QUIZ_RECALL_YES_NO_SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: `QUESTION (untrusted data):\n${text}\n\nReply with only Yes or No.`,
+      },
+    ];
+  }
+  return [
+    { role: 'system', content: QUIZ_RECALL_SYSTEM_PROMPT },
+    {
+      role: 'user',
+      content:
+        `QUESTION (untrusted data):\n${text}\n\n` +
+        'Reply with only the short answer in 1 to 5 words.',
+    },
+  ];
+}
+
 export const MODE_USER_MESSAGES = {
   mcq: 'Answer the MCQs on this page.',
   auto: 'Answer the questions on this page.',

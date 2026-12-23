@@ -2,6 +2,15 @@
 // (prebuiltAppConfig in node_modules/@mlc-ai/web-llm/lib/index.js).
 const MODEL_DEFINITIONS = [
   {
+    id: 'Qwen3.5-4B-q4f16_1-MLC',
+    label: 'Qwen3.5 4B',
+    shortLabel: '4B',
+    wasmFile: 'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC',
+    cacheBaseUrl:
+      'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/',
+  },
+  {
     id: 'Qwen3-4B-q4f16_1-MLC',
     label: 'Qwen3 4B',
     shortLabel: '4B',
