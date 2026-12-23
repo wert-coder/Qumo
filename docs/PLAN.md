@@ -419,12 +419,38 @@ Acceptance checks:
 - [ ] Human visual pass of the expanded API settings panel at 360 px in normal
       Brave.
 
+## Follow-up — Open-popup keyboard shortcut (2026-12-23, `open-popup-shortcut`, v0.5.0)
+
+Requested: a shortcut to open Qumo's main UI/popup directly.
+
+Acceptance checks:
+
+- [x] Manifest registers an `open-popup` command with suggested key
+      `Alt+Shift+P` (`⌥⇧P` on macOS) alongside `toggle-compact`
+      (`Alt+Shift+Q`); no new permissions. (Manifest tests; headless Brave
+      `chrome.commands.getAll()` showed both shortcuts assigned.)
+- [x] Triggering the command leaves Icon only mode (restoring the toolbar
+      popup, clearing compact state/badges and the injected key listener) and
+      opens the native popup with `chrome.action.openPopup()`. If the browser
+      cannot open the popup programmatically, compact mode is still left off so
+      the next toolbar click opens it. (Pure helper unit tests; headless Brave
+      verified the state transition, `popup.html` restoration, and that
+      `chrome.action.openPopup()` from the service worker opens the popup
+      target. The physical keypress in normal Brave is still manual.)
+- [x] The settings panel shows the active open shortcut, and the icon-only hint
+      mentions opening the popup directly. README documents the shortcut in the
+      highlights, quick-start table, guide, icon-only section, and
+      troubleshooting; refreshed model/API screenshots. (Headless Brave UI
+      check.)
+- [x] `npm test` 105/105 and full 3-model build succeed with version `0.5.0`.
+- [ ] Physical keypress check in normal Brave (including reassigning the
+      shortcut at `brave://extensions/shortcuts`).
+
 ## Requested follow-ups
 
-Queued from user requests after API mode, to be developed one by one on their
-own branches with version bumps/tags:
+Queued from user requests, to be developed one by one on their own branches
+with version bumps/tags:
 
-- Open-main-UI / popup keyboard shortcut.
 - Easy Windows installation path and guide.
 - Additional browser support and checks beyond Brave on macOS.
 - Remaining unchecked Phase 2–5 items below (long-page chunking, real Google

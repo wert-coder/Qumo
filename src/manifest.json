@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Qumo",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Ask about the current page with a local or API AI model, right from the Brave toolbar.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "offscreen", "scripting", "storage"],
@@ -24,6 +24,13 @@
     }
   },
   "commands": {
+    "open-popup": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "Alt+Shift+P"
+      },
+      "description": "Open the Qumo popup"
+    },
     "toggle-compact": {
       "suggested_key": {
         "default": "Alt+Shift+Q",

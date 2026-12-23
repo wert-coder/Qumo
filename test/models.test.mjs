@@ -196,6 +196,8 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /type:\s*'set-model-source'/);
   assert.match(source, /type:\s*'set-model'/);
   assert.match(source, /type:\s*'set-api-config'/);
+  assert.match(source, /command\.name === 'open-popup'/);
+  assert.match(source, /shortcutNote\.textContent = openShortcut/);
   assert.match(source, /providerSelect\.value = providerDraft/);
   assert.match(source, /chrome\.permissions\.request\(\{ origins: \[pattern\] \}\)/);
   assert.match(source, /chrome\.permissions\.contains\(\{ origins: \[pattern\] \}\)/);

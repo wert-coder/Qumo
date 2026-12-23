@@ -5,6 +5,20 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.5.0 — 2026-12-23
+
+- Added the **Open the Qumo popup** keyboard command (`Alt+Shift+P` / `⌥⇧P` by
+  default, reassignable at `brave://extensions/shortcuts`). It opens the native
+  popup from any normal page; when **Icon only** mode is active it first leaves
+  icon-only mode (restoring the toolbar popup and clearing compact badges) and
+  then opens the popup with `chrome.action.openPopup()`. If the browser cannot
+  open the popup programmatically, icon-only mode is still switched off so the
+  next toolbar click opens it.
+- The settings panel shows the active shortcut (`⌥⇧P opens Qumo from any
+  page.`) and the icon-only hint mentions that `Alt+Shift+P` opens the popup
+  directly. Added pure helper `src/shortcut.js` and unit tests for the command
+  flow; refreshed the model/API settings screenshots. No new permissions.
+
 ## v0.4.0 — 2026-12-23
 
 - Added optional **API mode** while keeping the on-device WebGPU model as the
