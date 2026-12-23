@@ -16,13 +16,12 @@ tagged `v0.1`. `qumo-rebrand-readme` renamed the project to **Qumo** (GitHub
 repo `wert-coder/Qumo`), added the Q monogram icon, and rebuilt the README
 with real product artwork; it was verified in isolated headless Brave (73/73
 unit tests, full 3-model build **5.4 GB**, 3 wasm runtimes) and merged to
-`main` on 2026-12-23. The current branch, **`compact-mode`**, adds an
-**Icon only** compact MCQ mode: clicking the Qumo icon answers quiz pages
-without opening a popup, with the option letter on the icon, a question-number
-badge, the answer/reason in the tooltip, and previous/next via icon click or
-`[` / `]` in the tab. It is implemented and verified in isolated headless Brave
-(83/83 unit tests, full build, zero new permissions) and is to be merged to
-`main`. The popup remains the normal mode: a 360 px native toolbar popup with
+`main` on 2026-12-23. `compact-mode` adds an **Icon only** compact MCQ mode:
+clicking the Qumo icon answers quiz pages without opening a popup, with the
+option letter on the icon, a question-number badge, the answer/reason in the
+tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
+implemented, verified in isolated headless Brave (83/83 unit tests, full build,
+zero new permissions), and merged to `main` on 2026-12-23. The popup remains the normal mode: a 360 px native toolbar popup with
 automatic page capture, Ask/MCQ/Auto modes, a persistent local model, and
 per-page chat history. An optional bundled-model mode shows a **Source**
 selector (**Bundled / Download once**) inside the model panel. MCQ/Auto also
@@ -36,7 +35,7 @@ by the agent).
 - Initialized Git on `main`; phase work is on `phase-1-model`; the Qwen3 4B
   follow-up is on `phase-1-4b`; `phase-1-accuracy-ui` added the current
   accuracy/UI work; `qumo-rebrand-readme` handled the Qumo rename; compact MCQ
-  mode is on `compact-mode`.
+  mode was developed on `compact-mode` and merged to `main`.
 - Added `.gitignore` for dependencies, build output, model files, build-time
   wasm cache, temporary test artifacts, and `.env`.
 - Pinned `@mlc-ai/web-llm@0.2.89` and installed `esbuild`.
