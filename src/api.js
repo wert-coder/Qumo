@@ -615,3 +615,65 @@ export async function streamChatCompletion({
   if (streamError) throw new Error(`API error: ${streamError}`);
   return { text, usage };
 }
+
+export const API_TEST_MAX_TOKENS = 16;
+
+/**
+ * Send a tiny real request through the same streaming path used by Ask/MCQ/Auto
+ * so the user learns whether the endpoint, token, and model actually work.
+ */
+export async function testApiConnection({
+  config,
+  signal,
+  fetchImpl = fetch,
+  timeoutMs = 20000,
+} = {}) {
+  const provider = getApiProvider(config?.provider);
+  if (!isRemoteProvider(provider.id)) {
+    throw new Error('Choose an API provider first.');
+  }
+  if (typeof config?.baseUrl !== 'string' || !config.baseUrl) {
+    throw new Error('Save the API settings first.');
+  }
+  if (typeof config?.model !== 'string' || !config.model.trim()) {
+    throw new Error('Enter a model name first.');
+  }
+  const key = typeof config.apiKey === 'string' ? config.apiKey.trim() : '';
+  if (provider.needsKey && !key) {
+    throw new Error('Enter an API key first.');
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout =
+    Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 20000;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeout);
+  const relayAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', relayAbort, { once: true });
+  }
+  try {
+    await streamChatCompletion({
+      config,
+      messages: [{ role: 'user', content: 'Reply with OK.' }],
+      maxTokens: API_TEST_MAX_TOKENS,
+      signal: controller.signal,
+      fetchImpl,
+    });
+    return { ok: true, provider: provider.id, model: config.model };
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(
+        'Connection test timed out. Check the endpoint, network, and host permission.',
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener?.('abort', relayAbort);
+  }
+}

@@ -7,6 +7,7 @@ import {
   publicApiConfig,
   resolveStoredApiConfig,
   streamChatCompletion,
+  testApiConnection,
   validateApiConfig,
 } from './api.js';
 import { currentBrowser } from './browser.js';
@@ -865,6 +866,14 @@ function handleMessage(port, message) {
     return handleSetApiConfig(port, message);
   }
 
+  if (message.type === 'test-api') {
+    // Run outside the message queue so a slow connection test cannot block a
+    // question or a settings change; the active config is already applied.
+    const id = Number.isFinite(message.id) ? message.id : 0;
+    void handleTestApi(port, id);
+    return;
+  }
+
   if (message.type === 'retry') {
     if (isRemoteMode()) {
       broadcastState();
@@ -1151,6 +1160,29 @@ async function handleSetApiConfig(port, message) {
     return;
   }
   applyApiConfig({ ...next, apiKey, rememberKey });
+}
+
+async function handleTestApi(port, id) {
+  if (!isRemoteMode() || !apiConfig.baseUrl || !apiConfig.model) {
+    safePost(port, {
+      type: 'api-test-result',
+      id,
+      ok: false,
+      error: 'Save the API settings first.',
+    });
+    return;
+  }
+  try {
+    await testApiConnection({ config: apiConfig });
+    safePost(port, { type: 'api-test-result', id, ok: true });
+  } catch (error) {
+    safePost(port, {
+      type: 'api-test-result',
+      id,
+      ok: false,
+      error: normalizeError(error) || 'Connection test failed.',
+    });
+  }
 }
 
 function reloadModel() {

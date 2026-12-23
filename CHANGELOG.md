@@ -5,6 +5,50 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.0 — 2026-12-23
+
+- **API setup now confirms the saved key and tests the connection.** Saving
+  API settings in the popup now:
+  - shows `Saving…` while the key store and host permission are handled, then
+    clears the key input after storing it;
+  - asks the offscreen engine to test the connection and shows `Saved. Testing
+    <provider> connection…`, with the Save button reading **Testing…** and the
+    panel controls disabled while it runs;
+  - sends a real `POST .../chat/completions` probe through the same request
+    path, configured key, endpoint, and model: prompt `Reply with OK.`,
+    `max_tokens: 16`, no page text, and a 20 s timeout, surfacing normal
+    provider/HTTP error details;
+  - on success, closes the panel and shows a green `Connected to <provider>.
+    Type a question below, or choose MCQ or Auto.` notice (`role=status`),
+    leaving the popup Ready with `API · <model>` stats;
+  - on failure, keeps the saved settings and panel open, shows `Saved, but the
+    connection test failed: <error>` in red, and re-enables Save for a retry;
+  - clears a pending test if the engine connection drops and reconnects.
+- **Saved-state cues inside the API settings panel.** Reopening the panel
+  after a successful save shows a green saved-state line —
+  `Saved token: memory-only, clears when the browser closes.` or `Saved token:
+  remembered and encrypted on this device.` (`key` outside Cloudflare) — the
+  `Saved token — leave blank to keep` placeholder, the saved Account ID and
+  model, and the Remember checkbox. The Cloudflare panel spells out that the
+  default model is Llama 3.3 70B and Model only needs changing for another
+  `@cf/...` model. Opening the panel clears a previous success notice so it
+  cannot be mistaken for the result of a new save.
+- Unit tests are now 159 (`test/api.test.mjs` adds connection-test request,
+  validation/error, and timeout coverage; `test/popup.test.mjs` and
+  `test/models.test.mjs` cover the save/test/status contract).
+- Verified on macOS: `npm test` 159/159; download-once build and release zip;
+  isolated headless Chrome for Testing 159.0.8154.112 against a CDP mock
+  Cloudflare endpoint with a temporary test-only `host_permissions` manifest
+  entry (rebuilt clean before packaging): a delayed probe showed the pending
+  state; success closed the panel with the green notice and saved-token line;
+  reopening showed the saved state and model guidance; a mocked 401 kept the
+  panel open with the error and Save enabled; retrying with a valid token
+  succeeded and Ask worked; Remember switched to remembered wording and
+  survived a popup reopen. Screenshots of the connected, saved, failed, and
+  remembered panel states were reviewed. Real Cloudflare/provider keys, the
+  permission prompt in a normal profile, physical Windows, normal-profile
+  Brave, and physical shortcuts/Stop remain manual.
+
 ## v0.11.0 — 2026-12-23
 
 - **Explicit consent before the Windows installer downloads or writes

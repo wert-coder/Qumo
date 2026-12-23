@@ -10,7 +10,7 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="155 unit tests passing" src="https://img.shields.io/badge/tests-155_passing-15803d?style=flat-square">
+  <img alt="159 unit tests passing" src="https://img.shields.io/badge/tests-159_passing-15803d?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-475467?style=flat-square"></a>
 </p>
 
@@ -23,15 +23,15 @@ to icon-only mode and get multiple-choice answers right on the icon — no windo
 to open. Local mode needs no account, API key, backend, or telemetry; optional
 API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.11.0`, tested on Apple Silicon macOS with WebGPU in
+> **Status:** early `v0.12.0`, tested on Apple Silicon macOS with WebGPU in
 > Brave and Chrome for Testing (isolated headless profiles). Edge, Vivaldi,
 > Opera, Chromium, Windows, and Linux use the same Chromium engine but are
 > not independently verified. API mode — including the Cloudflare Workers AI
-> preset, the background-owned key store, and v0.10 key migration — was
-> verified in isolated headless Chrome for Testing against a local mock
-> server with a temporary test-only host permission; connecting a real
-> provider and allowing the optional host permission from a normal browser
-> profile are still manual checks. The `Alt+Shift+P` shortcut is registered
+> preset, the background-owned key store, v0.10 key migration, and the
+> post-save connection test — was verified in isolated headless Chrome for
+> Testing against a local mock server with a temporary test-only host
+> permission; connecting a real provider and allowing the optional host
+> permission from a normal browser profile are still manual checks. The `Alt+Shift+P` shortcut is registered
 > in the manifest and opens the popup through `chrome.action.openPopup` in
 > isolated headless browsers; a physical keypress is still a manual check.
 > The Windows release zip, no-Node `install-windows.cmd` (PowerShell, with an
@@ -91,7 +91,10 @@ API mode sends page text and questions only to the endpoint you choose.
   runtime for that endpoint alone. API keys are memory-only by default
   (`chrome.storage.session`, cleared when the browser closes) or optionally
   remembered as AES-GCM ciphertext on this device; the plaintext key is never
-  written to extension `localStorage` or `chrome.storage.local`. On-device
+  written to extension `localStorage` or `chrome.storage.local`. Pressing
+  **Save** sends a tiny test prompt to confirm the endpoint, key, and model;
+  success posts a green notice telling you what to do next, while a failure
+  keeps the settings saved and shows the error in the open panel. On-device
   stays the default. See [Optional API mode](#optional-api-mode).
 - **Bundled or download-once weights** — bundled builds copy model files into
   the browser's cache on first load with no network access; download-once
@@ -434,14 +437,30 @@ To set it up:
    key on this device** unchecked for a memory-only key that is cleared when
    the browser closes, or check it to keep the key encrypted on this device
    across restarts.
-4. Press **Save**. Your browser may ask for permission to access that host —
-   Qumo requests it only for the endpoint you entered (`https://<hostname>/*`,
-   or `http://localhost/*` / `http://127.0.0.1/*`), and only at this point. If
-   you deny it, Qumo shows a notice and you can press **Save** again to allow
-   it.
+4. Press **Save**. Qumo stores the key, asks for permission to access that
+   host, and then tests the connection with a tiny real request
+   (`Reply with OK.`, capped at 16 output tokens, with no page text). Your
+   browser may ask for host permission — Qumo requests it only for the
+   endpoint you entered (`https://<hostname>/*`, or `http://localhost/*` /
+   `http://127.0.0.1/*`) and only at this point. While saving and testing,
+   the panel stays open and shows `Saving…`, then `Saved. Testing <provider>
+   connection…`, with the button reading **Testing…**.
+   - **If it works:** the panel closes and a green notice appears:
+     `Connected to <provider>. Type a question below, or choose MCQ or Auto.`
+   - **If it fails:** your settings are still saved, the panel stays open,
+     and it shows `Saved, but the connection test failed: <error>`. Fix the
+     key, model, or host permission and press **Save** again. If you deny the
+     browser's permission prompt, Qumo shows a notice and you can press
+     **Save** again to allow it.
 5. Ask, MCQ, Auto, and **Minimal** icon-only mode now use the API model. The
    model button shows the model name and the popup shows `API · <model>`.
-   **Stop** cancels a streaming reply.
+   **Stop** cancels a streaming reply. Reopen the settings panel any time to
+   see whether the saved key is memory-only or remembered: a green line reads
+   `Saved token: memory-only, clears when the browser closes.` or `Saved
+   token: remembered and encrypted on this device.` (or `key` for non-Cloudflare
+   providers), and the key field placeholder reads
+   `Saved token — leave blank to keep` (`Saved key — leave blank to keep`
+   outside Cloudflare). The key itself is never shown again.
 6. To go back, choose **On-device** under **Run on**. It applies immediately,
    clears the stored API key, removes the old endpoint's host permission, and
    reloads the local model. Switching back to **API** remembers the last
@@ -449,11 +468,15 @@ To set it up:
 
 Things to know:
 
-- **What leaves your machine:** while API mode is active, the page text (or
-  selection) Qumo captures, your question, and recent chat context for that page
-  are sent to the endpoint shown in the panel. The panel spells this out, for
-  example `Page text and questions are sent to api.openai.com.` Qumo itself
-  receives nothing.
+- **What leaves your machine:** when you press **Save** in API mode, Qumo sends
+  a tiny connection-test prompt (`Reply with OK.`, capped at 16 output tokens,
+  with no page text) so it can confirm the endpoint, key, and model actually
+  work; this counts as a normal provider request. After that, while API mode is
+  active, the page text (or selection) Qumo captures, your question, and recent
+  chat context for that page are sent to the endpoint shown in the panel. The
+  panel spells this out, for example
+  `Page text and questions are sent to api.openai.com.` Qumo itself receives
+  nothing.
 - **API key storage:** Qumo's background service worker owns the key store;
   the plaintext key is never written to extension `localStorage` or
   `chrome.storage.local`, and after saving it is never shown back in the popup
@@ -487,7 +510,11 @@ Things to know:
   panel derives the OpenAI-compatible endpoint
   `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`; the
   default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, replaceable with
-  any other `@cf/...` model. In the Cloudflare dashboard, the **Use REST API**
+  any other `@cf/...` model. The panel prefills the default model and notes
+  `Default is Llama 3.3 70B; change Model only for another @cf/... model.`
+  Pressing **Save** tests the Account ID, token, and model together; a wrong
+  Account ID is rejected before saving, and a wrong token or model name is
+  reported by the connection test. In the Cloudflare dashboard, the **Use REST API**
   token template creates a suitable token, or create an API token manually
   with **Workers AI - Read** and **Workers AI - Edit** (or the permissions the
   chosen model requires). Tokens are shown once, so paste it into Qumo before
@@ -515,13 +542,14 @@ Things to know:
   WebGPU; there is no Qumo backend, API key, analytics, telemetry, or remote
   JavaScript.
 - **Optional API mode is opt-in.** Only after you choose a provider and press
-  **Save** does Qumo send the captured page text, your question, and recent
-  chat context directly to that endpoint. The API key stays in the extension's
-  background-owned key store (memory-only in `chrome.storage.session` by
-  default, or AES-GCM ciphertext in `chrome.storage.local` when remembered)
-  and is sent only in the `Authorization` header to that endpoint. Switching
-  back to **On-device** stops API use, clears the stored key, and drops the
-  host permission.
+  **Save** does Qumo contact that endpoint: first a tiny connection test
+  (`Reply with OK.`, at most 16 output tokens, no page text), then, when you
+  ask, the captured page text, your question, and recent chat context. The API
+  key stays in the extension's background-owned key store (memory-only in
+  `chrome.storage.session` by default, or AES-GCM ciphertext in
+  `chrome.storage.local` when remembered) and is sent only in the
+  `Authorization` header to that endpoint. Switching back to **On-device**
+  stops API use, clears the stored key, and drops the host permission.
 - **Network only for weights or your API.** Bundled builds copy local files
   into the browser's cache without contacting Hugging Face. Download-once builds
   fetch weights from Hugging Face on first use. In API mode, requests go only
@@ -691,7 +719,9 @@ flowchart LR
   to its accuracy, availability, rate limits, privacy practices, and billing;
   Qumo does not verify or endorse them. Only OpenAI-compatible
   `/chat/completions` endpoints are supported, and custom endpoints must be
-  `https://` or loopback `http://`. API keys are memory-only unless you opt
+  `https://` or loopback `http://`. Each successful **Save** sends a small
+  connection-test request (up to 16 output tokens), so it may count toward
+  your provider's usage or quota. API keys are memory-only unless you opt
   in to encrypted-at-rest storage in the browser profile; anyone with access
   to that profile or device can use a remembered key while the extension is
   loaded, so it is not an OS-level password vault. Real-provider checks in
@@ -712,8 +742,9 @@ flowchart LR
 - **Test coverage:** browser checks used Chromium DevTools protocol on isolated
   profiles (headless Brave and Chrome for Testing) and accessibility automation
   in normal Brave, not a physical toolbar click. WebGPU speed varies by
-  machine. API mode, the Cloudflare Workers AI preset, the key store, and v0.10
-  key migration were tested against a local mock server with a temporary
+  machine. API mode, the Cloudflare Workers AI preset, the key store, the
+  post-save connection test, and v0.10 key migration were tested against a
+  local mock server with a temporary
   test-only `host_permissions` manifest entry, because headless browsers cannot
   grant optional host permissions interactively; the real permission prompt in
   a normal profile remains manual. The Minimal button and **Run on** toggle
@@ -795,6 +826,15 @@ notice is not legal advice.
   **Remember key on this device** if you want it kept encrypted across
   restarts), and press **Save**. Your provider, endpoint, and model are still
   saved.
+- **`Saved, but the connection test failed: …`:** Qumo saved your provider,
+  endpoint, model, and key, but its tiny test request (`Reply with OK.`) to
+  the provider failed, so Ask/MCQ/Auto would fail too. Read the provider error
+  shown in the open panel: `401`/`403` usually means the key or Cloudflare
+  token is wrong or lacks permission; `404` means the model or URL is wrong;
+  `429` is rate limiting; `Could not reach` or a timeout points to the URL,
+  network, or a missing host permission. Fix the field in the open panel and
+  press **Save** again; settings stay saved while you retry, and a successful
+  retry closes the panel with the green `Connected to …` notice.
 - **`API error 401` / `403`:** the provider rejected the API key. Open the
   settings panel, set **Run on** to **API**, enter the key again, and press
   **Save**. For Cloudflare Workers AI, check that the token has the Workers AI
@@ -864,7 +904,7 @@ npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (155)
+npm test                                        # Node unit tests (159)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -877,7 +917,7 @@ src/popup.*           Native popup: capture, history UI, modes, model panel
 src/background.js     Service worker: compact-mode icon/badge/title, [ ] keys, API key store owner
 src/compact.js        Pure compact helpers: answer parsing, icon/badge/title state
 src/offscreen.*       Offscreen document: WebLLM worker, API client, state, Stop, settings
-src/api.js            Pure API helpers: provider presets, Cloudflare preset, validation, SSE streaming
+src/api.js            Pure API helpers: provider presets, Cloudflare preset, validation, SSE streaming, connection test
 src/secret-store.js   Background-owned API key store: AES-GCM helpers, sender guard, storage/rollback
 src/shortcut.js       Keyboard-command helpers (open popup, leave icon-only mode)
 src/browser.js        Chromium browser detection: names, extensions/shortcut URLs

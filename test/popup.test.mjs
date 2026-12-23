@@ -76,5 +76,50 @@ test('Cloudflare preset, remember-key control, and background secret handling ar
   assert.match(source, /if \(!cleared\.ok\)/);
   assert.match(source, /apiStatusText = 'API key needed\. Paste it again and press Save\.'/);
   assert.match(source, /message\.reason === 'api-key-missing'/);
-  assert.match(source, /apiKeyInput\.placeholder = 'Saved key — leave blank to keep'/);
+  assert.match(source, /apiKeyInput\.placeholder = `Saved \$\{tokenWord\} — leave blank to keep`/);
+  assert.match(source, /apiStorageNote\.dataset\.state = 'saved'/);
+  assert.match(
+    source,
+    /`Saved \$\{tokenWord\}: remembered and encrypted on this device\.`/,
+  );
+  assert.match(
+    source,
+    /`Saved \$\{tokenWord\}: memory-only, clears when the browser closes\.`/,
+  );
+  assert.match(
+    source,
+    /Default is Llama 3\.3 70B; change Model only for another @cf\/\.\.\. model\./,
+  );
+});
+
+test('saving API settings tests the connection and reports the result clearly', async () => {
+  const source = await readSource('popup.js');
+  const offscreen = await readSource('offscreen.js');
+  const css = await readSource('styles.css');
+
+  assert.match(source, /setApiStatus\('Saving…', 'pending'\)/);
+  assert.match(source, /Saved\. Testing \$\{def\.label\} connection…/);
+  assert.match(source, /port\.postMessage\(\{ type: 'test-api', id: testId \}\)/);
+  assert.match(source, /message\.type === 'api-test-result'/);
+  assert.match(source, /apiSaveButton\.textContent = apiTesting \? 'Testing…' : apiSaving \? 'Saving…' : 'Save'/);
+  assert.match(source, /Saved, but the connection test failed: \$\{error\}/);
+  assert.match(
+    source,
+    /Connected to \$\{provider\.label\}\. Type a question below, or choose MCQ or Auto\./,
+  );
+  assert.match(source, /showNotice\([\s\S]*?'success',?\s*\)/);
+  assert.match(source, /if \(noticeEl\.dataset\.state === 'success'\) hideNotice\(\);/);
+  assert.match(source, /apiStatus\.dataset\.state = apiStatusState/);
+  assert.match(source, /apiStatusState = 'pending'/);
+  assert.match(source, /apiStatusState = 'error'/);
+  assert.match(source, /noticeEl\.dataset\.state = state/);
+  assert.match(css, /#api-status\[data-state="pending"\]/);
+  assert.match(css, /#api-status\[data-state="error"\]/);
+  assert.match(css, /\.setting-note\[data-state="saved"\]/);
+  assert.match(css, /\.notice\[data-state="success"\]/);
+  assert.match(offscreen, /testApiConnection/);
+  assert.match(offscreen, /async function handleTestApi\(port, id\)/);
+  assert.match(offscreen, /void handleTestApi\(port, id\)/);
+  assert.match(offscreen, /type: 'api-test-result'/);
+  assert.match(offscreen, /await testApiConnection\(\{ config: apiConfig \}\)/);
 });

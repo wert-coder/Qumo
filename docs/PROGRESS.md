@@ -57,8 +57,12 @@ headless Brave loading of the extracted v0.10.0 release zip, and PowerShell
 tag `v0.10.0` — merged with the consent prompt, dedicated **Cloudflare
 Workers AI** preset, and background-owned secure API key store on
 `cf-preset-secure-keys`, verified with 155/155 unit tests and isolated headless
-Chrome for Testing 159 against a local mock server, merged with tag `v0.11.0`
-(the current release version). The popup remains the normal mode: a 360 px
+Chrome for Testing 159 against a local mock server, merged with tag `v0.11.0`.
+`api-setup-feedback` adds post-save API connection verification, saved-key
+status cues in the panel, and Cloudflare model guidance, verified with 159/159
+unit tests and isolated headless Chrome for Testing against a mock endpoint,
+merged with tag `v0.12.0` (the current release version). The popup remains the
+normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the
@@ -68,6 +72,42 @@ reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Added API setup feedback and connection testing on `api-setup-feedback`
+  (v0.12.0): `saveApiSettings` in `src/popup.js` shows `Saving…`, stores the
+  key, requests host permission, posts the non-secret settings, clears the key
+  input, then asks the offscreen engine to run `test-api`; the panel stays open
+  with `Saved. Testing <provider> connection…`, button **Testing…**, and
+  disabled controls. `testApiConnection` (`src/api.js`) sends a tiny real
+  `Reply with OK.` request through `streamChatCompletion` with
+  `API_TEST_MAX_TOKENS = 16`, `temperature: 0` (unless the OpenAI reasoning
+  rule omits it), no page text, and a 20 s timeout; `handleTestApi` in
+  `src/offscreen.js` runs outside the message queue and replies with
+  `api-test-result`. Success closes the panel and shows a green `Connected to
+  <provider>. Type a question below, or choose MCQ or Auto.` notice
+  (`role="status"`, `data-state="success"`); failure keeps settings saved and
+  the panel open with `Saved, but the connection test failed: <error>` in red
+  and Save enabled. `scheduleReconnect` clears pending test state and ignores
+  stale ids. Reopening the API panel shows a green saved-state line (`Saved
+  token: memory-only, clears when the browser closes.` or `Saved token:
+  remembered and encrypted on this device.`, `key` outside Cloudflare), the
+  `Saved token — leave blank to keep` placeholder, saved Account ID/model and
+  Remember state, the Cloudflare default-model note, and no stale success
+  notice. `#api-status` and `#notice` now support pending/success/error
+  styling and roles. Unit tests 159/159 (`test/api.test.mjs` connection-test
+  request/error/timeout tests, `test/popup.test.mjs` and
+  `test/models.test.mjs` contract checks); download-once build and
+  `release/qumo-v0.12.0-download-once.zip` packaged; README, CHANGELOG,
+  DECISIONS, PLAN, PROGRESS updated; version bumped to `0.12.0`. Verified on
+  macOS in isolated headless Chrome for Testing 159.0.8154.112 with a temporary
+  test-only `host_permissions` manifest entry against a CDP mock Cloudflare
+  endpoint: delayed probe showed the pending state; success closed the panel
+  with the green notice/stat; reopening showed saved state and guidance; a
+  mocked 401 kept the panel open with error and Save enabled; a valid-token
+  retry succeeded and Ask worked; enabling Remember switched to remembered
+  wording and survived a popup reopen; screenshots reviewed. Real provider
+  keys/requests, normal-profile Brave and optional host-permission prompt,
+  physical Windows, and physical shortcuts/Stop remain manual.
 
 - Added installer consent, a dedicated Cloudflare Workers AI preset, and a
   background-owned API key store on `cf-preset-secure-keys` (v0.11.0):
@@ -489,6 +529,49 @@ reloaded by the agent).
     `dist/background.js` and requires the compact icon assets.
 
 ## Tested
+
+`api-setup-feedback` (v0.12.0, 2026-12-23):
+
+- **Unit tests:** `npm test` — **159 tests passed, 0 failed**
+  (`test/api.test.mjs` adds `testApiConnection` request shape, validation/401
+  error, and timeout cleanup tests; popup/model contract tests updated).
+- **Build/package:** download-once `npm run build` and `npm run package`
+  produced clean `dist/` and `release/qumo-v0.12.0-download-once.zip` (~33 MB);
+  temporary test-only `host_permissions` manifest entry was rebuilt away
+  before packaging.
+- **API feedback E2E (isolated headless Chrome for Testing 159.0.8154.112,
+  new profile, CDP-intercepted mock Cloudflare endpoint):**
+  - Save shows `Saved. Testing Cloudflare Workers AI connection…`
+    (`#api-status[data-state="pending"]`), **Testing…**, enabled saved-token
+    state and disabled controls while the mock reply was held; key input is
+    empty after storing.
+  - Success closes the panel, posts the green `Connected to Cloudflare
+    Workers AI. Type a question below, or choose MCQ or Auto.` notice
+    (`role="status"`, `data-state="success"`), keeps `API · <model>` stats,
+    and the probe request carries `Bearer cf-secret-memory`, `Reply with OK.`,
+    `max_tokens: 16`, `stream: true`, `temperature: 0`, and no page text.
+  - Reopening the panel shows the green `Saved token: memory-only, clears
+    when the browser closes.` line (`data-state="saved"`), `Saved token —
+    leave blank to keep`, saved Account ID/model, and the Cloudflare guidance
+    note; opening cleared the old success notice.
+  - A mocked `401` key shows `Saved, but the connection test failed: API
+    error 401: Authentication error Check the API key in Qumo settings.` in
+    red with the panel still open and Save re-enabled; retrying with a valid
+    token closes the panel with the success notice. Asking afterward uses the
+    saved token/model, sends full page context, and hides the notice.
+  - Editing the model while checking **Remember token on this device** tests
+    the new model with the kept key and shows `Saved token: remembered and
+    encrypted on this device.` in the reopened panel; no session secret
+    remains, only encrypted `qumo.api.secret.local.v1`; reopening the popup
+    restores Ready / API stats without a stale notice.
+  - Screenshots (`feedback-connected.png`, `feedback-saved-panel.png`,
+    `feedback-test-failed.png`, `feedback-testing.png`, and the remembered
+    panel) were reviewed; the saved/failed panel states fit and show the
+    notice/status roles correctly.
+- **Limits:** real Cloudflare/provider calls, optional host-permission prompt
+  and visual pass in normal-profile Brave, physical Windows, and physical
+  shortcuts/Stop remain manual. A popup closed mid-test loses that test result
+  until the next Save.
 
 `cf-preset-secure-keys` (v0.11.0, 2026-12-23):
 

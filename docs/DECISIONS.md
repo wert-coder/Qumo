@@ -1171,6 +1171,60 @@ decisions.
   normal-profile permission prompts, and Cloudflare's current data-usage terms
   remain manual/provider-documentation checks.
 
+## 2026-12-23 — Verify API settings on save and show saved-state cues
+
+- **Decision:** After the popup stores an API key, applies the non-secret
+  settings, and obtains host permission, it automatically sends one tiny
+  connection test through the offscreen engine and the normal
+  `streamChatCompletion` request path: message `Reply with OK.`,
+  `max_tokens: 16` (`API_TEST_MAX_TOKENS`), `temperature: 0` (unless the
+  provider's reasoning-model rule omits it), no page text, and a 20 s timeout.
+  - The panel stays open while saving/testing and shows `Saving…` then `Saved.
+    Testing <provider> connection…` (`data-state="pending"`), with the Save
+    button reading **Saving…** / **Testing…** and the panel controls disabled.
+  - Success from `test-api` closes the panel and shows a green
+    `Connected to <provider>. Type a question below, or choose MCQ or Auto.`
+    notice with `role="status"` (`data-state="success"`).
+  - Failure keeps the saved settings and open panel, shows `Saved, but the
+    connection test failed: <error>` in red (`data-state="error"`), and
+    re-enables Save so the user can fix the field and retry.
+  - Reopening the API panel shows saved state without ever echoing the secret:
+    green `Saved token: memory-only, clears when the browser closes.` or
+    `Saved token: remembered and encrypted on this device.` (`key` outside
+    Cloudflare), the `Saved token — leave blank to keep` placeholder, the
+    saved Account ID/model, and the Remember checkbox. A Cloudflare note
+    explains that the default model is Llama 3.3 70B and Model needs changing
+    only for another `@cf/...` model. Opening the panel clears a previous
+    success notice so an old banner cannot mask a new save's result.
+  - `handleTestApi` runs outside the offscreen message queue so a slow probe
+    cannot block questions or settings changes; `scheduleReconnect` clears a
+    pending test state and ignores late results from an old popup.
+- **Reason:** User feedback on v0.11.0 reported that after entering a
+  Cloudflare Account ID and API token there was no cue that the values were
+  saved or valid, and no guidance on what to do next. The previous panel closed
+  immediately on Save and showed status text only for validation errors; a
+  failed provider key was not discovered until the first question. A real
+  probe gives an immediate pass/fail signal and makes the saved key lifecycle
+  visible without displaying the secret again.
+- **Alternatives rejected:** closing the panel immediately and only showing a
+  static "Saved" toast (still no cue whether the key/model work); adding a
+  separate multi-step tutorial or onboarding overlay (more UI than needed for a
+  compact popup; step guidance belongs in the success notice and panel notes);
+  persisting/displaying the API key so the user can confirm it (leaks the
+  secret; the placeholder and green saved-state line confirm it); making test
+  failures discard the key/config (forces re-entry before the user can see the
+  provider error or fix a model typo); a separate "Test" button alone (extra
+  click and easy to skip; auto-test matches "did it save and work?").
+- **Limits:** Each Save in API mode sends a small provider request, which may
+  count toward usage/quota and costs up to 16 output tokens; it sends no page
+  text. A probe verifies endpoint, key, and model at that moment but not later
+  quota or provider outages. Provider errors still use the existing API-key
+  wording even for Cloudflare tokens. In a headless browser the test result
+  closes the panel immediately, so visual review used a delayed mock response
+  for the pending state. A popup closed mid-test loses that result until the
+  next Save. Real API providers, the normal-profile permission prompt, and
+  physical Windows/browser checks remain manual.
+
 ## 2026-12-23 — Background-owned API key store: memory-only by default, opt-in AES-GCM remember
 
 - **Decision:** Move API-key ownership out of the offscreen document's
