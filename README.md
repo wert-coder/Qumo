@@ -10,25 +10,25 @@
   <img alt="Chromium MV3" src="https://img.shields.io/badge/Chromium-MV3-475467?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="WebGPU, on-device" src="https://img.shields.io/badge/WebGPU-on--device-475467?style=flat-square">
   <img alt="Local-first, no telemetry" src="https://img.shields.io/badge/local--first-no_telemetry-15803d?style=flat-square">
-  <img alt="135 unit tests passing" src="https://img.shields.io/badge/tests-135_passing-15803d?style=flat-square">
+  <img alt="138 unit tests passing" src="https://img.shields.io/badge/tests-138_passing-15803d?style=flat-square">
 </p>
 
 **Qumo is a minimal extension for Brave, Chrome, Edge, and other Chromium
 browsers that reads the page you're on and answers questions about it with a
 small language model running locally via WebGPU — or, optionally, with an API
 model you configure.** Click the pinned toolbar icon to ask in a compact popup,
-or switch the toolbar to **Icon only** and get multiple-choice answers right on
-the icon — no window to open. Local mode needs no account, API key, backend, or
-telemetry; optional API mode sends page text and questions only to the endpoint
-you choose.
+or click **Minimal** in the header (or press `Alt+Shift+Q` / `⌥⇧Q`) to switch
+to icon-only mode and get multiple-choice answers right on the icon — no window
+to open. Local mode needs no account, API key, backend, or telemetry; optional
+API mode sends page text and questions only to the endpoint you choose.
 
-> **Status:** early `v0.8.0`, tested on Apple Silicon macOS with Brave and with
-> Chrome for Testing (isolated headless profiles) and WebGPU. Edge, Vivaldi,
-> Opera, Chromium, Windows, and Linux use the same Chromium engine but are not
+> **Status:** early `v0.9.0`, tested on Apple Silicon macOS with WebGPU in Brave
+> and Chrome for Testing (isolated headless profiles). Edge, Vivaldi, Opera,
+> Chromium, Windows, and Linux use the same Chromium engine but are not
 > independently verified. API mode was verified in isolated headless browsers
-> against local OpenAI-compatible mock servers; connecting a real provider from
-> a normal browser profile is still a manual check. The `Alt+Shift+P` shortcut
-> is registered in the manifest and opens the popup through
+> against a local OpenAI-compatible mock server; connecting a real provider
+> from a normal browser profile is still a manual check. The `Alt+Shift+P`
+> shortcut is registered in the manifest and opens the popup through
 > `chrome.action.openPopup` in isolated headless browsers; a physical keypress
 > is still a manual check. The Windows release zip, `install-windows.cmd`, Node
 > installer, and zip packager are implemented and their cross-platform parts
@@ -44,17 +44,19 @@ you choose.
   &nbsp;&nbsp;
   <img src="docs/assets/screenshot-dark.png" width="224" alt="Qumo answering multiple-choice questions in dark mode">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshot-models.png" width="224" alt="Qumo model and source panel">
+  <img src="docs/assets/screenshot-models.png" width="224" alt="Qumo settings panel with Run on set to On-device and the Minimal button in the header">
 </p>
-<p align="center"><sub>Ask about the page · Solve MCQs in dark mode · Switch models and source</sub></p>
+<p align="center"><sub>Ask about the page · Solve MCQs in dark mode · Switch models, source, and run mode</sub></p>
 
 ## Highlights
 
 - **Native toolbar popup** — compact 360 px popup with a calm monochrome
-  light/dark interface, a collapsible settings panel with single-line Provider,
-  Model, Source, and Toolbar dropdowns, and streaming replies. Press
-  `Alt+Shift+P` (`⌥⇧P` on macOS) to open Qumo from any page; in Icon only mode
-  it leaves icon-only mode and opens the popup directly.
+  light/dark interface, a collapsible settings panel with a **Run on**
+  (**On-device** / **API**) toggle and single-line Model, Source, and Provider
+  rows, and streaming replies. A **Minimal** button in the header switches to
+  icon-only mode in one click and closes the popup. Press `Alt+Shift+P`
+  (`⌥⇧P` on macOS) to open Qumo from any page; in Minimal mode it leaves
+  icon-only mode and opens the popup directly.
 - **Reads the page automatically** — uses selected text if present, otherwise
   the visible page text (Google Docs go through their text export). A context
   line shows exactly what was read.
@@ -62,25 +64,26 @@ you choose.
   return `Not in the page.` Clear general questions are answered briefly from
   the model's own knowledge.
 - **MCQ** — one click answers multiple-choice questions as
-  `number. option — short reason`, or `Unsure` when the page doesn't support an
-  answer. Works with numbered question blocks and Google Forms-style ARIA
-  radio/checkbox groups.
-- **Icon-only MCQ mode** — switch **Toolbar** to **Icon only** and the Qumo
-  icon itself becomes the answer sheet: the icon shows the option letter, the
-  badge shows the question number, and the tooltip shows the full short answer.
-  Click the icon for the next answer or press `[` / `]` in the page for
-  previous/next — no popup or right-click menu opens. Each tab keeps its own
-  position, and `Alt+Shift+Q` (`⌥⇧Q` on macOS) switches back to the popup.
+  `number. letter. option — short reason` (for example `1. B. Mars — …`), or
+  `number. Unsure` when the page doesn't support an answer. Works with numbered
+  question blocks and Google Forms-style ARIA radio/checkbox groups.
+- **Minimal icon-only MCQ mode** — click **Minimal** in the popup header (or
+  press `Alt+Shift+Q` / `⌥⇧Q`) and the Qumo icon itself becomes the answer
+  sheet: the icon shows the option letter, the badge shows the question number,
+  and the tooltip shows the full short answer. Click the icon for the next
+  answer or press `[` / `]` in the page for previous/next — no popup or
+  right-click menu opens. Each tab keeps its own position, and `Alt+Shift+P`
+  (`⌥⇧P`) leaves Minimal mode and opens the popup.
 - **Auto** — answers every question found on the page (multiple-choice,
   fill-in-the-blank, short-answer) in page order.
 - **Three local models** — **Qwen3.5 4B** (default, best accuracy), **Qwen3 4B**
-  (faster), and **Qwen3 1.7B** (lightweight). Click the model name in the
-  header to switch; the choice is remembered.
-- **Optional API mode** — choose **OpenAI**, **OpenRouter**, **Groq**, **Ollama
-  (local)**, or a **Custom API** OpenAI-compatible endpoint in the same panel.
-  Page text and questions are sent only to that host, the API key is kept in
-  local extension storage, and host access is requested at runtime for that
-  endpoint alone. On-device stays the default. See
+  (faster), and **Qwen3 1.7B** (lightweight). Click the model button beside the
+  mode pills to switch; the choice is remembered.
+- **Optional API mode** — open the settings panel, set **Run on** to **API**, and
+  choose **OpenAI**, **OpenRouter**, **Groq**, **Ollama (local)**, or a **Custom
+  API** OpenAI-compatible endpoint. Page text and questions are sent only to
+  that host, the API key is kept in local extension storage, and host access is
+  requested at runtime for that endpoint alone. On-device stays the default. See
   [Optional API mode](#optional-api-mode).
 - **Bundled or download-once weights** — bundled builds copy model files into
   the browser's cache on first load with no network access; download-once
@@ -136,8 +139,8 @@ APIs, so **Firefox and Safari are not supported**.
 | --- | --- |
 | **Brave** | Primary target; tested on Apple Silicon macOS with WebGPU (isolated headless and normal-profile checks). |
 | **Google Chrome** | Tested with Chrome for Testing 159 on macOS in isolated headless profiles: loads unpacked, popup captures the page, local WebGPU Qwen3.5 4B loads and answers, and API mode returns a mock reply. |
-| **Microsoft Edge** | Same Chromium engine; not independently tested. Browser-aware hints show `edge://` pages. |
-| **Chromium, Vivaldi, Opera** | Same Chromium engine; not independently tested. Browser-aware hints show `chrome://`, `vivaldi://`, or `opera://` pages. |
+| **Microsoft Edge** | Same Chromium engine; not independently tested. Browser-aware hints use `edge://extensions` and `edge://extensions/shortcuts`. |
+| **Chromium, Vivaldi, Opera** | Same Chromium engine; not independently tested. Browser-aware hints use each browser's own extensions and shortcuts pages (`chrome://`, `vivaldi://`, or `opera://`). |
 | **Firefox, Safari** | Not supported (no Chromium offscreen document API). |
 
 ## Install
@@ -183,7 +186,7 @@ needed.
 Options (from Command Prompt in the repository folder):
 
 ```bat
-install-windows.cmd --models all    # bundle all three models (~5.3 GB)
+install-windows.cmd --models all    # bundle all three models (~5.4 GB)
 install-windows.cmd --models none   # download-once build (~33 MB, no model download)
 install-windows.cmd --help
 ```
@@ -201,7 +204,7 @@ macOS / Linux:
 git clone https://github.com/wert-coder/Qumo.git
 cd Qumo
 npm install
-npm run model:download -- all   # fetch all three models (~5.3 GB)
+npm run model:download -- all   # fetch all three models (~5.4 GB)
 npm run build
 ```
 
@@ -282,10 +285,10 @@ builds locally with the installer or manual commands.
 | Ask about this page or a general question | **Ask** | Type a question and press **Enter** or **Ask**. Use `Shift+Enter` for a new line. |
 | Solve the multiple-choice questions on the page | **MCQ** | Click **MCQ**. Answers arrive automatically as `number. option — short reason`, or `Unsure` if the page does not support an answer. |
 | Solve every question found on the page | **Auto** | Click **Auto**. Multiple-choice, fill-in-the-blank, and short-answer questions are answered in page order. |
-| Get MCQ answers with no popup | **Icon only** | Open the model panel and set **Toolbar → Icon only** (or press `Alt+Shift+Q` / `⌥⇧Q`). See [Icon-only MCQ mode](#icon-only-mcq-mode). |
-| Change model or source | Model panel | Click the model name in the header, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once**. |
-| Use a hosted or self-hosted API model | Provider | Open the model panel, set **Provider** to OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
-| Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Icon only** mode this leaves icon-only mode and opens the popup. Change or reassign it at your browser's shortcut page (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`). |
+| Get MCQ answers with no popup | **Minimal** | Click **Minimal** in the popup header (or press `Alt+Shift+Q` / `⌥⇧Q`). The popup closes and MCQ answers appear on the toolbar icon; see [Icon-only MCQ mode](#icon-only-mcq-mode). |
+| Change model or source | Settings panel | Click the model button beside the mode pills, then pick **Qwen3.5 4B**, **Qwen3 4B**, or **Qwen3 1.7B**. In bundled builds, **Source** switches **Bundled / Download once** when the selected model is bundled. |
+| Use a hosted or self-hosted API model | Settings panel | Click the model button, set **Run on** to **API**, choose OpenAI, OpenRouter, Groq, Ollama (local), or Custom API, then enter the model and key and press **Save**. See [Optional API mode](#optional-api-mode). |
+| Open Qumo with the keyboard | Shortcut | Press `Alt+Shift+P` (`⌥⇧P` on macOS) from any normal page. In **Minimal** mode this leaves icon-only mode and opens the popup. `Alt+Shift+Q` (`⌥⇧Q`) toggles Minimal mode. Change or reassign shortcuts at your browser's shortcut page (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`). |
 
 ### Step-by-step in the popup
 
@@ -299,12 +302,12 @@ builds locally with the installer or manual commands.
 4. **MCQ / Auto:** click the mode pill. Answers appear automatically in the
    same page thread. Use **Answer** to rerun the current mode after the page
    changes.
-5. **Switch models:** click the current model in the header to open the model
-   panel. Keep **Provider** on **On-device** to use the local models; in a
-   bundled build, the **Source** row switches between **Bundled** and
-   **Download once** for the selected model. Switching reloads the model; your
-   chat thread stays intact. The **Toolbar** row switches between **Popup** and
-   **Icon only**. Choose another **Provider** to use an API model instead.
+5. **Switch models:** click the model button beside the mode pills to open the
+   settings panel. Keep **Run on** on **On-device** to use the local models; in
+   a bundled build, the **Source** row switches **Bundled** / **Download once**
+   for the selected model when it is bundled. Switching reloads the model; your
+   chat thread stays intact. To use an API model instead, set **Run on** to
+   **API** and configure a provider.
 6. Press **Stop** during a long answer to keep the partial reply. Use **Read
    again** after changing the page or selection, and **Clear** to remove the
    page's history.
@@ -314,12 +317,15 @@ builds locally with the installer or manual commands.
 ### Icon-only MCQ mode
 
 <p align="center">
-  <img src="docs/assets/screenshot-compact.png" width="240" alt="Qumo settings panel with Toolbar set to Icon only and the shortcut hint">
+  <img src="docs/assets/screenshot-models.png" width="240" alt="Qumo settings panel with the Minimal button in the header and the shortcut hint at the bottom">
 </p>
 
-Prefer no popup at all? Open the model panel and set **Toolbar** to **Icon
-only**, or press `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle the mode from
-anywhere. The choice is remembered.
+Prefer no popup at all? Click **Minimal** in the popup header to switch to
+icon-only mode; the popup closes, and the choice is remembered. You can also
+press `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle Minimal mode from anywhere. The
+Minimal button is disabled while Qumo is still capturing the page or answering,
+and the shortcut hint at the bottom of the settings panel shows your current
+keys.
 
 - **Click the Qumo icon on a quiz page.** No popup opens. While the model loads
   or solves, the badge shows `…`; as answers arrive the icon changes to the
@@ -335,16 +341,16 @@ anywhere. The choice is remembered.
   session; badge `0` means no MCQs were found; a red `!` with a `?` icon means
   the page could not be read or the model failed; a `…` badge shows progress.
   Navigating a tab clears its compact session and icon.
-- **Return to the popup.** Press `Alt+Shift+P` (`⌥⇧P`) to leave icon-only mode
-  and open the popup directly, or press `Alt+Shift+Q` again to switch modes;
-  the next click on the Qumo icon then opens the normal popup. The settings
-  panel shows the current shortcut. If a shortcut is not assigned in your
-  browser, set it at the browser's extension shortcuts page
-  (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`,
-  `edge://extensions/shortcuts`, or the equivalent).
+- **Return to the popup.** Press `Alt+Shift+P` (`⌥⇧P`) to leave Minimal mode
+  and open the popup directly, or press `Alt+Shift+Q` again to leave Minimal
+  mode; the next click on the Qumo icon then opens the normal popup. If either
+  shortcut is not assigned in your browser, set it at the browser's extension
+  shortcuts page (`brave://extensions/shortcuts`,
+  `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`, or the
+  equivalent).
 
 Icon-only mode answers multiple-choice questions only. For Ask, Auto, or chat
-history, switch back to **Popup**.
+history, leave Minimal mode and use the popup.
 
 ### Optional API mode
 
@@ -354,34 +360,37 @@ connect an OpenAI-compatible API. Qumo still has no server of its own and loads
 no remote code; the extension talks directly to the endpoint you configure.
 
 <p align="center">
-  <img src="docs/assets/screenshot-api.png" width="240" alt="Qumo API mode settings with Provider set to OpenAI">
+  <img src="docs/assets/screenshot-api.png" width="240" alt="Qumo API settings with Run on set to API and Provider set to OpenAI">
 </p>
 
-| Provider | Endpoint used | Default model | API key |
+| Run on → Provider | Endpoint used | Default model | API key |
 | --- | --- | --- | --- |
 | **On-device** (default) | None — runs locally via WebGPU | Qwen3.5 4B / Qwen3 4B / Qwen3 1.7B | Not needed |
-| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Required |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Required |
-| **Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Required |
-| **Ollama (local)** | `http://localhost:11434/v1` | `qwen3:4b` | Not used |
-| **Custom API** | Any base URL you enter (must be `https://`, or `http://` on `localhost` / `127.0.0.1`) | Any model name | Optional |
+| **API → OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Required |
+| **API → OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Required |
+| **API → Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Required |
+| **API → Ollama (local)** | `http://localhost:11434/v1` | `qwen3:4b` | Not used |
+| **API → Custom API** | Any base URL you enter (must be `https://`, or `http://` on `localhost` / `127.0.0.1`) | Any model name | Optional |
 
 To set it up:
 
-1. Click the current model name in the header to open the settings panel.
-2. Change **Provider** to one of the API options.
-3. Enter the **Model** name (and, for **Custom API**, the **Endpoint** base URL,
-   for example `https://my-host/v1`). Enter your **API key** when the provider
-   needs one. **Ollama (local)** does not use a key.
-4. Press **Save**. Your browser may ask for permission to access that host — Qumo
-   requests it only for the endpoint you entered, and only at this point. If
+1. Click the model button beside the mode pills to open the settings panel.
+2. Under **Run on**, choose **API**. The panel reveals **Provider**, **Model**,
+   **API key** (and **Endpoint** for Custom API), plus **Save**.
+3. Pick a **Provider**, enter the **Model** name (and, for **Custom API**, the
+   **Endpoint** base URL, for example `https://my-host/v1`). Enter your **API
+   key** when the provider needs one. **Ollama (local)** does not use a key.
+4. Press **Save**. Your browser may ask for permission to access that host —
+   Qumo requests it only for the endpoint you entered (`https://<hostname>/*`,
+   or `http://localhost/*` / `http://127.0.0.1/*`), and only at this point. If
    you deny it, Qumo shows a notice and you can press **Save** again to allow
    it.
-5. Ask, MCQ, Auto, and **Icon only** mode now use the API model. The model
-   button shows the model name and the popup shows `API · <model>`. **Stop**
-   cancels a streaming reply.
-6. To go back, set **Provider** to **On-device**. It applies immediately,
+5. Ask, MCQ, Auto, and **Minimal** icon-only mode now use the API model. The
+   model button shows the model name and the popup shows `API · <model>`.
+   **Stop** cancels a streaming reply.
+6. To go back, choose **On-device** under **Run on**. It applies immediately,
    removes the old endpoint's host permission, and reloads the local model.
+   Switching back to **API** remembers the last provider you selected.
 
 Things to know:
 
@@ -427,34 +436,34 @@ Things to know:
   Node scripts with no telemetry; Qumo sends nothing during install except
   those downloads.
 - **Reading only on demand.** Page text is read when you open the popup, press
-  **Read again**, or, in **Icon only** mode, click the Qumo icon on a page.
-  Qumo does not add buttons or overlays, highlight content, or monitor
-  browsing. Only in Icon only mode, after an icon click,
-  Qumo installs a tiny invisible key listener in that tab so `[` and `]` can
-  move between answers; it ignores editable fields, stops intercepting keys as
-  soon as Icon only mode is switched off, and is not carried to other tabs or
-  pages.
+  **Read again**, or, in **Minimal** (icon-only) mode, click the Qumo icon on a
+  page. Qumo does not add buttons or overlays, highlight content, or monitor
+  browsing. Only in Minimal mode, after an icon click, Qumo installs a tiny
+  invisible key listener in that tab so `[` and `]` can move between answers;
+  it ignores editable fields, stops intercepting keys as soon as Minimal mode is
+  switched off, and is not carried to other tabs or pages.
 - **Local data.** Page text, questions, answers, settings, and chat history
-  stay on your machine unless you enable API mode. History is kept in extension
-  local storage (at most 15 pages, 24 messages each). The toolbar mode is saved
-  in `chrome.storage.local`, and per-tab answer positions live in
-  `chrome.storage.session`, which the browser clears when it closes. Model,
-  source, and API settings (including the API key) live in the offscreen
-  document's `localStorage`. Opening a Google Doc fetches its text export from
-  Google inside the tab's own session.
+  stay on your machine unless you enable API mode. History (at most 15 pages,
+  24 messages each) and compact usage stats, along with model, source, and API
+  settings (including the API key), live in the offscreen document's
+  `localStorage`. The Minimal-mode setting is saved in `chrome.storage.local`
+  (the selected model and source are mirrored there too), and per-tab answer
+  positions live in `chrome.storage.session`, which the browser clears when it
+  closes. Opening a Google Doc fetches its text export from Google inside the
+  tab's own session.
 
 | Permission | Why it's needed |
 | --- | --- |
-| `activeTab` | Read the current tab only after you click the toolbar icon. |
-| `scripting` | Run the self-contained page-reading functions in that tab and, in Icon only mode after a click, the invisible `[` / `]` key listener. |
-| `offscreen` | Keep the local model loaded, finish answers after the popup closes, and solve MCQs for Icon only mode. |
-| `storage` | Remember the selected model, source, and toolbar mode; keep per-tab icon state in session storage. |
-| `optional_host_permissions` | Not granted at install. Requested at runtime only when you save an API endpoint, for that endpoint's host (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`). Removed when you switch back to On-device or change endpoints. |
+| `activeTab` | Read the current tab only after you open the popup or use a Minimal-mode Qumo icon action. |
+| `scripting` | Run the self-contained page-reading functions in that tab and, in Minimal (icon-only) mode after a click, the invisible `[` / `]` key listener. |
+| `offscreen` | Keep the local model loaded, finish answers after the popup closes, and solve MCQs for Minimal mode. |
+| `storage` | Remember the Minimal-mode setting and the selected model/source mirror; keep per-tab icon state in session storage. |
+| `optional_host_permissions` | Not granted at install. Requested at runtime only when you save an API endpoint, for that endpoint's host (`https://<hostname>/*`, or `http://localhost/*` / `http://127.0.0.1/*`). Removed when you switch back to On-device or change endpoints. |
 
 No host permissions are granted at install and no `contextMenus` permission is
-requested; Icon only mode uses an ordinary icon click plus `[` / `]` keys
-instead of a right-click menu. The only host access comes from the optional API
-mode above.
+requested; Minimal mode uses an ordinary icon click plus `[` / `]` keys instead
+of a right-click menu. The only host access comes from the optional API mode
+above.
 
 ## How it works
 
@@ -466,7 +475,7 @@ Nothing is sent to a Qumo server — there isn't one.
 flowchart LR
     tab[Active tab] -->|"activeTab + scripting"| popup[Popup UI<br/>capture and render]
     popup -->|"runtime port"| offscreen[Offscreen document<br/>engine state and threads]
-    click["Icon click (Icon only mode)"] -->|per-tab state| background[Background worker<br/>icon, badge, tooltip]
+    click["Minimal mode icon click"] -->|per-tab state| background[Background worker<br/>icon, badge, tooltip]
     background -->|"activeTab + scripting"| tab
     background -->|"runtime port"| offscreen
     offscreen --> llm[Web Worker<br/>WebLLM 0.2.89]
@@ -476,14 +485,16 @@ flowchart LR
 ```
 
 1. **You trigger a read.** Opening the popup, pressing **Read again**, or — in
-   Icon only mode — clicking the Qumo icon asks the extension for the active
-   tab. No background scanning or page injection happens before that.
+   **Minimal** (icon-only) mode — clicking the Qumo icon asks the extension for
+   the active tab. No background scanning or page injection happens before
+   that.
 2. **Qumo captures the page.** It uses selected text if there is any, otherwise
    the visible page text; Google Docs go through their text export. Text is
-   normalized and kept up to 60,000 characters for transport, then split into
-   ordered ~8,000-character chunks at natural boundaries when longer, and the
-   popup shows exactly what was captured. Page text is passed to the model as
-   delimited untrusted data, never as instructions.
+   sliced to 60,000 raw characters for transport, normalized, kept whole up to
+   that limit, then split into ordered ~8,000-character chunks at natural
+   boundaries when longer, and the popup shows exactly what was captured. Page
+   text is passed to the model as delimited untrusted data, never as
+   instructions.
 3. **It prepares the request.** **Ask** uses deterministic routing to decide
    whether a question is about the page or general knowledge, and only attaches
    the page text for page questions. On a multi-chunk page it ranks chunks by
@@ -505,15 +516,17 @@ flowchart LR
    way the setup stays loaded after the popup closes.
 5. **The answer streams back and is saved.** Replies stream into the popup
    with token, speed, and time stats. Per-page chat threads and compact usage
-   stats are saved in extension local storage. **Stop** keeps the partial
-   reply (and aborts an API request); **Clear** removes the current page's
-   thread.
-6. **Icon only mode reuses the same engine.** A background service worker
-   switches the toolbar popup off, captures the page after an icon click, sends
-   an MCQ run over the same runtime port, and paints the option letter,
-   question-number badge, and tooltip per tab. A tiny invisible page listener
-   forwards `[` and `]` to that worker. Plain JavaScript, HTML, and CSS are
-   bundled by esbuild into `dist/`.
+   stats are saved in the offscreen document's `localStorage`. **Stop** keeps
+   the partial reply (and aborts an API request); **Clear** removes the current
+   page's thread.
+6. **Icon-only mode reuses the same engine.** Clicking **Minimal** in the popup
+   header (or pressing `Alt+Shift+Q` / `⌥⇧Q`) saves the Minimal-mode setting in
+   `chrome.storage.local`. The background service worker then switches the
+   toolbar popup off, captures the page after an icon click, sends an MCQ run
+   over the same runtime port, and paints the option letter, question-number
+   badge, and tooltip per tab. A tiny invisible page listener forwards `[` and
+   `]` to that worker. Plain JavaScript, HTML, and CSS are bundled by esbuild
+   into `dist/`.
 
 ## Limits
 
@@ -531,14 +544,15 @@ flowchart LR
   the model's own knowledge (recall-first: options are hidden while the model
   answers, then matched back). Even a perfect fixed-benchmark score is not a
   guarantee on unseen questions.
-- **Icon-only mode:** shows one MCQ answer at a time on the toolbar icon —
-  option letter, question-number badge, and the answer in the hover tooltip.
-  It answers multiple-choice questions only (no Ask or Auto), needs a readable
-  page, and cannot show long answers. `[` and `]` only work after an icon click
-  in that tab and are ignored while typing in a field. If `Alt+Shift+Q` is not
-  assigned by the browser, set it at your browser's extension shortcuts page
-  (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, or
-  `edge://extensions/shortcuts`).
+- **Minimal (icon-only) mode:** started from the **Minimal** button in the
+  popup header or `Alt+Shift+Q` / `⌥⇧Q`; it shows one MCQ answer at a time on
+  the toolbar icon — option letter, question-number badge, and the answer in
+  the hover tooltip. It answers multiple-choice questions only (no Ask or
+  Auto), needs a readable page, and cannot show long answers. `[` and `]` only
+  work after an icon click in that tab and are ignored while typing in a field.
+  If `Alt+Shift+Q` is not assigned by the browser, set it at your browser's
+  extension shortcuts page (`brave://extensions/shortcuts`,
+  `chrome://extensions/shortcuts`, or `edge://extensions/shortcuts`).
 - **Question extraction:** MCQ/Auto pick up numbered question blocks with
   lettered options or clear short-answer markers, plus ARIA radio/checkbox
   groups (Google Forms-style). Unnumbered custom layouts, native HTML radio
@@ -572,15 +586,19 @@ flowchart LR
   Silicon macOS in Brave and Chrome for Testing (isolated headless profiles);
   Edge, Vivaldi, Opera, Windows, and Linux checks are still pending.
 - **Windows install:** the release zip, `install-windows.cmd`, cross-platform
-  Node installer, and zip packager are implemented. Their Node/packaging parts
-  and the extracted release zip were verified in isolated headless Brave on
-  macOS; the `.cmd` wrapper and full flow have not been run on a physical
-  Windows PC yet.
+  Node installer, and zip packager are implemented. The installer, packager,
+  and ZIP logic are covered by Node unit tests, and the extracted release zip
+  ran in isolated headless Brave on macOS; the `.cmd` wrapper and full flow
+  have not been run on a physical Windows PC yet.
 - **Test coverage:** browser checks used Chromium DevTools protocol on isolated
   profiles (headless Brave and Chrome for Testing) and accessibility automation
   in normal Brave, not a physical toolbar click. WebGPU speed varies by
   machine. API mode was tested against a local mock server because headless
-  browsers cannot grant optional host permissions interactively.
+  browsers cannot grant optional host permissions interactively. The Minimal
+  button and **Run on** toggle were verified in isolated headless Brave on
+  macOS: clicking Minimal saved `compactMode`, closed the popup, and kept
+  toolbar clicks in icon-only mode; the On-device/API toggle remembered the
+  chosen API provider.
 
 ## Acceptable use and disclaimer
 
@@ -611,13 +629,16 @@ notice is not legal advice.
 
 ## Troubleshooting
 
-- **WebGPU is not available:** use a recent Brave, Chrome, or Edge build and
-  check `brave://gpu`, `chrome://gpu`, or `edge://gpu`.
+- **WebGPU is not available:** local models need WebGPU — use a recent Brave,
+  Chrome, or Edge build and check `brave://gpu`, `chrome://gpu`, or
+  `edge://gpu`. API mode does not need WebGPU: open the settings panel, set
+  **Run on** to **API**, and configure a provider.
 - **First load is slow:** in a download-once build the first weight download
   runs once (~2.27 GB / ~2.17 GB / ~934 MB). In a bundled build the first load
   copies files from `dist/models/<modelId>/` into the browser's local cache.
   Progress shows in the popup; later opens use the cache. If a cached entry is
-  missing, choose **Bundled** and press **Retry**.
+  missing, press **Retry** (if **Source** is set to **Download once** and the
+  bundled files are available, switch it to **Bundled** first).
 - **The popup looks old or blank after rebuilding:** run `npm run build`, click
   **Reload** for Qumo on your browser's extensions page, and reopen the popup.
 - **`Can't read this page.`:** the active tab is a browser-internal or viewer
@@ -629,10 +650,10 @@ notice is not legal advice.
   chunks were read.
 - **A page thread looks stale:** click **Read again** to re-read the page;
   **Clear** deletes the thread for that page.
-- **Icon-only mode click opens the popup (or nothing happens):** press
-  `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle back, or press `Alt+Shift+P`
-  (`⌥⇧P`) to open the popup directly and set **Toolbar** to **Icon only** again
-  if needed. Check your browser's extension shortcuts page
+- **Minimal-mode click opens the popup (or nothing happens):** press
+  `Alt+Shift+Q` (`⌥⇧Q` on macOS) to toggle Minimal mode, or press `Alt+Shift+P`
+  (`⌥⇧P`) to open the popup directly; click **Minimal** in the popup header to
+  turn icon-only mode back on. Check your browser's extension shortcuts page
   (`brave://extensions/shortcuts`, `chrome://extensions/shortcuts`, or
   `edge://extensions/shortcuts`) if a shortcut did nothing. After rebuilding,
   click **Reload** on the extensions page and revisit the tab.
@@ -642,23 +663,22 @@ notice is not legal advice.
   `chrome://extensions/shortcuts`, or `edge://extensions/shortcuts`) and assign
   **Open the Qumo popup** if the suggested key conflicts with another shortcut.
   On Chromium versions before 127 the browser may not allow extensions to open
-  the popup from a shortcut; Qumo still leaves Icon only mode so the next
+  the popup from a shortcut; Qumo still leaves Minimal mode so the next
   toolbar click opens it.
 - **Icon-only mode shows `!` or `0`:** `!` means the page could not be read
   (restricted page, empty page, or model error); `0` means no MCQ questions
   were found. Click the icon again to retry; the tooltip explains the state.
 - **`API error 401` / `403`:** the provider rejected the API key. Open the
-  model panel, enter the key again, and press **Save**.
+  settings panel, set **Run on** to **API**, enter the key again, and press
+  **Save**.
 - **`API error 404`:** check the model name (and, for Custom API, the base
   URL). Some providers require a prefixed model name.
 - **`API error 429`:** the provider rate-limited or ran out of quota; wait and
   try again or check your provider account.
 - **`Could not reach <host>` or a permission notice:** press **Save** in the
-  model panel and allow access to that host, check the URL and network, and
+  settings panel and allow access to that host, check the URL and network, and
   make sure a local server is running. For Ollama, see the origin note under
   [Optional API mode](#optional-api-mode).
-- **WebGPU is unavailable:** local models need WebGPU, but API mode does not —
-  choose an API provider in the model panel to use Qumo without local WebGPU.
 - **Windows: `'node' is not recognized`:** install Node.js 20+ LTS from
   https://nodejs.org/ and run `install-windows.cmd` again, or use the release
   zip instead (it needs no Node.js).
@@ -678,11 +698,11 @@ notice is not legal advice.
 ```sh
 npm install
 npm run model:download                          # Qwen3.5 4B (~2.27 GB)
-npm run model:download -- all                   # all three models (~5.3 GB)
+npm run model:download -- all                   # all three models (~5.4 GB)
 npm run build                                   # bundle extension into dist/
 npm run package                                 # zip dist/ into release/
 npm run install:local -- --models none          # cross-platform setup/build
-npm test                                        # Node unit tests (135)
+npm test                                        # Node unit tests (138)
 ```
 
 `npm run build` validates each complete model folder against its
@@ -712,7 +732,9 @@ scripts/build.mjs     esbuild bundle, static assets, wasm, optional model bundle
 scripts/fetch-model.mjs  Developer helper to populate models/
 scripts/install.mjs   Cross-platform installer used by install-windows.cmd
 scripts/package.mjs   Packages dist/ into release/ with version checks
+scripts/version.mjs   Bumps package, lockfile, and manifest versions together
 scripts/zip.mjs       Pure Node stored ZIP/ZIP64 writer
+test/                 Node test suites (17 files, including popup UX hooks)
 install-windows.cmd   Windows double-click wrapper for scripts/install.mjs
 ```
 

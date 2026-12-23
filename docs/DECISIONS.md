@@ -951,3 +951,56 @@ decisions.
   question (slow and lossy for simple facts); summarizing only the first chunk
   or silently ignoring the rest; raising the model context window (fixed
   model lineup, memory, and speed constraints).
+
+## 2026-12-23 — One-click Minimal mode and a Run on toggle in the popup
+
+- **Decision:** Simplify the popup around two top-level choices. Put a
+  **Minimal** button in the topbar (outside the settings panel) that saves
+  `compactMode: true` in `chrome.storage.local`, closes the popup, and leaves
+  toolbar clicks in icon-only MCQ mode; it is disabled while Qumo is capturing
+  the page or a run/answer is in flight, shows a pressed **Exit Minimal** state
+  if the popup is open while Minimal mode is active, and is guarded by a
+  `minimalSaving` flag while storage is written. Remove the **Toolbar**
+  dropdown and its compact note from the settings panel. Replace the mixed
+  **Provider** select (On-device + API presets) with a **Run on** segmented
+  control (**On-device** / **API**): On-device shows the local Model and Source
+  rows, while API reveals the Provider dropdown (API presets only) and the
+  existing Model, Endpoint, API key, disclosure note, and Save controls. Keep
+  `lastRemoteProvider` so toggling back to API restores the last provider, and
+  keep one compact footer hint with the current open/toggle shortcuts.
+- **Reason:** The user approved this UX as suggested: icon-only mode should be
+  one click from the popup header instead of buried behind opening the
+  settings panel and changing a Toolbar dropdown, and mixing On-device with API
+  providers in one Provider select made the choice of where inference runs
+  unclear. The segmented Run on control separates execution mode from provider
+  and shortens the panel while keeping Ask/MCQ/Auto pills and the Model
+  dropdown unchanged. Existing background `chrome.storage.onChanged` handling
+  of `COMPACT_MODE_KEY` and the `Alt+Shift+Q` / `Alt+Shift+P` commands continue
+  to work unchanged.
+- **Supersedes:** the Toolbar row and mixed local/API Provider select parts of
+  the 2026-12-23 decisions "Declutter the settings panel with compact selects"
+  and "Optional API mode via direct OpenAI-compatible fetch". The icon-only
+  behavior, storage keys, and shortcuts themselves are unchanged.
+- **Alternatives rejected:** keeping the Toolbar dropdown alongside Minimal
+  (two controls for the same state and extra panel height); auto-entering
+  Minimal mode while an answer is running (would abandon or hide in-flight
+  work); disabling Minimal in API mode (icon-only mode also works with API
+  models); dropping the shortcut footer (hides a discoverable keyboard path);
+  separate radio lists (the single-line controls were explicitly requested to
+  stay compact).
+
+## 2026-12-23 — Refresh hero banners and README after the popup UX change
+
+- **Decision:** Re-render `docs/assets/banner-light.png` and
+  `docs/assets/banner-dark.png` from the banner source with `v0.9.0`, Chromium
+  browser wording, optional API wording, and the new popup screenshot; refresh
+  the popup screenshots to show the Minimal button and Run on toggle, remove
+  the obsolete Toolbar-only `screenshot-compact.png`, and correct README claims
+  found in review (output format, storage locations, permission scoping, test
+  counts, bundle sizes, and duplicate troubleshooting).
+- **Reason:** The user asked to fix the hero image's version number and review
+  the README again for any issue. Stale version text and screenshots showing
+  removed controls would mislead users.
+- **Alternatives rejected:** Editing only the version number in the banner
+  source while leaving outdated Brave/Mac/100%-on-device claims and old UI
+  screenshots (inconsistent with the shipped `v0.9.0` extension).

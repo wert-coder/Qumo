@@ -5,6 +5,42 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.9.0 — 2026-12-23
+
+- **Simpler popup settings and one-click Minimal mode.**
+  - A **Minimal** button now sits in the popup header outside the settings
+    panel. Clicking it saves Minimal (icon-only) mode in
+    `chrome.storage.local`, closes the popup, and leaves toolbar clicks in
+    icon-only MCQ mode; it becomes **Exit Minimal** with a pressed state if the
+    popup is open while Minimal mode is active. It is disabled while Qumo is
+    capturing the page, answering, or waiting on a run so work is not
+    abandoned. The old **Toolbar** dropdown and compact-mode note are removed.
+  - The **Provider** dropdown that mixed local and API options is replaced by a
+    **Run on** segmented control (**On-device** / **API**). On-device shows
+    the local Model and Source rows; API reveals the Provider dropdown (OpenAI,
+    OpenRouter, Groq, Ollama (local), Custom API) and the existing Model,
+    Endpoint, API key, disclosure note, and Save controls. Switching back to
+    API remembers the last provider selected.
+  - The settings panel keeps one compact footer hint for the current shortcuts
+    (`Alt+Shift+P` / `⌥⇧P` opens Qumo; `Alt+Shift+Q` / `⌥⇧Q` toggles Minimal
+    mode). Keyboard shortcuts and background behavior are unchanged.
+- README, hero banners, and popup screenshots refreshed: banners now read
+  `v0.9.0` and describe the Chromium extension and optional API mode; screenshots
+  show the Minimal button and Run on toggle; the obsolete Toolbar-only compact
+  screenshot was removed. README was corrected for stale provider/toolbar
+  instructions, output and storage details, permission scoping, and test counts.
+- Unit tests are now 138 (`test/popup.test.mjs` plus updated manifest and model
+  source-hook tests).
+- Verified in isolated headless Brave on macOS with the bundled Qwen3.5 4B
+  WebGPU model and v0.9.0 build: the settings panel shows On-device and API
+  views (Source visible for the bundled model), switching to API and back
+  remembers a Groq draft, **Minimal** is disabled while an answer streamed and
+  re-enables after **Stop**, clicking **Minimal** saved `compactMode: true`,
+  closed the popup, and kept toolbar clicks in icon-only mode; clearing
+  `compactMode` restored `popup.html` and `chrome.action.openPopup()` reopened
+  it. Physical Windows, normal-profile Brave, and real API-provider checks
+  remain manual.
+
 ## v0.8.0 — 2026-12-23
 
 - **Long pages are read in chunks instead of being cut off at 8,000

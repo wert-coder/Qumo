@@ -561,10 +561,59 @@ Acceptance checks:
       Chrome/Edge/other Chromium browsers, including physical Stop presses and
       reading a page over the 60,000-character transport cap.
 
+## Follow-up — Minimal button, Run on toggle, banner and README fixes (2026-12-23, `minimal-mode-ui`, v0.9.0)
+
+Requested: simplify the popup UX (approved as suggested), fix the stale version
+number in the hero banner, and re-review the README for any issues.
+
+Acceptance checks:
+
+- [x] Topbar **Minimal** button outside `#model-panel` writes
+      `compactMode: true` with `COMPACT_MODE_KEY`, closes the popup, and leaves
+      later toolbar clicks in icon-only mode; disabled while capturing,
+      sending, or a run/answer is in flight; pressed **Exit Minimal** state and
+      storage-failure rollback; **Toolbar** dropdown and compact note removed.
+- [x] **Run on** segmented control (**On-device** / **API**) replaces the
+      mixed Provider select; On-device shows local Model and bundled-only
+      Source; API reveals API-only Provider, Model, Endpoint, API key, host
+      disclosure, and Save; last API provider is remembered; footer shows one
+      shortcut hint.
+- [x] Unit tests 138/138 (`test/popup.test.mjs` plus updated manifest/model
+      source-hook tests), changelog `v0.9.0`, and full 3-model build succeed.
+- [x] Isolated headless Brave E2E on the v0.9.0 build: On-device/API panel
+      states, Groq provider remembered across toggle, **Minimal** disabled
+      during a streaming answer and re-enabled after Stop, clicking **Minimal**
+      saved `compactMode`, closed the popup, toolbar click kept it closed with
+      icon-only state; clearing `compactMode` restored `popup.html` and
+      `chrome.action.openPopup()` reopened it.
+- [x] Hero banners re-rendered for `v0.9.0` (Chromium, optional API wording, new
+      popup screenshot); README screenshots refreshed; obsolete
+      `screenshot-compact.png` removed; README review fixes applied (UI
+      instructions, MCQ format, storage, permission scope, counts, sizes,
+      duplicate checks).
+- [ ] Manual checks: normal Brave visual pass, physical `Alt+Shift+P` /
+      `Alt+Shift+Q` presses, and screenshot/overflow check at real display
+      scaling.
+
 ## Requested follow-ups
 
 Queued from user requests, to be developed one by one on their own branches
 with version bumps/tags:
 
+- **Faster/simpler Windows installer (plan only; implement after user answers).**
+  Current path requires Node.js 20+, `npm ci`, a ~2.27 GB model download, and a
+  long build. Plan being presented to the user before any installer code is
+  written.
+- **Cloudflare Workers AI for answers (clarify intent before code).** Direct
+  Workers AI is OpenAI-compatible at
+  `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` with a
+  scoped API token, so it already works via **Run on → API → Custom API**.
+  A dedicated preset (Account ID field, default model) and docs are possible
+  later; no provider changes made yet. AI Gateway only adds value with header
+  support for authenticated gateways.
+- **WiFi/proxy privacy routing (deferred).** Research found `chrome.proxy`
+  needs a broad non-optional permission and affects the whole profile; safer
+  later options are a user-managed VPN/HTTPS proxy or trusted self-hosted
+  relay. Do not implement until the user returns to planning it.
 - Remaining unchecked Phase 2–5 items below (real Google Docs checks,
   prompt-injection browser test, final logo, and human visual passes).
