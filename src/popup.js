@@ -31,9 +31,11 @@ const contextText = document.querySelector('#context-text');
 const retryButton = document.querySelector('#retry-button');
 const clearButton = document.querySelector('#clear-button');
 const recaptureButton = document.querySelector('#recapture-button');
+const minimalButton = document.querySelector('#minimal-button');
 const modelButton = document.querySelector('#model-button');
 const modelButtonLabel = document.querySelector('#model-button-label');
 const modelPanel = document.querySelector('#model-panel');
+const runOnButtons = [...document.querySelectorAll('[data-run-on]')];
 const providerSelect = document.querySelector('#provider-select');
 const localSettings = document.querySelector('#local-settings');
 const apiSettings = document.querySelector('#api-settings');
@@ -48,8 +50,6 @@ const apiStatus = document.querySelector('#api-status');
 const modelSourceRow = document.querySelector('#model-source-row');
 const modelSelect = document.querySelector('#model-select');
 const modelSourceSelect = document.querySelector('#model-source-select');
-const toolbarModeSelect = document.querySelector('#toolbar-mode-select');
-const compactNote = document.querySelector('#compact-note');
 const shortcutNote = document.querySelector('#shortcut-note');
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
@@ -99,6 +99,8 @@ let mirroredModelSource = '';
 let compactMode = false;
 let compactShortcut = '';
 let openShortcut = '';
+let minimalSaving = false;
+let lastRemoteProvider = 'openai';
 let apiInfo = { provider: 'local', baseUrl: '', model: '', hasKey: false };
 let providerDraft = 'local';
 let draftTouched = false;
@@ -284,40 +286,57 @@ function setModelPanel(open) {
   modelButton.setAttribute('aria-expanded', modelPanelOpen ? 'true' : 'false');
 }
 
+function isMinimalBusy() {
+  return (
+    minimalSaving ||
+    capturing ||
+    Boolean(current) ||
+    sending ||
+    pendingRuns.size > 0 ||
+    pendingMode !== null
+  );
+}
+
 function renderToolbarMode() {
-  toolbarModeSelect.value = compactMode ? 'compact' : 'popup';
-  compactNote.hidden = !compactMode;
-  if (!compactMode) {
-    compactNote.textContent = '';
-    shortcutNote.hidden = !openShortcut;
-    shortcutNote.textContent = openShortcut
-      ? `${openShortcut} opens Qumo from any page.`
-      : '';
-    return;
+  minimalButton.disabled = isMinimalBusy();
+  minimalButton.setAttribute('aria-pressed', compactMode ? 'true' : 'false');
+  minimalButton.textContent = compactMode ? 'Exit Minimal' : 'Minimal';
+  if (compactMode) {
+    minimalButton.title = compactShortcut
+      ? `Exit Minimal mode (${compactShortcut})`
+      : `Exit Minimal mode. Set a shortcut at ${browserInfo.shortcutsUrl}.`;
+  } else if (compactShortcut) {
+    minimalButton.title = `Minimal mode — MCQ answers on the toolbar icon (${compactShortcut})`;
+  } else {
+    minimalButton.title = `Minimal mode — MCQ answers on the toolbar icon. Set a shortcut at ${browserInfo.shortcutsUrl}.`;
   }
-  const back = compactShortcut
-    ? `Press ${compactShortcut} to switch back to the popup.`
-    : `Set a shortcut at ${browserInfo.shortcutsUrl} to switch back to the popup.`;
-  const direct = openShortcut
-    ? ` Or press ${openShortcut} to open it directly.`
-    : '';
-  compactNote.textContent = `Icon click: next answer · [ / ]: prev/next. ${back}${direct}`;
-  shortcutNote.hidden = true;
-  shortcutNote.textContent = '';
+  const hints = [];
+  if (openShortcut) hints.push(`${openShortcut} opens Qumo from any page.`);
+  if (compactShortcut) hints.push(`${compactShortcut} toggles Minimal mode.`);
+  if (hints.length === 0) hints.push(`Set shortcuts at ${browserInfo.shortcutsUrl}.`);
+  shortcutNote.hidden = false;
+  shortcutNote.textContent = hints.join(' ');
 }
 
 async function changeToolbarMode(nextCompact) {
-  if (nextCompact === compactMode) return;
+  const next = Boolean(nextCompact);
+  if (next === compactMode) return true;
+  if (isMinimalBusy()) return false;
   const previous = compactMode;
-  compactMode = nextCompact;
+  minimalSaving = true;
+  compactMode = next;
   renderToolbarMode();
   try {
-    await chrome.storage.local.set({ [COMPACT_MODE_KEY]: nextCompact });
+    await chrome.storage.local.set({ [COMPACT_MODE_KEY]: next });
+    return true;
   } catch (error) {
     console.warn('[Qumo] Could not change the toolbar mode.', error);
     compactMode = previous;
-    renderToolbarMode();
     showNotice('Could not change the toolbar mode. Try again.');
+    return false;
+  } finally {
+    minimalSaving = false;
+    renderToolbarMode();
   }
 }
 
@@ -400,7 +419,12 @@ function draftMatchesSavedEndpoint() {
 }
 
 function updateApiDraftUi() {
-  if (providerDraft === 'local') {
+  const apiDraft = isRemoteProvider(providerDraft);
+  for (const button of runOnButtons) {
+    const active = button.dataset.runOn === (apiDraft ? 'api' : 'local');
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  if (!apiDraft) {
     localSettings.hidden = false;
     apiSettings.hidden = true;
     renderApiStatus();
@@ -429,6 +453,7 @@ function updateApiDraftUi() {
 
 function openModelPanel() {
   providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
+  if (isRemoteActive()) lastRemoteProvider = apiInfo.provider;
   draftTouched = false;
   syncApiDraft(providerDraft);
   apiStatusText = '';
@@ -443,6 +468,7 @@ function openModelPanel() {
 function changeProviderDraft(providerId) {
   const next = isRemoteProvider(providerId) ? providerId : 'local';
   if (next === 'local') {
+    if (isRemoteProvider(providerDraft)) lastRemoteProvider = providerDraft;
     providerDraft = 'local';
     draftTouched = false;
     syncApiDraft('local');
@@ -454,6 +480,7 @@ function changeProviderDraft(providerId) {
     }
     return;
   }
+  lastRemoteProvider = next;
   providerDraft = next;
   draftTouched = true;
   syncApiDraft(next);
@@ -538,6 +565,7 @@ async function saveApiSettings() {
   // permission prompt, the provider choice is still saved and will work once
   // the user allows access.
   if (!postApiConfig(config)) return;
+  lastRemoteProvider = validation.config.provider;
   setModelPanel(false);
   draftTouched = false;
   let granted = true;
@@ -632,7 +660,10 @@ function renderModelSource() {
   modelSelect.disabled = disabled;
   modelSourceSelect.value = modelSource;
   modelSourceSelect.disabled = disabled;
-  providerSelect.value = providerDraft;
+  for (const button of runOnButtons) button.disabled = disabled;
+  providerSelect.value = isRemoteProvider(providerDraft)
+    ? providerDraft
+    : lastRemoteProvider;
   providerSelect.disabled = disabled;
   apiModelInput.disabled = disabled;
   apiBaseInput.disabled = disabled || providerDraft !== 'custom';
@@ -798,6 +829,7 @@ function updateControls() {
   retryButton.hidden = !(connectionError || modelState.status === 'error');
   retryButton.disabled = connecting || modelState.status === 'loading';
   renderModelSource();
+  renderToolbarMode();
   statsEl.textContent = modelStats;
 }
 
@@ -930,6 +962,7 @@ function applyEngineState(message, { snapshot = false } = {}) {
     nextApi.model !== apiInfo.model ||
     nextApi.hasKey !== apiInfo.hasKey;
   apiInfo = nextApi;
+  if (isRemoteActive()) lastRemoteProvider = apiInfo.provider;
   if (apiChanged && (!modelPanelOpen || !draftTouched)) {
     providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
     syncApiDraft(providerDraft);
@@ -1416,8 +1449,25 @@ apiSettings.addEventListener('keydown', (event) => {
   void saveApiSettings();
 });
 
-toolbarModeSelect.addEventListener('change', () => {
-  void changeToolbarMode(toolbarModeSelect.value === 'compact');
+for (const button of runOnButtons) {
+  button.addEventListener('click', () => {
+    if (button.disabled) return;
+    if (button.dataset.runOn === 'api') {
+      if (isRemoteProvider(providerDraft)) return;
+      const next = isRemoteProvider(lastRemoteProvider) ? lastRemoteProvider : 'openai';
+      changeProviderDraft(next);
+    } else if (providerDraft !== 'local') {
+      changeProviderDraft('local');
+    }
+  });
+}
+
+minimalButton.addEventListener('click', () => {
+  if (minimalButton.disabled || minimalSaving) return;
+  const next = !compactMode;
+  void changeToolbarMode(next).then((changed) => {
+    if (changed && next) window.close();
+  });
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

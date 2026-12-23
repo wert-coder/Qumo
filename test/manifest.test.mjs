@@ -62,7 +62,7 @@ test('manifest opens the toolbar popup and registers the compact-mode worker', (
   });
 });
 
-test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS only', async () => {
+test('popup markup exposes Ask, MCQ, Auto, Minimal, and run-on controls with external assets only', async () => {
   const html = await readFile(path.join(ROOT, 'src/popup.html'), 'utf8');
   assert.match(html, /<script src="popup\.js" defer><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="styles\.css" \/>/);
@@ -72,14 +72,23 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /id="chat"/);
   assert.match(html, /id="messages"/);
   assert.match(html, /id="notice"/);
+  assert.match(html, /id="minimal-button"/);
+  assert.ok(
+    html.indexOf('id="minimal-button"') < html.indexOf('id="model-panel"'),
+    'Minimal button should stay visible outside the settings panel',
+  );
   assert.match(html, /id="model-button"/);
   assert.match(html, /id="model-panel"/);
   assert.match(html, /id="model-button-label"/);
   assert.match(html, /aria-controls="model-panel"/);
   assert.match(html, /<select id="model-select"/);
   assert.match(html, /<select id="model-source-select"/);
-  assert.match(html, /<select id="toolbar-mode-select"/);
   assert.match(html, /<select id="provider-select"/);
+  assert.match(html, /id="run-on-control"/);
+  assert.match(html, /id="run-on-local"/);
+  assert.match(html, /id="run-on-api"/);
+  assert.match(html, /data-run-on="local"/);
+  assert.match(html, /data-run-on="api"/);
   assert.match(html, /id="local-settings"/);
   assert.match(html, /id="api-settings"/);
   assert.match(html, /id="api-model-input"/);
@@ -89,13 +98,11 @@ test('popup markup exposes Ask, MCQ, and Auto modes with external script and CSS
   assert.match(html, /name="provider"/);
   assert.match(html, /name="model-source"/);
   assert.match(html, /name="model-choice"/);
-  assert.match(html, /name="toolbar-mode"/);
-  for (const provider of ['local', 'openai', 'openrouter', 'groq', 'ollama', 'custom']) {
+  assert.doesNotMatch(html, /toolbar-mode-select|name="toolbar-mode"|id="compact-note"/);
+  assert.doesNotMatch(html, /value="local"/);
+  for (const provider of ['openai', 'openrouter', 'groq', 'ollama', 'custom']) {
     assert.match(html, new RegExp(`<option value="${provider}">`));
   }
-  assert.match(html, /value="popup"/);
-  assert.match(html, /value="compact"/);
-  assert.match(html, /id="compact-note"/);
   assert.match(html, /id="shortcut-note"/);
   assert.match(html, /value="Qwen3\.5-4B-q4f16_1-MLC"/);
   assert.match(html, /value="Qwen3-4B-q4f16_1-MLC"/);

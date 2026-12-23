@@ -21,8 +21,8 @@ clicking the Qumo icon answers quiz pages without opening a popup, with the
 option letter on the icon, a question-number badge, the answer/reason in the
 tooltip, and previous/next via icon click or `[` / `]` in the tab. It is
 implemented, verified in isolated headless Brave (83/83 unit tests at merge,
-full build, zero new permissions), and merged to `main` on 2026-12-23. The
-current release version is **`0.8.0`**: systematic release versioning was added
+full build, zero new permissions), and merged to `main` on 2026-12-23.
+Systematic release versioning was added
 on `versioning`, bumping the manifest/package from `0.1.0` to `0.2.0` for the
 Qumo rebrand and compact mode, with tests enforcing version-file and changelog
 agreement (86/86 unit tests then). `ui-declutter` replaced the popup's radio
@@ -41,16 +41,48 @@ shortcut hints and WebGPU messages (`src/browser.js`); it is verified with
 profile, merged with tag `v0.7.0`. `long-page-chunking` adds chunked reading and
 summarization of long pages plus Stop during chunked and MCQ work, verified
 with 135/135 unit tests and isolated headless Brave E2E, merged with tag
-`v0.8.0`. The popup remains the normal mode: a 360 px
+`v0.8.0`. `minimal-mode-ui` adds the one-click **Minimal** button in the popup
+header, replaces the mixed Provider select with a **Run on** (**On-device** /
+**API**) toggle, removes the Toolbar dropdown, and refreshes the README, hero
+banners, and screenshots; it is verified with 138/138 unit tests and isolated
+headless Brave E2E, merged with tag `v0.9.0` (the current release version). The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
-mode shows a **Source** selector (**Bundled / Download once**) inside the model
-panel. MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
+mode shows a **Source** selector (**Bundled / Download once**) inside the
+settings panel. MCQ/Auto also read ARIA radio/checkbox groups (Google Forms) and answer
 quiz-only pages from model knowledge. Normal Brave still needs an extension
 reload to pick up the latest changes (the normal profile was not opened or
 reloaded by the agent).
 
 ## Done
+
+- Added the simplified popup UX on `minimal-mode-ui` (v0.9.0): a topbar
+  **Minimal** button outside the settings panel saves `compactMode: true` in
+  `chrome.storage.local`, closes the popup, and leaves toolbar clicks in
+  icon-only MCQ mode; it is disabled while capturing, sending, or while a run
+  is in flight, becomes **Exit Minimal** with a pressed state when Minimal mode
+  is already active, and rolls back with a notice if storage fails. Removed the
+  **Toolbar** dropdown and compact note. Replaced the mixed **Provider** select
+  with a **Run on** segmented control (**On-device** / **API**): On-device
+  shows local Model and Source (only when the selected model is bundled); API
+  reveals the Provider dropdown (OpenAI, OpenRouter, Groq, Ollama (local),
+  Custom API) plus Model, Endpoint, API key, disclosure note, and Save.
+  `lastRemoteProvider` remembers the last API provider when toggling back.
+  Added one compact footer shortcut hint for `Alt+Shift+P` / `Alt+Shift+Q`.
+  Added `test/popup.test.mjs` and updated manifest/model source-hook tests
+  (138/138). Verified in isolated headless Brave on macOS with bundled Qwen3.5
+  4B WebGPU and v0.9.0 build: On-device and API panel states render correctly,
+  the API toggle remembers a Groq draft, **Minimal** is disabled while an
+  answer streams and re-enables after **Stop**, clicking **Minimal** saves
+  `compactMode: true`, closes the popup, and keeps toolbar clicks in icon-only
+  mode; clearing `compactMode` restores `popup.html` and
+  `chrome.action.openPopup()` reopens it. Refreshed the README hero banners to
+  `v0.9.0` with Chromium/optional-API wording, regenerated popup screenshots,
+  removed the obsolete `screenshot-compact.png`, and fixed README issues found
+  in review (provider/toolbar instructions, MCQ output format, storage
+  locations, permission scoping, test counts, bundle sizes, duplicate
+  troubleshooting). Normal Brave, physical Windows, and real API-provider
+  checks remain manual.
 
 - Added long-page chunking on `long-page-chunking` (v0.8.0): `src/chunks.js`
   splits normalized page text into ordered ~8,000-character chunks at
@@ -751,7 +783,7 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## How to test Phase 1 manually
 
-1. Run `npm install` and `npm test` (135 tests). For a bundled build, populate
+1. Run `npm install` and `npm test` (138 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    ~2.27 GB, Qwen3 4B ~2.17 GB, Qwen3 1.7B ~934 MB) or a single model ID; then
    run `npm run build` (full `dist/` ~5.4 GB). For a smaller download-once
@@ -765,15 +797,17 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
    `Page · N chars` (with a `Read in N chunks.` tooltip on multi-chunk pages),
    or `Part of page · N of M chars` for captures past the 60,000-character
    transport cap. Confirm the header
-   model button shows **Qwen3.5 4B**, and clicking it opens the model panel with
-   **Qwen3.5 4B** selected by default and, when bundled, **Bundled** selected
-   in the Source row.
+   shows **Minimal** and the model button beside the mode pills shows
+   **Qwen3.5 4B**; clicking the model button opens the settings panel with
+   **Run on** set to **On-device**, **Qwen3.5 4B** selected, and, when bundled,
+   **Bundled** selected in the Source row; the footer shows the current
+   shortcut hints.
 4. Ask a page question and a general question. Confirm page answers are short
    and grounded, missing page facts return `Not in the page.`, and general
    questions such as `What is 2 + 2?` are still answered.
 5. Open a quiz page with numbered MCQs and click **MCQ**. Confirm
-   `number. option — reason` lines appear, or `Unsure` when the page does not
-   support an option. Open a page with no MCQs and confirm
+   `number. letter. option — reason` lines appear, or `number. Unsure` when the
+   page does not support an option. Open a page with no MCQs and confirm
    `No MCQs found on this page.`
 6. Open a mixed short-answer/MCQ page and click **Auto**. Confirm answers are
    numbered in page order. Open a page with no questions and confirm
@@ -796,33 +830,37 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 12. On a Google Forms quiz, click **MCQ** and confirm clean numbered answers
     (recall-first); on a page with no facts outside the questions, confirm
     answers come from model knowledge with no “the text says” framing.
-13. Open the model panel, set **Toolbar** to **Icon only**, close the popup,
-    and click the pinned Qumo icon on a numbered quiz page. Confirm no popup
+13. Click **Minimal** in the popup header and confirm the popup closes; click
+    the pinned Qumo icon on a numbered quiz page. Confirm no popup
     opens, the badge shows `…` then the answer number, the icon switches to the
     option letter, and the tooltip shows the answer and reason. Click the icon
     to advance (wrapping) and press `[` / `]` to move previous/next; confirm
-    they do nothing while typing in a text field.
-14. In Icon only mode, open a second quiz tab on the same page and confirm it
-    tracks its own position; navigate a tab and confirm its icon resets. Try a
-    page with no MCQs (badge `0`) and a `brave://` page (badge `!`).
-15. Press `Alt+Shift+Q` (`⌥⇧Q`) or switch **Toolbar** back to **Popup**; confirm
-    the old icon-only badges clear and clicking the icon opens the normal popup
-    again. If the shortcut does not respond, set it at
+    they do nothing while typing in a text field. Also confirm **Minimal** is
+    disabled while an answer is generating in the popup.
+14. In Minimal (icon-only) mode, open a second quiz tab on the same page and
+    confirm it tracks its own position; navigate a tab and confirm its icon
+    resets. Try a page with no MCQs (badge `0`) and a `brave://` page (badge
+    `!`).
+15. Press `Alt+Shift+Q` (`⌥⇧Q`) to toggle Minimal mode off, or press
+    `Alt+Shift+P` (`⌥⇧P`) to leave Minimal mode and open the popup directly;
+    confirm the old icon-only badges clear and clicking the icon opens the
+    normal popup again. If a shortcut does not respond, set it at
     `brave://extensions/shortcuts`.
-16. Optional API mode: open the model panel, set **Provider** to an API option,
-    enter a model and key (or use Ollama (local)), press **Save**, and allow
-    the host permission prompt. Confirm the header shows the API model, the
-    status shows `API · <model>`, Ask/MCQ/Auto stream replies, `Stop` cancels,
-    and a wrong key shows `API error 401` in the thread. Switch **Provider**
-    back to **On-device** and confirm the local model reloads and the host
-    permission is removed at `brave://extensions` (site access / permission
-    details).
+16. Optional API mode: open the settings panel, set **Run on** to **API**,
+    choose a **Provider**, enter a model and key (or use Ollama (local)), press
+    **Save**, and allow the host permission prompt. Confirm the header shows
+    the API model, the status shows `API · <model>`, Ask/MCQ/Auto stream replies,
+    `Stop` cancels, and a wrong key shows `API error 401` in the thread. Switch
+    **Run on** back to **On-device** and confirm the local model reloads and
+    the host permission is removed at `brave://extensions` (site access /
+    permission details). Toggle **API** again and confirm the last provider is
+    remembered.
 17. Keyboard shortcuts: press `Alt+Shift+P` (`⌥⇧P`) on a normal page and
-    confirm the Qumo popup opens; in **Icon only** mode confirm it also leaves
+    confirm the Qumo popup opens; in Minimal mode confirm it also leaves
     icon-only mode (badges clear) and opens the popup. Check
     `brave://extensions/shortcuts` lists **Open the Qumo popup** and **Switch
     between the Qumo popup and icon-only mode**, and that the settings panel
-    shows the active shortcut.
+    footer shows the active shortcut hints.
 18. Windows (manual, not run by the agent): on a Windows 10/11 PC, download
     the latest `qumo-v<version>-download-once.zip` release asset from
     `https://github.com/wert-coder/Qumo/releases/latest`, extract it, load the

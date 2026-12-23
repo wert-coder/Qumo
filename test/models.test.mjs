@@ -200,8 +200,8 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /browserInfo\.shortcutsUrl/);
   assert.match(source, /currentBrowser\(\)/);
   assert.match(source, /from '\.\/browser\.js'/);
-  assert.match(source, /shortcutNote\.textContent = openShortcut/);
-  assert.match(source, /providerSelect\.value = providerDraft/);
+  assert.match(source, /shortcutNote\.textContent = hints\.join\(' '\)/);
+  assert.match(source, /providerSelect\.value = isRemoteProvider\(providerDraft\)/);
   assert.match(source, /chrome\.permissions\.request\(\{ origins: \[pattern\] \}\)/);
   assert.match(source, /chrome\.permissions\.contains\(\{ origins: \[pattern\] \}\)/);
   assert.match(source, /modelSourceSelect\.value = modelSource/);

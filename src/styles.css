@@ -79,10 +79,19 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
 }
 
 h1 {
+  flex: none;
   margin: 0;
   font-size: 14.5px;
   font-weight: 650;
@@ -94,9 +103,47 @@ h1 {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 11.5px;
   white-space: nowrap;
+}
+
+#status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.minimal-button {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.minimal-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.minimal-button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.minimal-button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .dot {
@@ -328,8 +375,7 @@ progress::-webkit-progress-value {
   min-height: 28px;
 }
 
-.setting-group .setting-row + .setting-row,
-.setting-row.setting-row-top {
+.setting-group .setting-row + .setting-row {
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
@@ -365,6 +411,46 @@ progress::-webkit-progress-value {
 
 .setting-input {
   padding: 0 7px;
+}
+
+.segmented-control {
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.segment-button {
+  flex: 1 1 0;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.segment-button:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.segment-button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.segment-button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .setting-input::placeholder {
@@ -526,7 +612,9 @@ textarea:focus-visible {
 }
 
 .mode-button:focus-visible,
+.minimal-button:focus-visible,
 .model-button:focus-visible,
+.segment-button:focus-visible,
 .button:focus-visible,
 .link-button:focus-visible,
 .setting-select:focus-visible,
