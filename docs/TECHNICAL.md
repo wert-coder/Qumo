@@ -106,8 +106,12 @@ Current release: **v0.12.5** (2026-12-24), with matching `package.json`,
   HTTP 404 was observed in Brave).
 - Independent checks in Edge, Vivaldi, Opera, and Chromium, and a human visual
   pass in light/dark themes.
-- Prompt-injection resistance with adversarial pages (instructions and unit
-  tests exist, but no adversarial browser test).
+- Prompt-injection resistance in a real-model run: the local sample site in
+  [`examples/prompt-injection/`](../examples/prompt-injection/README.md) has
+  ten adversarial/control pages, and all ten capture with the expected
+  `Page · N chars` counts in isolated headless Chrome 159 with Qumo v0.12.5.
+  Answering the attacks with real Cloudflare Workers AI or an on-device model
+  and scoring Pass/Fail on the index remains a manual check.
 - Benchmark figures are sample results from fixed pages, not an accuracy
   guarantee.
 

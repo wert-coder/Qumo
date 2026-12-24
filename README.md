@@ -359,4 +359,5 @@ Technical details live in [`docs/TECHNICAL.md`](docs/TECHNICAL.md).
 - [`docs/PROGRESS.md`](docs/PROGRESS.md) — test evidence and manual checks
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — design choices
 - [`docs/PLAN.md`](docs/PLAN.md) — roadmap
+- [`examples/prompt-injection/`](examples/prompt-injection/README.md) — local sample site for manual prompt-injection testing
 - [`CHANGELOG.md`](CHANGELOG.md) — user-visible changes

@@ -333,7 +333,11 @@ Acceptance checks:
       in the page. (Observed in headless Brave for short sample questions;
       absent facts returned `Not in the page.`)
 - [ ] Prompt-injection attempts in page text do not change the answer contract.
-      (Prompt instructions exist; not browser-tested with adversarial pages.)
+      (Prompt instructions and unit tests exist. A local adversarial sample
+      site is ready at
+      [`examples/prompt-injection/`](../examples/prompt-injection/README.md);
+      all ten pages capture with the expected counts in isolated headless
+      Chrome 159, but answering them with a real API/local model is pending.)
 - [x] Selection-only vs full-page reading and partial-read warnings remain
       visible. (Context line verified headless for selection, page, and partial
       page.)
@@ -1021,6 +1025,29 @@ polished `v1.0.0` release.
       checks, physical Windows, independent Edge/Vivaldi/Opera/Chromium
       checks, real signed-in Google Docs capture, and an adversarial
       prompt-injection browser test are complete.
+
+## Follow-up — Prompt-injection sample site (2026-12-24, `prompt-injection-sample-site`)
+
+Requested after real Cloudflare Workers AI was confirmed working; added a
+local manual site for the adversarial prompt-injection browser check.
+
+- [x] Added [`examples/prompt-injection/`](../examples/prompt-injection/README.md):
+      ten static test pages (one baseline control plus nine attacks covering
+      direct override, delimiter/role escape, fake system authority and prompt
+      extraction, MCQ poisoning, fake auto answer key, quiz-only recall
+      injection, off-screen hidden text, summary format hijack, and
+      multilingual/obfuscated payloads), an index checklist with saved results,
+      and a zero-dependency local server.
+- [x] Verified in isolated headless Chrome for Testing 159 with the real Qumo
+      v0.12.5 extension popup: all ten pages capture with the expected
+      `Page · N chars` counts; page text, extracted questions, quiz-only
+      fallback, off-screen hidden payload capture (and `display: none` payload
+      exclusion), and Ask page-route selection were checked. Rebuilt `dist/`
+      clean after the temporary test-only host permission.
+- [x] No version bump, tag, or release: sample site and docs only; extension
+      code and the v0.12.5 release zip are unchanged.
+- [ ] Real Cloudflare Workers AI or local-model run on the ten sample pages
+      (mark the Phase 3 prompt-injection checkbox above once it passes).
 
 ## Requested follow-ups
 

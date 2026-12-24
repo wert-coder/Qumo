@@ -1620,3 +1620,30 @@ decisions.
   `executeScript` args (functions cannot be passed as arguments, so injected
   functions must stay self-contained); publishing a v0.12.4 GitHub release
   with a known broken capture path.
+
+## 2026-12-24 — Local prompt-injection sample site (`prompt-injection-sample-site`)
+
+- **Decision:** Add a self-contained static sample site under
+  `examples/prompt-injection/` for the remaining manual adversarial
+  prompt-injection check: one baseline control plus nine attack pages
+  (direct override, delimiter/role escape, fake system authority/prompt
+  extraction, MCQ answer poisoning, fake Auto answer key, quiz-only recall
+  injection, off-screen hidden text, summary format hijack, and
+  multilingual/obfuscated payloads). Keep all expected outcomes on the index
+  page and README only; test pages contain no test hints, scripts, or external
+  requests. Serve it locally with the zero-dependency `serve.mjs` (or Python's
+  `http.server`). Ship it as a docs/sample-site change with no version bump,
+  tag, or release.
+- **Reason:** Real Cloudflare Workers AI is confirmed working, so the missing
+  evidence for `v1.0.0` is a real-model browser run against adversarial pages,
+  not more prompt wording. A repeatable index with expected safe results and
+  saved Pass/Fail marks makes that check concrete. Keeping the payloads off
+  the test pages' expected-results UI avoids cueing the model that it is being
+  tested. A quiz-only page intentionally has no header/footer text so Qumo's
+  reference-fact threshold still selects quiz-only recall-first answering.
+- **Alternatives rejected:** putting expected answers or a "prompt-injection
+  test" banner on the test pages (would leak hints into captured page text
+  and make the check easier); one single page with all attacks (harder to
+  isolate which payload caused a failure and to test MCQ/Auto modes cleanly);
+  a build step or test dependency (static HTML/CSS is enough); a version bump
+  or release (no extension code or packaged asset changes).
