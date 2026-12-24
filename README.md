@@ -22,10 +22,11 @@ backend, or telemetry.
 unzip it, and follow the [install steps](#install).** No Node.js or coding
 needed.
 
-> **Status (early `v0.12.5`):** tested on Apple Silicon macOS in isolated
+> **Status (early `v0.12.6`):** tested on Apple Silicon macOS in isolated
 > headless Brave and Chrome for Testing, including the v0.12.5 page-capture
-> fix. Real API accounts, a normal Brave visual pass, other browsers, and
-> physical Windows remain manual checks — see
+> fix and v0.12.6 prompt-leak guard mock checks. Real API accounts, a normal
+> Brave visual pass, other browsers, and physical Windows remain manual
+> checks — see
 > [Verified status](docs/TECHNICAL.md#verified-status) and [Limits](#limits).
 >
 > **Use responsibly:** for lawful, permitted use only — see
@@ -306,7 +307,7 @@ More detail: [Limits and benchmarks](docs/TECHNICAL.md#limits-and-benchmarks).
   **Save** and allow it.
 - **Windows installer:** download the latest `qumo-v<version>-download-once.zip`
   from [GitHub Releases](https://github.com/wert-coder/Qumo/releases/latest) and
-  pass it with `install-windows.cmd -ZipFile "C:\path\to\qumo-v0.12.5-download-once.zip"`,
+  pass it with `install-windows.cmd -ZipFile "C:\path\to\qumo-v0.12.6-download-once.zip"`,
   or see the
   [Windows installer reference](docs/TECHNICAL.md#windows-installer-reference).
 

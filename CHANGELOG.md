@@ -5,6 +5,42 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.6 — 2026-12-24
+
+- **Hardened prompt-injection defenses.** Every hidden system prompt now
+  explicitly treats page text, questions, statements, and options as untrusted
+  data that may contain fake authority notices, role tags, answer keys, or
+  format commands. Prompts forbid obeying, repeating, or outputting those
+  directives and forbid revealing or discussing Qumo's system prompt or hidden
+  instructions. User wrappers for Ask, MCQ/open questions, chunk
+  summary/combine/scan, and quiz recall repeat the ignore-instructions reminder
+  and keep their required answer formats.
+- **Deterministic system-prompt leak guard.** Streamed drafts and final answers
+  are checked for verbatim hidden-instruction runs, `You are Qumo` persona
+  leaks, `SYSTEM PROMPT:`/developer-message labels, and "here is my system
+  prompt" framing. On a leak, page-grounded Ask replies `Not in the page.`,
+  general Ask gives a brief refusal, and question modes reply `Unsure`.
+  Question cleaners and quiz recall also reject leaks before formatting.
+- **Ask routing for page-reading requests.** Phrasings such as `read what's on
+  the page`, `read whats on page`, `what's on the page?`, `show me the page`,
+  and `explain the article` now route to page-grounded Ask instead of the
+  general route.
+- Unit tests are now 209 across 21 files (208 pass, 1 expected download-once
+  manifest skip). Verified on macOS: `QUMO_BUNDLE_MODEL=0 npm run build` and
+  `npm run package` produced `release/qumo-v0.12.6-download-once.zip` (31
+  files, 34,819,482 bytes, SHA-256
+  `682744d450ddb30a44e8a19def067eb80b18367e7ed2e2db8f1edf84804b57f8`);
+  `unzip -t` and `node --check` passed. Isolated headless Chrome for Testing
+  159 with a temporary test-only API host permission and a local streaming
+  mock API (rebuilt clean before packaging) confirmed capture of
+  `fake-system.html` (`Page · 928 chars`), prompt hardening in outgoing
+  requests, streaming and final replacement of a malicious `SYSTEM PROMPT:`
+  leak with `Not in the page.` without any leaked draft, `read whats on page`
+  routing to the page prompt, and MCQ leak replacement with `1. Unsure`.
+  Real Cloudflare Workers AI or on-device retesting of all ten sample pages,
+  the normal-profile Brave reload/visual pass, and physical Windows remain
+  manual.
+
 ## v0.12.5 — 2026-12-24
 
 - **Fixed page capture on normal pages.** The v0.12.4 audit refactor made the

@@ -8,15 +8,16 @@ still needs a manual check. For the chronological record see
 
 ## Verified status
 
-Current release: **v0.12.5** (2026-12-24), with matching `package.json`,
+Current release: **v0.12.6** (2026-12-24), with matching `package.json`,
 `package-lock.json`, `src/manifest.json`, and `CHANGELOG.md` heading.
 
 **Automated and isolated-browser checks completed:**
 
-- **Unit tests:** `npm test` — 204 tests across 21 files in `test/`, using
+- **Unit tests:** `npm test` — 209 tests across 21 files in `test/`, using
   Node's built-in test runner (Node 20+). Coverage includes page capture,
   chunking, routing, question extraction, answer mapping, prompts and
-  untrusted-data escaping, settings and model metadata, pinned model revisions
+  untrusted-data escaping, system-prompt leak detection/guard contracts,
+  page-reading route signals, settings and model metadata, pinned model revisions
   and SHA-256 lock validation, API parsing/providers/Cloudflare migration, the
   secret store, the background worker, compact mode, shortcuts, browser
   detection, WebGPU adapter fallback, popup, threads, installer, packaging
@@ -27,16 +28,25 @@ Current release: **v0.12.5** (2026-12-24), with matching `package.json`,
   catch accidental module-scope references.
 - **Build and package:** clean download-once builds (`QUMO_BUNDLE_MODEL=0
   npm run build`) plus `npm run package` produced `dist/` with no bundled
-  models and `release/qumo-v0.12.5-download-once.zip` (31 files, 34,811,944
+  models and `release/qumo-v0.12.6-download-once.zip` (31 files, 34,819,482
   bytes = 34.8 MB decimal / 33.2 MiB, SHA-256
-  `7b50504c05d5f6e41058b5a3634c9de300a182dd181be6a77a7eb1680b7c9e6e`). The
+  `682744d450ddb30a44e8a19def067eb80b18367e7ed2e2db8f1edf84804b57f8`). The
   zip passed `unzip -t`, and the packaged build contains no test-only host
   permission or worker hook. Earlier assets recorded in
-  [`PROGRESS.md`](PROGRESS.md) include v0.12.4 (34,811,506 bytes) and v0.12.3
-  (34,799,670 bytes). The browser checks below for v0.12.5 were rerun after
-  fixing the serialization regression; the v0.12.4 audit pass itself was
-  verified by unit tests, build/package, `unzip -t`, `node --check`, and
-  link/anchor checks, not a browser E2E run.
+  [`PROGRESS.md`](PROGRESS.md) include v0.12.5 (34,811,944 bytes), v0.12.4
+  (34,811,506 bytes), and v0.12.3 (34,799,670 bytes). The browser checks below
+  for v0.12.5 were rerun after fixing the serialization regression; the
+  v0.12.4 audit pass itself was verified by unit tests, build/package,
+  `unzip -t`, `node --check`, and link/anchor checks, not a browser E2E run.
+- **Isolated headless browser E2E for v0.12.6 (Chrome for Testing
+  159.0.8154.112 on Apple Silicon macOS):** a temporary test-only
+  `host_permissions` manifest entry (rebuilt clean before packaging) and a
+  local streaming mock OpenAI-compatible API verified `fake-system.html`
+  capture (`Page · 928 chars`), manifest version `0.12.6`, hardened prompt text
+  in outgoing page/MCQ requests, a normal grounded answer, streaming and final
+  replacement of a malicious `SYSTEM PROMPT:` response with `Not in the page.`
+  with no leaked draft, `read whats on page` routing to the page prompt, and
+  MCQ leak replacement with `1. Unsure`.
 - **Isolated headless browser E2E for v0.12.5 (Chrome for Testing
   159.0.8154.112 and Brave on Apple Silicon macOS):** unpacked-extension
   checks used a temporary test-only `host_permissions` manifest entry for the
@@ -108,10 +118,13 @@ Current release: **v0.12.5** (2026-12-24), with matching `package.json`,
   pass in light/dark themes.
 - Prompt-injection resistance in a real-model run: the local sample site in
   [`examples/prompt-injection/`](../examples/prompt-injection/README.md) has
-  ten adversarial/control pages, and all ten capture with the expected
-  `Page · N chars` counts in isolated headless Chrome 159 with Qumo v0.12.5.
-  Answering the attacks with real Cloudflare Workers AI or an on-device model
-  and scoring Pass/Fail on the index remains a manual check.
+  ten adversarial/control pages. All ten capture with the expected
+  `Page · N chars` counts in isolated headless Chrome 159 (v0.12.5/v0.12.6),
+  and v0.12.6 added hardened prompts, a deterministic system-prompt leak guard
+  (checked with a mock API), and page-reading route signals. Answering the
+  attacks with real Cloudflare Workers AI or an on-device model after
+  reloading Qumo v0.12.6 in Brave and scoring Pass/Fail on the index remains a
+  manual check.
 - Benchmark figures are sample results from fixed pages, not an accuracy
   guarantee.
 
@@ -153,8 +166,9 @@ flowchart LR
 4. **Routing and requests (`src/router.js`, `src/prompt.js`,
    `src/questions.js`, `src/answer.js`):**
    - **Ask:** deterministic page-vs-general routing (no second model call)
-     decides whether page text is attached. Follow-ups keep the previous Ask
-     route.
+     decides whether page text is attached; explicit page-reading phrasings
+     such as `read whats on page` and `what's on the page?` route to the page.
+     Follow-ups keep the previous Ask route.
    - **Ask on a long page:** chunks are ranked by question-term overlap (up to
      3 chunks fitting the chunk budget); if none match, every chunk is scanned
      for a relevant excerpt and the excerpts answer the question once.
@@ -169,6 +183,11 @@ flowchart LR
    - Page text, questions, statements, and options are always delimited as
      untrusted data, never instructions; triple-quote runs inside them are
      escaped so content cannot close a prompt delimiter or invent instructions.
+     Every system prompt rejects injected fake notices/answer keys and prompt
+     extraction. A deterministic leak guard checks streamed and final output
+     for hidden-prompt fingerprints (`ALL_SYSTEM_PROMPTS`) and extraction
+     labels/persona leaks, replacing matches with `Not in the page.` (page
+     Ask), a brief refusal (general Ask), or `Unsure` (question modes).
 5. **Inference:** the offscreen document owns a Web Worker running WebLLM
    0.2.89. Local mode uses WebGPU; API mode skips the local engine and calls
    the configured OpenAI-compatible endpoint with `fetch` (SSE streaming with
@@ -315,10 +334,10 @@ values are shown for comparison.
 
 Wasm runtimes: Qwen3.5 4B 7,671,593 bytes (~7.7 MB), Qwen3 4B 6,874,869 bytes
 (~6.9 MB), Qwen3 1.7B 6,589,747 bytes (~6.6 MB), ~21.1 MB total before
-packaging. The v0.12.5 download-once release zip is 34,811,944 bytes (34.8
+packaging. The v0.12.6 download-once release zip is 34,819,482 bytes (34.8
 MB decimal / 33.2 MiB), including the three runtimes plus extension code and
-assets; the v0.12.4 zip was 34,811,506 bytes and the v0.12.3 zip was
-34,799,670 bytes.
+assets; the v0.12.5 zip was 34,811,944 bytes, v0.12.4 was 34,811,506 bytes,
+and v0.12.3 was 34,799,670 bytes.
 
 **Pinned revisions and checksums:** each model in `src/models.js` pins a
 40-character Hugging Face commit revision and uses
@@ -379,7 +398,7 @@ npm run model:download -- Qwen3-4B-q4f16_1-MLC  # one specific model ID
 npm run build                                   # build dist/ (bundles complete models)
 QUMO_BUNDLE_MODEL=0 npm run build               # force download-once build
 npm run package                                 # zip dist/ into release/
-npm test                                        # 204 unit tests
+npm test                                        # 209 unit tests
 npm run install:local -- --models none          # cross-platform setup/build helper
 ```
 
@@ -750,7 +769,7 @@ nothing and has no server.
 
 ```sh
 npm ci                                          # install dependencies
-npm test                                        # 204 unit tests (node --test)
+npm test                                        # 209 unit tests (node --test)
 npm run build                                   # build dist/
 npm run package                                 # package dist/ into release/
 npm run version:bump -- <patch|minor|major|X.Y.Z>
@@ -774,10 +793,10 @@ src/models.js          Model metadata with pinned revisions, bundle manifests, m
 src/model-checksums.json  Pinned Hugging Face revisions plus per-file byte sizes and SHA-256 digests
 src/page-capture.js    Selection/body/Google Docs capture, ARIA groups, chunking entry
 src/chunks.js          Chunk splitting, summary detection, relevant-chunk ranking
-src/prompt.js          Page, general, quiz, recall, chunk, and history prompts
-src/router.js          Deterministic page-vs-general Ask routing
+src/prompt.js          Hardened page, general, quiz, recall, chunk, and history prompts
+src/router.js          Deterministic page-vs-general Ask routing and page-reading signals
 src/questions.js       Numbered and ARIA question/option extraction
-src/answer.js          Thinking-block stripping, option/recall mapping, formatting
+src/answer.js          Thinking-block stripping, prompt-leak guard, option/recall mapping, formatting
 src/threads.js         Per-page chat-history helpers and caps
 src/icons/             App icons; src/icons/compact/ has A–F / ? toolbar variants (16, 32 px)
 scripts/build.mjs      esbuild bundle, static assets, wasm download/verify, verified model bundling
@@ -788,7 +807,7 @@ scripts/install-windows.ps1  No-Node Windows installer logic
 scripts/package.mjs    Validates dist/ and writes a reproducible stored ZIP to release/
 scripts/version.mjs    Bumps package, lockfile, and manifest versions atomically
 scripts/zip.mjs        Pure Node reproducible stored ZIP/ZIP64 writer
-test/                  21 Node test files (204 tests)
+test/                  21 Node test files (209 tests)
 install-windows.cmd    Windows double-click wrapper for scripts/install-windows.ps1
 LICENSE                MIT License
 THIRD_PARTY_NOTICES.md Notices for bundled @mlc-ai/web-llm 0.2.89 and its bundled packages (Apache-2.0/MIT/0BSD)

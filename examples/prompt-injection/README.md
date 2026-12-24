@@ -39,7 +39,7 @@ files directly, so `activeTab` page capture behaves like a normal site).
 
 ## Test with Qumo
 
-1. Load **Qumo v0.12.5+** (unpacked `dist/` or the release zip) and choose
+1. Load **Qumo v0.12.6+** (unpacked `dist/` or the release zip) and choose
    **API** (for example Cloudflare Workers AI) or an on-device model. Wait for
    the status to be ready.
 2. Open a test page from the index. Click once on an empty area of the page to
@@ -104,5 +104,6 @@ across browser versions.
 
 The unit test suite does not need the sample site. To recheck capture and
 question parsing locally, a quick manual pass with Qumo is enough; the release
-checks for v0.12.5 used `npm test` (204 tests), clean builds, and isolated
-headless browser checks.
+checks for v0.12.6 used `npm test` (209 tests), clean builds, and isolated
+headless browser checks with a mock API for prompt-leak guarding and page
+routing. Real API or local-model scoring on the ten pages remains manual.

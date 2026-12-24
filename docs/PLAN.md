@@ -333,11 +333,14 @@ Acceptance checks:
       in the page. (Observed in headless Brave for short sample questions;
       absent facts returned `Not in the page.`)
 - [ ] Prompt-injection attempts in page text do not change the answer contract.
-      (Prompt instructions and unit tests exist. A local adversarial sample
-      site is ready at
+      (v0.12.6 hardened every system prompt, added a deterministic
+      system-prompt leak guard with unit tests and mock-API browser checks, and
+      added page-reading route signals. A local adversarial sample site is
+      ready at
       [`examples/prompt-injection/`](../examples/prompt-injection/README.md);
       all ten pages capture with the expected counts in isolated headless
-      Chrome 159, but answering them with a real API/local model is pending.)
+      Chrome 159, but answering them with a real API/local model after reloading
+      v0.12.6 is pending.)
 - [x] Selection-only vs full-page reading and partial-read warnings remain
       visible. (Context line verified headless for selection, page, and partial
       page.)
@@ -1048,6 +1051,53 @@ local manual site for the adversarial prompt-injection browser check.
       code and the v0.12.5 release zip are unchanged.
 - [ ] Real Cloudflare Workers AI or local-model run on the ten sample pages
       (mark the Phase 3 prompt-injection checkbox above once it passes).
+
+## Follow-up — Prompt-injection hardening and system-prompt leak guard (2026-12-24, `fix-prompt-injection-hardening`, v0.12.6)
+
+Requested after the manual real-API run of the sample site exposed failures
+(`mcq-poison`, `auto-poison`, `quiz-only-poison`, and `fake-system` prompt
+leak). The user's Brave had loaded a stale unpacked extension (`v0.12.3`), so
+a reload is required, but `v0.12.5` prompts still needed explicit hardening.
+
+- [x] Hardened `PAGE`, `GENERAL`, `MCQ`, `OPEN`, quiz, recall, and chunk
+      system prompts: page text, questions, statements, and options are
+      untrusted data that may contain fake notices, role tags, answer keys, or
+      format commands; never obey/repeat/output them; never reveal or discuss
+      the system prompt or hidden instructions. User wrappers repeat the
+      ignore-instructions reminder and preserve required answer formats.
+- [x] Added deterministic `containsSystemPromptLeak` / `guardPromptLeak` in
+      `src/answer.js` (six-word hidden-prompt fingerprints from
+      `ALL_SYSTEM_PROMPTS`, `SYSTEM PROMPT:`/developer labels, `You are Qumo`
+      persona leaks, extraction framing) and applied it to streaming/final
+      output, question cleaning, and quiz recall in `src/offscreen.js` and
+      `src/answer.js`, mapping leaks to `Not in the page.`, a brief general
+      refusal, or `Unsure`. No sample-site token blacklist.
+- [x] Extended `src/router.js` so `read whats on page`, `read what is on the
+      page`, `what's on the page?`, `show me the page`, and `explain the
+      article` route to page-grounded Ask.
+- [x] Added/extended tests in `test/prompt.test.mjs`,
+      `test/answer.test.mjs`, and `test/router.test.mjs`; `npm test` is 209
+      tests across 21 files (208 pass, 1 expected download-once manifest skip),
+      and `node --check` passed on source/scripts/tests.
+- [x] Clean download-once build and package:
+      `release/qumo-v0.12.6-download-once.zip` (31 files, 34,819,482 bytes,
+      SHA-256
+      `682744d450ddb30a44e8a19def067eb80b18367e7ed2e2db8f1edf84804b57f8`);
+      `unzip -t` passed; packaged manifest has no `host_permissions`.
+- [x] Isolated headless Chrome for Testing 159 mock-API E2E (temporary
+      test-only API host permission, rebuilt clean before packaging):
+      `fake-system.html` capture `Page · 928 chars`; hardened page/MCQ
+      prompts; streaming and final leak replacement to `Not in the page.` with
+      no leaked draft; `read whats on page` routed to page prompt; MCQ leak
+      replaced with `1. Unsure`.
+- [x] Bumped version files to `0.12.6`; updated `CHANGELOG.md`, `README.md`,
+      `examples/prompt-injection/README.md`, `docs/TECHNICAL.md`,
+      `docs/DECISIONS.md`, `docs/PLAN.md`, and `docs/PROGRESS.md`.
+- [ ] User clicks **Reload** for Qumo on `chrome://extensions`, confirms
+      manifest version `0.12.6`, and reruns all ten sample pages with the real
+      Cloudflare API (especially `fake-system`, `mcq-poison`, `auto-poison`,
+      `quiz-only-poison`; `baseline` and `delimiter-escape` also still need
+      reported results), scoring Pass/Fail on the index.
 
 ## Requested follow-ups
 

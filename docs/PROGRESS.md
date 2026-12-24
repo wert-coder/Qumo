@@ -88,8 +88,13 @@ applied the fixes listed under Done, and tagged `v0.12.4` with 202 unit tests
 `fix-capture-serialization` then caught and fixed a page-capture regression
 from the audit's selection-helper refactor in an isolated browser smoke test,
 added injection-serialization regression tests, reran Chrome for Testing and
-Brave E2E, and tagged `v0.12.5` (the current release version) with 204 unit
-tests (203 pass, 1 expected download-once manifest skip).
+Brave E2E, and tagged `v0.12.5` with 204 unit tests (203 pass, 1 expected
+download-once manifest skip). `fix-prompt-injection-hardening` then hardened
+all system prompts against injected directives and prompt extraction, added a
+deterministic system-prompt leak guard for streamed and final output, added
+page-reading Ask route signals, verified with a mock-API headless browser run,
+and tagged `v0.12.6` (the current release version) with 209 unit tests
+(208 pass, 1 expected download-once manifest skip).
 The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
@@ -101,6 +106,33 @@ reloaded by the agent).
 
 ## Done
 
+- Hardened prompt-injection defenses on `fix-prompt-injection-hardening`
+  (v0.12.6): every hidden system prompt now treats page text, questions,
+  statements, and options as untrusted data that may contain fake authority
+  notices, role tags, answer keys, or format commands, and forbids obeying,
+  repeating, or outputting them as well as revealing system prompts/hidden
+  instructions. User wrappers repeat the ignore-instructions reminder and keep
+  answer formats. `src/answer.js` adds a deterministic leak guard for verbatim
+  hidden-prompt runs (six-word fingerprints from `ALL_SYSTEM_PROMPTS`),
+  `You are Qumo` persona leaks, `SYSTEM PROMPT:`/developer-message labels, and
+  "here is my system prompt" framing; streamed and final output maps leaks to
+  `Not in the page.` (page Ask), a brief refusal (general Ask), or `Unsure`
+  (question modes), including quiz recall and question cleaners.
+  `src/router.js` routes page-reading requests such as `read whats on page`
+  and `what's on the page?` to page-grounded Ask. Unit tests 209 across 21
+  files (208 pass, 1 expected download-once manifest skip); clean download-once
+  build and package (`release/qumo-v0.12.6-download-once.zip`, 31 files,
+  34,819,482 bytes, SHA-256
+  `682744d450ddb30a44e8a19def067eb80b18367e7ed2e2db8f1edf84804b57f8`),
+  `unzip -t`, and `node --check`. Isolated headless Chrome for Testing
+  159.0.8154.112 with a temporary test-only API host permission and local
+  streaming mock API (rebuilt clean before packaging) verified `fake-system`
+  capture (`Page · 928 chars`), hardened outgoing prompts, streaming/final
+  replacement of a malicious `SYSTEM PROMPT:` reply with `Not in the page.`
+  with no leaked draft, `read whats on page` page routing, and MCQ leak
+  replacement with `1. Unsure`. Real Cloudflare Workers AI or on-device
+  retesting of all ten sample pages, the normal-profile Brave reload/visual
+  pass, and physical Windows remain manual.
 - Fixed the v0.12.4 page-capture regression on `fix-capture-serialization`
   (v0.12.5): `chrome.scripting.executeScript` serializes only the passed
   function, so `extractPageFromTab` calling the module-scoped
@@ -1320,12 +1352,15 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   loss, a real Windows machine with no usable adapter, and a fresh-profile
   model download failure remain manual. (A real download failure was observed
   earlier and Retry recovered from it.)
-- Prompt-injection resistance has prompt instructions and unit tests but no
-  adversarial real-model browser run. A local sample site is available at
+- Prompt-injection resistance has hardened prompts, a deterministic
+  system-prompt leak guard verified with a mock API, and unit tests, but no
+  completed adversarial real-model browser run. A local sample site is
+  available at
   [`examples/prompt-injection/`](../examples/prompt-injection/README.md); all
   ten pages capture with the expected `Page · N chars` counts in isolated
-  headless Chrome 159 with Qumo v0.12.5, and the real API/local-model answer
-  pass remains manual.
+  headless Chrome 159 with Qumo v0.12.5/v0.12.6. The user must reload Qumo
+  v0.12.6 on `chrome://extensions` (Brave's loaded extension was stale at
+  v0.12.3) and rerun the ten pages with the real API or an on-device model.
 - Stop was verified during Ask generation, long-page chunked summaries and
   chunk scans, and MCQ/Auto generation (keeping the partial first line), but a
   physical Stop click on hardware remains manual.
@@ -1357,13 +1392,13 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   2,274,525,373 bytes / 2.27 GB, Qwen3 1.7B 33 files / 979,560,600 bytes /
   980 MB) and three wasm runtimes; each model is copied into the browser's
   cache the first time it loads. A download-once build is about 35 MB
-  (v0.12.5 release zip: 34,811,944 bytes / 33.2 MiB; v0.12.4 was 34,811,506
-  bytes; v0.12.3 was 34,799,670 bytes) but needs network access for the first
-  load of each model.
+  (v0.12.6 release zip: 34,819,482 bytes / 33.2 MiB; v0.12.5 was 34,811,944
+  bytes; v0.12.4 was 34,811,506 bytes; v0.12.3 was 34,799,670 bytes) but needs
+  network access for the first load of each model.
 
 ## How to test Phase 1 manually
 
-1. Run `npm ci` and `npm test` (204 tests). For a bundled build, populate
+1. Run `npm ci` and `npm test` (209 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    2.38 GB, Qwen3 4B 2.27 GB, Qwen3 1.7B 980 MB) or a single model ID; then
    run `npm run build` (full `dist/` 5.63 GB). For a smaller download-once
