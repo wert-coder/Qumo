@@ -979,7 +979,48 @@ polish every verified issue.
       version files to `0.12.4`.
 - [ ] Browser E2E rerun for the audit changes, real provider calls with real
       tokens, normal-profile Brave visual/shortcut checks, and physical
-      Windows verification remain manual.
+      Windows verification remain manual. (The v0.12.5 follow-up below reran
+      capture/API/MCQ/Minimal E2E after fixing the serialization regression;
+      the real-provider, normal-profile, hardware, independent-browser, real
+      Google Docs, and adversarial prompt-injection checks remain manual.)
+
+## Follow-up — v0.12.4 recheck and v0.12.5 capture hotfix (2026-12-24, `fix-capture-serialization`, v0.12.5)
+
+Requested: recheck the repository after v0.12.4 and decide whether to push a
+polished `v1.0.0` release.
+
+- [x] Re-ran `npm ci`, `npm test`, `node --check`, download-once build/package,
+      deterministic ZIP comparison, `unzip -t`, docs links/anchors, and JSON
+      parsing; then ran an isolated browser smoke test that exposed the
+      v0.12.4 regression (`extractPageFromTab` called module-scoped
+      `readSelectionFromTab`, which is absent after `executeScript`
+      serialization, so page capture returned no text).
+- [x] Inlined selection handling in `extractPageFromTab`; added regression
+      tests that serialize and execute the injected capture functions and
+      compact key listener via `Function` so outer-scope references fail;
+      rebuilt download-once.
+- [x] Rechecked isolated headless Chrome for Testing 159.0.8154.112 and Brave
+      against local mock endpoints with a temporary test-only
+      `host_permissions` manifest entry (clean rebuild before packaging):
+      page capture (`Page · 917 chars`), selection capture/recapture
+      (`Selection · 11 chars`), API save/connection test, Ask with page text,
+      MCQ from structured ARIA options, Escape panel close/focus restore, and
+      Minimal mode popup close, action auto-solve, toolbar title/badge, and
+      exit restore.
+- [x] Tests 204 across 21 files (203 pass, 1 expected download-once manifest
+      skip); `QUMO_BUNDLE_MODEL=0 npm run build` and `npm run package`
+      produced `release/qumo-v0.12.5-download-once.zip` (31 files 34,811,944
+      bytes, SHA-256
+      `7b50504c05d5f6e41058b5a3634c9de300a182dd181be6a77a7eb1680b7c9e6e`);
+      `unzip -t`, `node --check`, and docs link/anchor checks passed.
+- [x] Bumped version files to `0.12.5`; updated `CHANGELOG.md`, `README.md`,
+      `docs/TECHNICAL.md`, `docs/DECISIONS.md`, `docs/PLAN.md`, and
+      `docs/PROGRESS.md`.
+- [ ] `v1.0.0` deferred until real API accounts/calls, the real optional
+      host-permission prompt, normal-profile Brave visual/shortcut/**Stop**
+      checks, physical Windows, independent Edge/Vivaldi/Opera/Chromium
+      checks, real signed-in Google Docs capture, and an adversarial
+      prompt-injection browser test are complete.
 
 ## Requested follow-ups
 

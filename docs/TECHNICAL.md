@@ -8,12 +8,12 @@ still needs a manual check. For the chronological record see
 
 ## Verified status
 
-Current release: **v0.12.4** (2026-12-24), with matching `package.json`,
+Current release: **v0.12.5** (2026-12-24), with matching `package.json`,
 `package-lock.json`, `src/manifest.json`, and `CHANGELOG.md` heading.
 
 **Automated and isolated-browser checks completed:**
 
-- **Unit tests:** `npm test` — 202 tests across 21 files in `test/`, using
+- **Unit tests:** `npm test` — 204 tests across 21 files in `test/`, using
   Node's built-in test runner (Node 20+). Coverage includes page capture,
   chunking, routing, question extraction, answer mapping, prompts and
   untrusted-data escaping, settings and model metadata, pinned model revisions
@@ -21,19 +21,35 @@ Current release: **v0.12.4** (2026-12-24), with matching `package.json`,
   secret store, the background worker, compact mode, shortcuts, browser
   detection, WebGPU adapter fallback, popup, threads, installer, packaging
   (including reproducible ZIP output), version bumping, and the MIT
-  license/third-party notices.
+  license/third-party notices. `test/page-capture.test.mjs` and
+  `test/compact.test.mjs` also execute the injected `chrome.scripting`
+  functions and the compact key listener after `Function` serialization to
+  catch accidental module-scope references.
 - **Build and package:** clean download-once builds (`QUMO_BUNDLE_MODEL=0
   npm run build`) plus `npm run package` produced `dist/` with no bundled
-  models and the release assets `release/qumo-v0.12.3-download-once.zip` (31
-  files, 34,799,670 bytes) and `release/qumo-v0.12.4-download-once.zip` (31
-  files, 34,811,506 bytes = 34.8 MB decimal / 33.2 MiB, SHA-256
-  `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`). Both
-  passed `unzip -t`, and the packaged builds contain no test-only host
-  permission or worker hook. Checksums are recorded in
-  [`PROGRESS.md`](PROGRESS.md). The browser checks below were run for earlier
-  releases; the v0.12.4 audit pass was verified by unit tests, build/package,
-  `unzip -t`, `node --check`, and link/anchor checks, not a new browser E2E
-  run.
+  models and `release/qumo-v0.12.5-download-once.zip` (31 files, 34,811,944
+  bytes = 34.8 MB decimal / 33.2 MiB, SHA-256
+  `7b50504c05d5f6e41058b5a3634c9de300a182dd181be6a77a7eb1680b7c9e6e`). The
+  zip passed `unzip -t`, and the packaged build contains no test-only host
+  permission or worker hook. Earlier assets recorded in
+  [`PROGRESS.md`](PROGRESS.md) include v0.12.4 (34,811,506 bytes) and v0.12.3
+  (34,799,670 bytes). The browser checks below for v0.12.5 were rerun after
+  fixing the serialization regression; the v0.12.4 audit pass itself was
+  verified by unit tests, build/package, `unzip -t`, `node --check`, and
+  link/anchor checks, not a browser E2E run.
+- **Isolated headless browser E2E for v0.12.5 (Chrome for Testing
+  159.0.8154.112 and Brave on Apple Silicon macOS):** unpacked-extension
+  checks used a temporary test-only `host_permissions` manifest entry for the
+  test page and local mock endpoint (headless `Extensions.triggerAction` does
+  not grant optional host permissions interactively) and a clean rebuild
+  before packaging. Chrome ran the full API, selection, and Minimal-mode
+  suites; Brave ran the API flow. They covered page capture
+  (`Page · 917 chars`), selection capture and recapture (`Selection · 11
+  chars`), API save and connection test, Ask with page text, MCQ from
+  structured ARIA radiogroup options (question and options present in the
+  request and answer rendered), Escape closing the model panel and restoring
+  focus, and Minimal mode (popup closes, action click auto-solves, per-tab
+  toolbar title/badge, exit restores the popup).
 - **Isolated headless Brave (Apple Silicon macOS, WebGPU):** local Qwen3.5 4B
   loaded and answered; popup capture, Ask/MCQ/Auto, Stop during chunked
   summaries and MCQ runs, per-page history, model/source switching, the
@@ -54,12 +70,12 @@ Current release: **v0.12.4** (2026-12-24), with matching `package.json`,
   - first streaming call threw `Object has already been disposed` → worker was
     replaced, model reloaded from cache in about 4.6 s, request retried, and
     the answer appeared once with **Stop** visible/enabled and no duplicates.
-- **Isolated headless Chrome for Testing 159.0.8154.112 (macOS):** unpacked
-  extension loads, popup captures the page, local WebGPU Qwen3.5 4B loads and
-  answers, and a mock API request returns a reply. API mode E2E used a CDP
-  `Fetch` mock and a temporary test-only `host_permissions` manifest entry
-  (headless browsers cannot grant optional host permissions interactively),
-  rebuilt clean before packaging:
+- **Earlier isolated headless Chrome for Testing 159.0.8154.112 checks
+  (macOS):** unpacked extension loads, popup captures the page, local WebGPU
+  Qwen3.5 4B loads and answers, and a mock API request returns a reply. API
+  mode E2E used a CDP `Fetch` mock and a temporary test-only
+  `host_permissions` manifest entry (headless browsers cannot grant optional
+  host permissions interactively), rebuilt clean before packaging:
   - post-save connection test success/failure states, saved-key status line,
     and Cloudflare guidance note;
   - v0.12.3 request shape: `@cf/zai-org/glm-4.7-flash` default, `max_tokens`,
@@ -196,6 +212,14 @@ flowchart LR
 
 ## Page capture and storage details
 
+**Injected function serialization:** `captureTabPage` passes
+`readSelectionFromTab`, `extractPageFromTab`, and `fetchGoogleDocFromTab` to
+`chrome.scripting.executeScript`; the compact key listener is injected the same
+way. Only the passed function body is serialized into the page, so these
+functions keep their helpers inline and must not call module-scope bindings.
+The tests in `test/page-capture.test.mjs` and `test/compact.test.mjs` execute
+them after function serialization to catch outer-scope references.
+
 **Context line:** `Selection · N chars`, `Page · N chars`, or
 `Part of page · N of M chars` when the raw page exceeded the 60,000-character
 transport cap. Multi-chunk pages also show `Read in N chunks.` in the context
@@ -287,9 +311,10 @@ values are shown for comparison.
 
 Wasm runtimes: Qwen3.5 4B 7,671,593 bytes (~7.7 MB), Qwen3 4B 6,874,869 bytes
 (~6.9 MB), Qwen3 1.7B 6,589,747 bytes (~6.6 MB), ~21.1 MB total before
-packaging. The v0.12.4 download-once release zip is 34,811,506 bytes (34.8
+packaging. The v0.12.5 download-once release zip is 34,811,944 bytes (34.8
 MB decimal / 33.2 MiB), including the three runtimes plus extension code and
-assets; the v0.12.3 zip was 34,799,670 bytes.
+assets; the v0.12.4 zip was 34,811,506 bytes and the v0.12.3 zip was
+34,799,670 bytes.
 
 **Pinned revisions and checksums:** each model in `src/models.js` pins a
 40-character Hugging Face commit revision and uses
@@ -350,7 +375,7 @@ npm run model:download -- Qwen3-4B-q4f16_1-MLC  # one specific model ID
 npm run build                                   # build dist/ (bundles complete models)
 QUMO_BUNDLE_MODEL=0 npm run build               # force download-once build
 npm run package                                 # zip dist/ into release/
-npm test                                        # 202 unit tests
+npm test                                        # 204 unit tests
 npm run install:local -- --models none          # cross-platform setup/build helper
 ```
 
@@ -721,7 +746,7 @@ nothing and has no server.
 
 ```sh
 npm ci                                          # install dependencies
-npm test                                        # 202 unit tests (node --test)
+npm test                                        # 204 unit tests (node --test)
 npm run build                                   # build dist/
 npm run package                                 # package dist/ into release/
 npm run version:bump -- <patch|minor|major|X.Y.Z>
@@ -759,7 +784,7 @@ scripts/install-windows.ps1  No-Node Windows installer logic
 scripts/package.mjs    Validates dist/ and writes a reproducible stored ZIP to release/
 scripts/version.mjs    Bumps package, lockfile, and manifest versions atomically
 scripts/zip.mjs        Pure Node reproducible stored ZIP/ZIP64 writer
-test/                  21 Node test files (202 tests)
+test/                  21 Node test files (204 tests)
 install-windows.cmd    Windows double-click wrapper for scripts/install-windows.ps1
 LICENSE                MIT License
 THIRD_PARTY_NOTICES.md Notices for bundled @mlc-ai/web-llm 0.2.89 and its bundled packages (Apache-2.0/MIT/0BSD)

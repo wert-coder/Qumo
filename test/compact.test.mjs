@@ -243,6 +243,90 @@ test('describeCompactState describes loading, answers, empty, and error states',
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (file) => readFile(path.join(ROOT, 'src', file), 'utf8');
 
+test('compact key listener is self-contained when serialized by executeScript', async () => {
+  const source = await readSource('background.js');
+  const start = source.indexOf('function installCompactKeyListener() {');
+  const end = source.indexOf('\n}\n\nasync function injectCompactKeys', start);
+  assert.ok(start >= 0 && end > start, 'listener function found');
+  const listenerSource = source.slice(start, end + 2);
+  const install = new Function(`return (${listenerSource});`)();
+
+  const listeners = [];
+  const messages = [];
+  const previousWindow = globalThis.window;
+  const previousChrome = globalThis.chrome;
+  delete globalThis.__qumoCompactKeyState;
+  try {
+    globalThis.window = {
+      addEventListener(type, listener) {
+        if (type === 'keydown') listeners.push(listener);
+      },
+    };
+    globalThis.chrome = {
+      runtime: {
+        onMessage: { addListener() {} },
+        sendMessage(message) {
+          messages.push(message);
+        },
+      },
+    };
+    install();
+    assert.equal(listeners.length, 1);
+    const keydown = listeners[0];
+    const event = (overrides = {}) => ({
+      isTrusted: true,
+      defaultPrevented: false,
+      isComposing: false,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      key: '[',
+      code: 'BracketLeft',
+      target: null,
+      composedPath: () => [],
+      prevented: false,
+      preventDefault() {
+        this.prevented = true;
+      },
+      stopPropagation() {},
+      ...overrides,
+    });
+
+    const prev = event();
+    keydown(prev);
+    assert.deepEqual(messages.at(-1), { type: 'qumo-compact-nav', action: 'prev' });
+    assert.equal(prev.prevented, true);
+
+    keydown(event({ isTrusted: false, key: ']', code: 'BracketRight' }));
+    keydown(event({ key: ']', code: 'BracketRight', shiftKey: true }));
+    keydown(
+      event({
+        key: ']',
+        code: 'BracketRight',
+        target: { nodeType: 1, tagName: 'INPUT' },
+      }),
+    );
+    keydown(
+      event({
+        key: ']',
+        code: 'BracketRight',
+        composedPath: () => [{ nodeType: 1, tagName: 'TEXTAREA' }],
+      }),
+    );
+    assert.equal(messages.length, 1);
+
+    keydown(event({ key: 'Unidentified', code: 'BracketRight' }));
+    assert.deepEqual(messages.at(-1), { type: 'qumo-compact-nav', action: 'next' });
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = previousChrome;
+    delete globalThis.__qumoCompactKeyState;
+  }
+});
+
 test('background worker switches the popup off and paints only per-tab toolbar state', async () => {
   const source = await readSource('background.js');
   const offscreen = await readSource('offscreen.js');

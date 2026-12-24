@@ -115,8 +115,21 @@ export function readSelectionFromTab(maxRaw) {
 }
 
 export function extractPageFromTab(maxRaw) {
-  const selected = readSelectionFromTab(maxRaw);
-  if (selected.text) return selected;
+  // This function is serialized by chrome.scripting.executeScript, so keep the
+  // selection helper inline; outer module bindings do not exist in the page.
+  let selected = '';
+  try {
+    selected = window.getSelection ? String(window.getSelection()).trim() : '';
+  } catch {
+    selected = '';
+  }
+  if (selected) {
+    return {
+      kind: 'selection',
+      text: selected.slice(0, maxRaw),
+      totalChars: selected.length,
+    };
+  }
   const body = document.body ? document.body.innerText : '';
   const text = String(body || '');
 

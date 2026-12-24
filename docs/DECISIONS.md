@@ -1588,3 +1588,35 @@ decisions.
   (keeping the existing optional host permission flow is sufficient);
   attempting a physical/browser E2E rerun for this docs-and-test-heavy pass
   (documented as remaining manual verification).
+
+## 2026-12-24 — Fix the v0.12.4 capture regression and keep v1.0.0 deferred (v0.12.5)
+
+- **Decision:** Recheck v0.12.4 with an isolated browser smoke test, which
+  caught a regression introduced by the audit's `readSelectionFromTab`
+  refactor: `chrome.scripting.executeScript` serializes only the passed
+  function, so `extractPageFromTab` could not call the module-scoped helper
+  and normal page capture returned no text (`Page has no readable text`).
+  Inline selection handling in `extractPageFromTab`, add serialization
+  regression tests for the injected capture functions and the compact key
+  listener, rerun isolated headless Chrome for Testing and Brave checks
+  against the fixed build, and publish a patch release `v0.12.5`. Keep the
+  version below `1.0.0`.
+- **Reason:** A core-flow regression in the latest release must be fixed,
+  tested, and released before a stability milestone. No new user-facing
+  feature was added, so SemVer calls for a patch bump. `v1.0.0` would imply
+  the remaining manual checks are settled, but real API accounts/calls, the
+  real optional host-permission prompt, a normal-profile Brave visual,
+  shortcut, and **Stop** pass, physical Windows PowerShell 5.1 / installer /
+  WebGPU checks, independent Edge/Vivaldi/Opera/Chromium checks, real
+  signed-in Google Docs capture, and an adversarial prompt-injection browser
+  test are still unverified. Browser E2E (not only unit, build, package, and
+  syntax checks) is required before future release sign-off.
+- **Alternatives rejected:** tagging `v1.0.0` immediately after fixing a
+  critical regression found in 0.12.4 (premature stability claim); leaving
+  `v0.12.4` as the latest GitHub release (its tag stays for history, but the
+  broken version is superseded by 0.12.5 and was never published as a
+  release); reverting the whole audit (the other fixes are sound; only the
+  selection-helper extraction broke serialization); passing a helper through
+  `executeScript` args (functions cannot be passed as arguments, so injected
+  functions must stay self-contained); publishing a v0.12.4 GitHub release
+  with a known broken capture path.
