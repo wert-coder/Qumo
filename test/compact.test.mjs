@@ -146,6 +146,24 @@ test('findLatestCompactAssistant matches mode, context, and role', () => {
   );
   assert.equal(findLatestCompactAssistant(messages, 'page:missing:0'), null);
   assert.equal(findLatestCompactAssistant(null, 'page:a:1'), null);
+  assert.equal(
+    findLatestCompactAssistant(
+      [
+        ...messages,
+        {
+          role: 'assistant',
+          mode: 'mcq',
+          contextKey: 'page:a:1',
+          content: '1. D. Partial',
+          stopped: true,
+          ts: 6,
+        },
+      ],
+      'page:a:1',
+    ).content,
+    '1. C. New',
+    'stopped partial answers must not replace the completed answer',
+  );
 });
 
 test('describeCompactState describes loading, answers, empty, and error states', () => {
@@ -246,8 +264,22 @@ test('background worker switches the popup off and paints only per-tab toolbar s
   assert.match(source, /type: 'qumo-compact-keys'/);
   assert.match(source, /__qumoCompactKeyState/);
   assert.match(source, /state\.enabled = false|state\.enabled = Boolean\(message\.enabled\)/);
-  assert.match(source, /event\.key === '\[' \|\| event\.code === 'BracketLeft'/);
-  assert.match(source, /event\.key === '\]' \|\| event\.code === 'BracketRight'/);
+  assert.match(source, /if \(!event\.isTrusted\) return;/);
+  assert.match(source, /const renderQueues = new Map\(\);/);
+  assert.match(source, /function enqueueRender\(tabId, task\)/);
+  assert.match(source, /previous\.then\(task, task\)/);
+  assert.match(source, /if \(lastRendered\.get\(tabId\) === signature\) lastRendered\.delete\(tabId\)/);
+  assert.match(source, /lastRendered\.delete\(tabId\);[^}]*chrome\.action\.setIcon\(\{ tabId, path: DEFAULT_ACTION_ICON \}\)/);
+  assert.match(source, /notifyAllTabsCompactKeys\(false\)/);
+  assert.match(source, /const run = compactModeQueue\.then/);
+  assert.match(source, /path\.some\(isEditable\) \|\| isEditable\(event\.target\)/);
+  assert.match(source, /if \(event\.shiftKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.altKey\) return;/);
+  assert.match(source, /event\.composedPath\(\)/);
+  assert.match(source, /if \(event\.key === '\['\) action = 'prev';/);
+  assert.match(source, /else if \(event\.key === '\]'\) action = 'next';/);
+  assert.match(source, /event\.key === 'Unidentified' \|\| event\.key === ''/);
+  assert.match(source, /if \(event\.code === 'BracketLeft'\) action = 'prev';/);
+  assert.match(source, /else if \(event\.code === 'BracketRight'\) action = 'next';/);
   assert.match(source, /message\.action === 'prev' \? -1 : message\.action === 'next' \? 1 : 0/);
   assert.match(source, /func: installCompactKeyListener/);
   const topFrameAt = source.indexOf('target: { tabId },');

@@ -123,3 +123,55 @@ test('saving API settings tests the connection and reports the result clearly', 
   assert.match(offscreen, /type: 'api-test-result'/);
   assert.match(offscreen, /await testApiConnection\(\{ config: apiConfig \}\)/);
 });
+
+
+test('popup live regions, speaker labels, and panel focus handling are accessible', async () => {
+  const html = await readSource('popup.html');
+  const source = await readSource('popup.js');
+  const css = await readSource('styles.css');
+  assert.match(html, /<p id="status-detail" class="detail" aria-live="polite" hidden><\/p>/);
+  assert.match(html, /<main id="chat" class="chat" aria-label="Chat">/);
+  assert.doesNotMatch(html, /<main id="chat"[^>]*aria-live/);
+  assert.match(html, /<p id="chat-live" class="sr-only" aria-live="polite" aria-atomic="true"><\/p>/);
+  assert.doesNotMatch(html, /<span id="stats"[^>]*aria-live/);
+  assert.match(source, /const chatLive = document\.querySelector\('#chat-live'\)/);
+  assert.match(source, /speaker\.className = 'sr-only'/);
+  assert.match(source, /speaker\.textContent = message\.role === 'assistant' \? 'Qumo: ' : 'You: '/);
+  assert.match(source, /speaker\.textContent = 'Qumo: '/);
+  assert.match(source, /messagesEl\.setAttribute\('aria-busy', activeDraft \? 'true' : 'false'\)/);
+  assert.match(source, /if \(!suppressChatAnnouncement\) chatLive\.textContent = 'Chat cleared\.'/);
+  assert.match(source, /const focusInside = modelPanel\.contains\(document\.activeElement\)/);
+  assert.match(source, /if \(!modelPanelOpen && wasOpen && focusInside\) \{\s*modelButton\.focus\(\);/);
+  assert.match(source, /document\.addEventListener\('keydown', \(event\) => \{\s*if \(event\.key !== 'Escape' \|\| !modelPanelOpen\) return;/);
+  assert.match(source, /if \(document\.activeElement === document\.body\) modelButton\.focus\(\)/);
+  assert.match(css, /\.sr-only\s*\{/);
+  assert.match(source, /return parts\.length > 0 \? `Stopped · \$\{parts\.join\(' · '\)\}` : 'Stopped'/);
+  assert.match(source, /return parts\.join\(' · '\)/);
+});
+
+test('Minimal mode and Ask shortcuts require an API key only when remote is active', async () => {
+  const source = await readSource('popup.js');
+  assert.match(source, /\(!compactMode && apiKeyMissing\(\)\)/);
+  assert.match(source, /} else if \(apiKeyMissing\(\)\) \{\s*minimalButton\.title = 'Minimal mode needs the saved API key/);
+  assert.match(source, /if \(mode !== 'ask' \|\| sending \|\| current \|\| !isReady\(\) \|\| apiKeyMissing\(\)\) return;/);
+  assert.match(source, /if \(mode !== 'ask' \|\| !isReady\(\) \|\| current \|\| apiKeyMissing\(\)\) \{\s*sending = false;\s*updateControls\(\);\s*return;/);
+});
+
+test('Save asks for host permission before mutating the key store or engine', async () => {
+  const source = await readSource('popup.js');
+  const start = source.indexOf('async function saveApiSettings()');
+  const end = source.indexOf('async function checkApiPermission()', start);
+  const body = source.slice(start, end);
+  const permissionAt = body.indexOf('const permissionPromise = requestHostPermission(pattern);');
+  const storeAt = body.indexOf('const stored = await storeApiSecret({');
+  const postAt = body.indexOf('const posted = postApiConfig(config);');
+  assert.ok(permissionAt > 0 && storeAt > permissionAt && postAt > storeAt);
+  assert.match(body.slice(permissionAt, storeAt), /granted = await permissionPromise;/);
+  assert.match(body.slice(permissionAt, storeAt), /if \(!granted\) \{[\s\S]*apiSaving = false;[\s\S]*return;/);
+  assert.match(body, /pattern && pattern !== previousPattern\) \{\s*await removeHostPermission\(validation\.config\.baseUrl\);/);
+  assert.equal((body.match(/removeHostPermission\(validation\.config\.baseUrl\)/g) ?? []).length, 2);
+  assert.match(body, /if \(!needsSecret\) \{\s*const cleared = await clearStoredApiSecret\(\);/);
+  assert.match(body, /if \(!cleared\.ok\) \{[\s\S]*apiSaving = false;[\s\S]*return;/);
+  assert.match(body, /if \(!isRemoteProvider\(providerDraft\) \|\| apiSaving \|\| apiTesting\) return;/);
+  assert.match(body, /if \(!isConnected\(\) \|\| current \|\| sending\)/);
+});

@@ -17,14 +17,15 @@ export function adapterRequestOptions(options) {
   const base = options && typeof options === 'object' ? { ...options } : {};
   const attempts = [base];
   const seen = new Set([optionsKey(base)]);
-  if (base.powerPreference) {
-    const { powerPreference, ...rest } = base;
-    for (const candidate of [rest, { ...rest, powerPreference: 'low-power' }]) {
-      const key = optionsKey(candidate);
-      if (!seen.has(key)) {
-        seen.add(key);
-        attempts.push(candidate);
-      }
+  const { powerPreference, ...rest } = base;
+  for (const candidate of [
+    rest,
+    { ...rest, powerPreference: 'low-power' },
+  ]) {
+    const key = optionsKey(candidate);
+    if (!seen.has(key)) {
+      seen.add(key);
+      attempts.push(candidate);
     }
   }
   return attempts;

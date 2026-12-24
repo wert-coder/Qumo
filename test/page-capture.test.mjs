@@ -9,6 +9,7 @@ import {
   fetchGoogleDocFromTab,
   MAX_PAGE_CHARS,
   normalizePageText,
+  readSelectionFromTab,
 } from '../src/page-capture.js';
 
 test('buildGoogleDocsExportUrl keeps any /u/N/ segment', () => {
@@ -211,12 +212,18 @@ test('captureTabPage shares page, Google Docs, and error capture paths', async (
   await assert.rejects(() => captureTabPage({}, {}), /No active tab/);
 
   const calls = [];
-  const scriptingFor = (result) => ({
-    async executeScript(options) {
-      calls.push(options);
-      return [{ result }];
-    },
-  });
+  const scriptingFor = (...results) => {
+    let index = 0;
+    return {
+      async executeScript(options) {
+        calls.push(options);
+        const next = results[Math.min(index, results.length - 1)];
+        index += 1;
+        return [{ result: typeof next === 'function' ? next(options) : next }];
+      },
+    };
+  };
+  const emptySelection = { kind: 'selection', text: '', totalChars: 0 };
 
   const selection = await captureTabPage(
     { id: 7, url: 'https://example.com/article' },
@@ -239,7 +246,7 @@ test('captureTabPage shares page, Google Docs, and error capture paths', async (
 
   const googleDoc = await captureTabPage(
     { id: 9, url: 'https://docs.google.com/document/d/abc/edit' },
-    scriptingFor({
+    scriptingFor(emptySelection, {
       ok: true,
       status: 200,
       finalUrl: 'https://docs.google.com/document/d/abc/export?format=txt',
@@ -248,22 +255,39 @@ test('captureTabPage shares page, Google Docs, and error capture paths', async (
       totalChars: 9,
     }),
   );
+  assert.equal(calls.at(-2).func, readSelectionFromTab);
   assert.equal(calls.at(-1).func, fetchGoogleDocFromTab);
   assert.deepEqual(calls.at(-1).args[0], 'https://docs.google.com/document/d/abc/export?format=txt');
   assert.equal(googleDoc.status, 'captured');
-  assert.equal(googleDoc.label, 'google doc');
+  assert.equal(googleDoc.label, 'Google Doc');
   assert.equal(googleDoc.text, 'Doc body');
+
+  const googleDocSelection = await captureTabPage(
+    { id: 11, url: 'https://docs.google.com/document/d/abc/edit' },
+    scriptingFor({
+      kind: 'selection',
+      text: '  picked doc text  ',
+      totalChars: 20,
+    }),
+  );
+  assert.equal(googleDocSelection.status, 'captured');
+  assert.equal(googleDocSelection.kind, 'selection');
+  assert.equal(googleDocSelection.label, 'selection');
+  assert.equal(googleDocSelection.text, 'picked doc text');
 
   const googleDocError = await captureTabPage(
     { id: 10, url: 'https://docs.google.com/document/d/abc/edit' },
-    scriptingFor({
-      ok: false,
-      status: 403,
-      finalUrl: '',
-      contentType: '',
-      text: '',
-      totalChars: 0,
-    }),
+    scriptingFor(
+      emptySelection,
+      {
+        ok: false,
+        status: 403,
+        finalUrl: '',
+        contentType: '',
+        text: '',
+        totalChars: 0,
+      },
+    ),
   );
   assert.equal(googleDocError.status, 'error');
   assert.match(googleDocError.message, /sign-in required/);
@@ -297,4 +321,66 @@ test('buildPageContext keeps captured structured questions for pages only', () =
     questions: [{ text: 'Ignored', options: ['A', 'B'] }],
   });
   assert.deepEqual(selection.questions, []);
+});
+
+
+test('extractPageFromTab collects structured ARIA radiogroups alongside body text', () => {
+  const optionNode = (label) => ({
+    innerText: label,
+    textContent: label,
+    getAttribute: (name) => (name === 'aria-label' ? label : null),
+    closest: () => null,
+  });
+  const group = ({ label, labelledby, labels }) => ({
+    getAttribute(name) {
+      if (name === 'role') return 'radiogroup';
+      if (name === 'aria-label') return label ?? null;
+      if (name === 'aria-labelledby') return labelledby ?? null;
+      return null;
+    },
+    querySelectorAll(selector) {
+      return selector.includes('radio') ? labels.map(optionNode) : [];
+    },
+  });
+  const heading = {
+    innerText: 'Which planet is the largest?',
+    textContent: 'Which planet is the largest?',
+    getAttribute: (name) => (name === 'role' ? 'heading' : null),
+  };
+  const groups = [
+    group({
+      label: '  Which planet is known as   the Red Planet? ',
+      labels: ['Earth', 'Mars', 'Earth'],
+    }),
+    group({ labelledby: 'heading-2', labels: ['Jupiter', 'Earth'] }),
+    group({ label: 'Only one option', labels: ['Yes'] }),
+    group({ label: '', labels: ['A', 'B'] }),
+  ];
+  globalThis.window = { getSelection: () => ({ toString: () => '' }) };
+  globalThis.document = {
+    body: { innerText: 'Quiz body' },
+    querySelectorAll: (selector) =>
+      selector === '[role="radiogroup"]' ? groups : [],
+    getElementById: (id) => (id === 'heading-2' ? heading : null),
+  };
+  try {
+    const result = extractPageFromTab(1000);
+    assert.equal(result.kind, 'page');
+    assert.equal(result.text, 'Quiz body');
+    assert.deepEqual(result.questions, [
+      {
+        kind: 'mcq',
+        text: 'Which planet is known as the Red Planet?',
+        options: ['Earth', 'Mars'],
+      },
+      {
+        kind: 'mcq',
+        text: 'Which planet is the largest?',
+        options: ['Jupiter', 'Earth'],
+      },
+    ]);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+  }
 });

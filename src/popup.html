@@ -30,7 +30,7 @@
 
       <div id="progress-wrap" class="progress-wrap" hidden>
         <progress id="progress" max="100" value="0" aria-label="Model progress" hidden></progress>
-        <p id="status-detail" class="detail" hidden></p>
+        <p id="status-detail" class="detail" aria-live="polite" hidden></p>
       </div>
 
       <div class="context-row">
@@ -140,7 +140,7 @@
             <span id="model-label" class="setting-label">Model</span>
             <select id="model-select" class="setting-select" name="model-choice">
               <option value="Qwen3.5-4B-q4f16_1-MLC">Qwen3.5 4B · Best accuracy</option>
-              <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B · Faster</option>
+              <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B · Faster answers</option>
               <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B · Lightweight</option>
             </select>
           </label>
@@ -173,7 +173,7 @@
               class="setting-input"
               type="text"
               name="api-account-id"
-              placeholder="32-character Account ID"
+              placeholder="32 hex digits"
               maxlength="64"
               autocomplete="off"
               spellcheck="false"
@@ -237,10 +237,11 @@
 
       <p id="notice" class="notice" role="alert" hidden></p>
 
-      <main id="chat" class="chat" aria-live="polite" aria-label="Chat">
+      <main id="chat" class="chat" aria-label="Chat">
         <p id="placeholder" class="placeholder">Reading page…</p>
         <div id="messages" class="messages"></div>
       </main>
+      <p id="chat-live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
 
       <form id="ask-form" class="composer">
         <label class="sr-only" for="question">Question</label>
@@ -254,7 +255,7 @@
         ></textarea>
         <p id="mode-note" class="mode-note" hidden></p>
         <div class="composer-footer">
-          <span id="stats" class="stats" aria-live="polite"></span>
+          <span id="stats" class="stats"></span>
           <span class="buttons">
             <button id="stop-button" type="button" class="button secondary" hidden>Stop</button>
             <button id="ask-button" type="submit" class="button primary" disabled>Ask</button>

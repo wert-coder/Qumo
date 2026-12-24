@@ -121,6 +121,7 @@ export function findLatestCompactAssistant(messages, contextKey) {
       message?.role === 'assistant' &&
       message.mode === 'mcq' &&
       message.contextKey === contextKey &&
+      message.stopped !== true &&
       typeof message.content === 'string' &&
       message.content.trim()
     ) {

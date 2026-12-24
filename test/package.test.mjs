@@ -7,6 +7,7 @@ import path from 'node:path';
 import { crc32, writeZip } from '../scripts/zip.mjs';
 import {
   countBundledModels,
+  main as packageMain,
   packageOutputName,
   validateDist,
 } from '../scripts/package.mjs';
@@ -139,9 +140,8 @@ for (const forceZip64 of [false, true]) {
     ]);
     for (const entry of parsed.entries) {
       assert.equal(entry.method, 0);
-      assert.ok(entry.dosDate > 0 && entry.dosTime > 0, `missing timestamp for ${entry.name}`);
-      const year = (entry.dosDate >> 9) + 1980;
-      assert.ok(year >= 2024, `unexpected year ${year}`);
+      assert.equal(entry.dosDate, (1 << 5) | 1, 'default timestamp is 1980-01-01');
+      assert.equal(entry.dosTime, 0);
       assert.equal(entry.crc, crc32(entry.data));
       assert.equal(entry.compressedSize, entry.uncompressedSize);
       const original = await readFile(path.join(source, ...entry.name.split('/')));
@@ -168,6 +168,31 @@ for (const forceZip64 of [false, true]) {
     }
   });
 }
+
+test('writeZip output is reproducible and honours SOURCE_DATE_EPOCH', async (t) => {
+  const { dir, source } = await makeFixture(t);
+  const first = path.join(dir, 'first.zip');
+  const second = path.join(dir, 'second.zip');
+  await writeZip(source, first);
+  await writeZip(source, second);
+  assert.ok((await readFile(first)).equals(await readFile(second)));
+
+  const epoch = Date.UTC(2026, 0, 2, 3, 4, 5) / 1000;
+  const stamped = path.join(dir, 'stamped.zip');
+  await writeZip(source, stamped, { sourceDateEpoch: String(epoch) });
+  const parsed = parseZip(await readFile(stamped));
+  const { dosDate, dosTime } = parsed.entries[0];
+  assert.equal((dosDate >> 9) + 1980, 2026);
+  assert.equal((dosDate >> 5) & 0xf, 1);
+  assert.equal(dosDate & 0x1f, 2);
+  assert.equal(dosTime >> 11, 3);
+  assert.equal((dosTime >> 5) & 0x3f, 4);
+  assert.equal((dosTime & 0x1f) * 2, 4);
+  await assert.rejects(
+    () => writeZip(source, path.join(dir, 'bad.zip'), { sourceDateEpoch: 'yesterday' }),
+    /SOURCE_DATE_EPOCH/,
+  );
+});
 
 test('crc32 continues across chunks', () => {
   const whole = Buffer.from('Qumo packages pages locally.');
@@ -196,12 +221,24 @@ test('package output names and bundled model counts follow dist contents', async
   assert.equal(await countBundledModels(dir), 2);
 });
 
-test('validateDist rejects missing files and stale manifest versions', async (t) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'qumo-dist-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await assert.rejects(() => validateDist(dir, '1.2.3'), /manifest\.json is missing/);
+async function writeDistFixture(dir, { version = '1.0.0' } = {}) {
+  const manifest = {
+    manifest_version: 3,
+    name: 'Qumo',
+    version,
+    action: {
+      default_popup: 'popup.html',
+      default_icon: {
+        16: 'icons/icon-16.png',
+        32: 'icons/icon-32.png',
+      },
+    },
+    icons: { 16: 'icons/icon-16.png', 128: 'icons/icon-128.png' },
+  };
+  await mkdir(path.join(dir, 'icons'), { recursive: true });
+  await mkdir(path.join(dir, 'wasm'), { recursive: true });
+  await mkdir(path.join(dir, 'webllm'), { recursive: true });
   const files = [
-    'manifest.json',
     'background.js',
     'popup.js',
     'offscreen.js',
@@ -211,13 +248,67 @@ test('validateDist rejects missing files and stale manifest versions', async (t)
     'styles.css',
     'LICENSE',
     'THIRD_PARTY_NOTICES.md',
+    'webllm/config',
+    'webllm/model',
+    'icons/icon-16.png',
+    'icons/icon-32.png',
+    'icons/icon-128.png',
+    'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
+    'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
   ];
   for (const file of files) {
-    await writeFile(
-      path.join(dir, file),
-      file === 'manifest.json' ? '{"name":"Qumo","version":"1.0.0"}' : '',
-    );
+    await writeFile(path.join(dir, file), `content of ${file}\n`);
   }
-  await assert.rejects(() => validateDist(dir, '1.2.3'), /version 1\.0\.0/);
+  await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
+  return manifest;
+}
+
+test('validateDist rejects missing files, empty files, stale versions, and missing assets', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'qumo-dist-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await assert.rejects(() => validateDist(dir, '1.2.3'), /manifest\.json is missing/);
+  await writeDistFixture(dir);
   assert.equal((await validateDist(dir, '1.0.0')).name, 'Qumo');
+  await assert.rejects(() => validateDist(dir, '1.2.3'), /version 1\.0\.0/);
+
+  const popup = path.join(dir, 'popup.html');
+  await writeFile(popup, '');
+  await assert.rejects(() => validateDist(dir, '1.0.0'), /dist\/popup\.html is not a non-empty file/);
+  await writeFile(popup, '<!doctype html>');
+
+  const icon = path.join(dir, 'icons', 'icon-128.png');
+  await rm(icon);
+  await assert.rejects(() => validateDist(dir, '1.0.0'), /dist\/icons\/icon-128\.png is missing/);
+  await writeFile(icon, 'icon');
+
+  const wasm = path.join(dir, 'wasm', 'Qwen3-4B-q4f16_1_cs1k-webgpu.wasm');
+  await rm(wasm);
+  await assert.rejects(() => validateDist(dir, '1.0.0'), /wasm\/Qwen3-4B/);
+  await writeFile(wasm, 'wasm');
+
+  const manifestPath = path.join(dir, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.icons['128'] = '../outside.png';
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(() => validateDist(dir, '1.0.0'), /unsafe path/);
+});
+
+
+test('package CLI prints help first and rejects missing or unknown --out options', async () => {
+  const logs = [];
+  const originalLog = console.log;
+  console.log = (line) => logs.push(line);
+  try {
+    assert.equal(await packageMain(['--help']), undefined);
+    assert.equal(await packageMain(['--out', '--help']), undefined);
+  } finally {
+    console.log = originalLog;
+  }
+  assert.ok(logs.some((line) => /Usage: npm run package/.test(line)));
+
+  await assert.rejects(() => packageMain(['--out']), /--out needs a file path/);
+  await assert.rejects(() => packageMain(['--out=']), /--out needs a file path/);
+  await assert.rejects(() => packageMain(['--out', '--help=1']), /--out needs a file path/);
+  await assert.rejects(() => packageMain(['--bogus']), /Unknown option: --bogus/);
 });

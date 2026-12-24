@@ -230,13 +230,28 @@ export function validateApiConfig(raw, { requireKey = true } = {}) {
 
   let apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
   if (apiKey.length > MAX_API_KEY_CHARS) {
-    return { ok: false, error: 'API key is too long.' };
+    return {
+      ok: false,
+      error: provider.id === 'cloudflare' ? 'API token is too long.' : 'API key is too long.',
+    };
   }
   if (hasControlChars(apiKey)) {
-    return { ok: false, error: 'API key contains invalid characters.' };
+    return {
+      ok: false,
+      error:
+        provider.id === 'cloudflare'
+          ? 'API token contains invalid characters.'
+          : 'API key contains invalid characters.',
+    };
   }
   if (requireKey && provider.needsKey && !apiKey) {
-    return { ok: false, error: 'Enter an API key.' };
+    return {
+      ok: false,
+      error:
+        provider.id === 'cloudflare'
+          ? 'Enter a Cloudflare API token.'
+          : 'Enter an API key.',
+    };
   }
   if (provider.id === 'ollama') apiKey = '';
 

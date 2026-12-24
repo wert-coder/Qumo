@@ -22,7 +22,7 @@ backend, or telemetry.
 unzip it, and follow the [install steps](#install).** No Node.js or coding
 needed.
 
-> **Status (early `v0.12.3`):** tested on Apple Silicon macOS in isolated
+> **Status (early `v0.12.4`):** tested on Apple Silicon macOS in isolated
 > headless Brave and Chrome for Testing. Real API accounts, a normal Brave
 > visual pass, other browsers, and physical Windows remain manual checks — see
 > [Verified status](docs/TECHNICAL.md#verified-status) and [Limits](#limits).
@@ -191,7 +191,10 @@ popup closes and the toolbar icon becomes the answer sheet.
 | `?` icon + `0` badge | No MCQs found |
 | `?` icon + red `!` badge | Page unreadable or model error |
 
-Minimal mode answers multiple-choice questions only.
+Minimal mode answers multiple-choice questions only. When **Run on** is
+**API** and no key is saved, the **Minimal** button in the popup stays disabled
+until you enter a key, though the `Alt+Shift+Q` shortcut can still toggle the
+mode.
 
 ### Optional API mode
 
@@ -202,20 +205,22 @@ directly to the endpoint you configure.
 | Provider | Default model | Notes |
 | --- | --- | --- |
 | **OpenAI** | `gpt-4o-mini` | API key required |
-| **Cloudflare Workers AI** | `@cf/zai-org/glm-4.7-flash` | API key and 32-character Account ID required |
+| **Cloudflare Workers AI** | `@cf/zai-org/glm-4.7-flash` | API token and 32-character hex Account ID required |
 | **OpenRouter** | `openai/gpt-4o-mini` | API key required |
 | **Groq** | `llama-3.3-70b-versatile` | API key required |
 | **Ollama (local)** | `qwen3:4b` | No key; `http://localhost:11434/v1` |
 | **Custom API** | Any compatible model | `https://` or loopback `http://` URL; key optional |
 
 1. Open settings, set **Run on** to **API**, and fill in **Provider**, **Model**,
-   the endpoint or Account ID if asked, and **API key**. Leave **Remember key on
-   this device** unchecked for a memory-only key that clears when the browser
-   closes, or check it to keep an encrypted key across restarts.
-2. Press **Save**. Qumo requests permission for that endpoint only and sends a
-   tiny test (`Reply with OK.`, no page text). On success the panel closes; on
-   failure the settings stay saved and the error is shown so you can fix it and
-   press **Save** again.
+   the endpoint or Account ID if asked, and **API key** (Cloudflare calls it an
+   **API token**). Leave **Remember key on this device** unchecked for a
+   memory-only key that clears when the browser closes, or check it to keep an
+   encrypted key across restarts.
+2. Press **Save**. Qumo asks for permission for that endpoint only, then saves
+   the settings and sends a tiny test (`Reply with OK.`, no page text). If you
+   deny the permission prompt, nothing is saved. On test success the panel
+   closes; on failure the settings stay saved and the error is shown so you can
+   fix it and press **Save** again.
 3. Ask, MCQ, Auto, and Minimal mode now use the API model. Choosing **On-device**
    switches back immediately, clears the stored key, and removes host permission.
 
@@ -257,10 +262,12 @@ for the full storage map and network details.
   answers take longer and excerpts may be partial.
 - **Accuracy:** local models can be wrong. Quiz-only pages use model knowledge;
   Ask chooses page vs. general with simple rules. Benchmarks are samples only.
-- **Questions:** extraction supports up to 40 questions with 6 options each;
-  unnumbered layouts, plain HTML radio buttons, and iframes may be missed.
+- **Questions:** extraction supports up to 40 numbered or ARIA-structured
+  questions with 6 options each; unnumbered layouts without ARIA roles, plain
+  HTML radio buttons, and iframes may be missed.
 - **Pages:** browser-internal pages and PDF viewers show `Can't read this page.`;
-  Google Docs are read through the tab's text export.
+  in Google Docs, a text selection is used as-is, otherwise Qumo reads the
+  tab's text export.
 - **Modes:** Minimal mode is multiple-choice only, one answer at a time. API
   replies come from your provider and follow its accuracy, limits, privacy, and
   billing; each **Save** sends a small test. Remembered API keys are not an OS
@@ -290,13 +297,16 @@ More detail: [Limits and benchmarks](docs/TECHNICAL.md#limits-and-benchmarks).
   `Alt+Shift+P` to open the popup; assign missing shortcuts at your browser's
   shortcut page. A red `!` badge means the page could not be read or the model
   errored; `0` means no MCQs were found.
-- **API errors:** `API key needed` means a memory-only key was cleared when the
-  browser closed; paste it again and press **Save**. `Saved, but the connection
-  test failed:` usually means a wrong key, model, or URL, a missing host
-  permission, or rate limiting. Fix the field and press **Save** again.
+- **API errors:** `API key needed` means a memory-only key (or Cloudflare API
+  token) was cleared when the browser closed; paste it again and press
+  **Save**. `Saved, but the connection test failed:` usually means a wrong key
+  or token, model, or URL, or rate limiting. Fix the field and press **Save**
+  again; if the permission prompt was denied, nothing was saved, so press
+  **Save** and allow it.
 - **Windows installer:** download the latest `qumo-v<version>-download-once.zip`
   from [GitHub Releases](https://github.com/wert-coder/Qumo/releases/latest) and
-  pass it with `install-windows.cmd -ZipFile`, or see the
+  pass it with `install-windows.cmd -ZipFile "C:\path\to\qumo-v0.12.4-download-once.zip"`,
+  or see the
   [Windows installer reference](docs/TECHNICAL.md#windows-installer-reference).
 
 ---

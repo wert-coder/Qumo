@@ -181,7 +181,25 @@ test('validateApiConfig normalizes presets and requires keys where needed', () =
       accountId: CLOUDFLARE_ACCOUNT,
       model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     }).error,
-    'Enter an API key.',
+    'Enter a Cloudflare API token.',
+  );
+  assert.equal(
+    validateApiConfig({
+      provider: 'cloudflare',
+      accountId: CLOUDFLARE_ACCOUNT,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      apiKey: 'x'.repeat(1001),
+    }).error,
+    'API token is too long.',
+  );
+  assert.equal(
+    validateApiConfig({
+      provider: 'cloudflare',
+      accountId: CLOUDFLARE_ACCOUNT,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      apiKey: 'bad\u0007token',
+    }).error,
+    'API token contains invalid characters.',
   );
   assert.deepEqual(
     validateApiConfig(
@@ -371,7 +389,10 @@ test('saved keys are retained only for the same provider and endpoint', () => {
     },
     cloudflarePrevious,
   );
-  assert.deepEqual(cloudflareMoved, { ok: false, error: 'Enter an API key.' });
+  assert.deepEqual(cloudflareMoved, {
+    ok: false,
+    error: 'Enter a Cloudflare API token.',
+  });
 });
 
 test('public, storage, and stored config views never expose the API key', () => {

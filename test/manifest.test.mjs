@@ -171,12 +171,13 @@ test('compact icon variants exist at 16 and 32 px', async () => {
   }
 });
 
-test('declared dist files exist after a build', async () => {
+test('declared dist files exist after a build', async (t) => {
   const distIndex = await readFile(path.join(ROOT, 'dist/manifest.json'), 'utf8').catch(
     () => null,
   );
   if (distIndex === null) {
     // A clean checkout has no dist/ until `npm run build`. Do not fail unit tests.
+    t.skip('dist/ has not been built');
     return;
   }
   for (const file of [
@@ -198,7 +199,7 @@ test('declared dist files exist after a build', async () => {
   }
 });
 
-test('bundled dist model manifests list files that exist', async () => {
+test('bundled dist model manifests list files that exist', async (t) => {
   let found = false;
   for (const model of MODELS) {
     const modelDist = path.join(ROOT, 'dist/models', model.id);
@@ -220,6 +221,6 @@ test('bundled dist model manifests list files that exist', async () => {
   }
   if (!found) {
     // Download-once builds have no bundled model manifests.
-    return;
+    t.skip('download-once build has no bundled model manifests');
   }
 });

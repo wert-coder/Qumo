@@ -85,7 +85,7 @@ export function extractQuestionContext(pageText) {
     const options = current.options;
     const text = current.text;
     let valid = null;
-    if (options.length >= 2) {
+    if (options.length >= 2 && text.trim().length >= 2) {
       const letters = new Set(options.map((option) => option.letter));
       if (letters.size >= 2) {
         valid = {
@@ -98,7 +98,7 @@ export function extractQuestionContext(pageText) {
       valid = { kind: 'open', text, options: [] };
     }
     if (valid) {
-      questions.push(valid);
+      if (!current.skipped) questions.push(valid);
       removedRanges.push([current.start, current.end]);
     }
     current = null;
@@ -111,13 +111,15 @@ export function extractQuestionContext(pageText) {
     const start = parseQuestionStart(line);
     if (start) {
       flush();
-      if (questions.length >= MAX_QUESTIONS) break;
       const inline = parseInlineOptions(start.text);
       current = {
         text: inline ? clean(inline.before) : start.text,
         options: inline ? inline.options : [],
         start: index,
         end: index,
+        // Keep scanning after the cap so later question blocks are still
+        // stripped from reference prose instead of leaking answer options.
+        skipped: questions.length >= MAX_QUESTIONS,
       };
       continue;
     }
@@ -178,8 +180,8 @@ export function extractQuestionContext(pageText) {
     .trim();
 
   return {
-    questions: questions.slice(0, MAX_QUESTIONS),
-    referenceText: questions.length ? referenceText : raw.trim(),
+    questions,
+    referenceText: removedRanges.length ? referenceText : raw.trim(),
   };
 }
 
@@ -334,6 +336,9 @@ export function hasReferenceFacts(text) {
     /^see how many you get right/i,
     /^(submit|clear form|forms|help and feedback|your answer|name|required|page \d+)$/i,
     /^all responses will be/i,
+    /^(?:read|answer|choose|select|solve)\b.*\b(?:questions?|answers?|passage|options?)\b/i,
+    /^answer all questions/i,
+    /^\d+\s+points?$/i,
   ];
   const kept = String(text ?? '')
     .split('\n')
@@ -341,5 +346,7 @@ export function hasReferenceFacts(text) {
     .filter(Boolean)
     .filter((line) => !chrome.some((pattern) => pattern.test(line)));
   const words = kept.join(' ').match(/[A-Za-z0-9][A-Za-z0-9'’.-]*/g) ?? [];
-  return words.length >= 12;
+  // Short factual prose ("The capital of France is Paris.") still counts;
+  // form titles and instructions ("Science Quiz") fall below this bar.
+  return words.length >= 4;
 }

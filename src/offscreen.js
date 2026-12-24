@@ -61,6 +61,7 @@ import {
 } from './questions.js';
 import { routeAskQuestion } from './router.js';
 import {
+  MAX_PAGE_KEY_CHARS,
   MAX_STORED_CHARS,
   STORAGE_KEY,
   addMessage,
@@ -741,7 +742,7 @@ function startRun(message) {
     message.mode === 'mcq' || message.mode === 'auto' ? message.mode : 'ask';
   const pageKey =
     typeof message.pageKey === 'string' && message.pageKey
-      ? message.pageKey.slice(0, 2048)
+      ? message.pageKey.slice(0, MAX_PAGE_KEY_CHARS)
       : 'page';
   const pageTitle =
     typeof message.pageTitle === 'string' ? message.pageTitle.slice(0, 200) : '';

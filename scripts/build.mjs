@@ -1,9 +1,15 @@
 import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
 import { copyFile, cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MODELS, MODEL_BUNDLE_MANIFEST } from '../src/models.js';
+import { MODELS, MODEL_BUNDLE_MANIFEST, getModel } from '../src/models.js';
+import {
+  getLockedModel,
+  hashFile,
+  loadModelLock,
+  requiredModelFiles,
+  sha256Hex,
+} from './model-lock.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'src');
@@ -34,7 +40,7 @@ const RUNTIME_LIBS = [
 ];
 
 function sha256(buffer) {
-  return createHash('sha256').update(buffer).digest('hex');
+  return sha256Hex(buffer);
 }
 
 async function loadRuntimeLib(lib) {
@@ -83,24 +89,15 @@ async function copyRuntimeLibs() {
   }
 }
 
-function safeModelPath(filePath) {
-  return (
-    typeof filePath === 'string' &&
-    filePath.length > 0 &&
-    !filePath.includes('/') &&
-    !filePath.includes('\\') &&
-    !filePath.includes('..')
-  );
-}
-
 /**
  * Copy optional model files from models/<modelId>/ into dist/models/<modelId>/
  * and write a per-model manifest the offscreen document uses to seed WebLLM's
- * browser cache. The extension still uses WebLLM's normal Hugging Face URLs as
- * cache keys, so the same engine code works for bundled and download-once
- * builds.
+ * browser cache. Every bundled file must match the pinned Hugging Face revision
+ * and SHA-256 checksum in src/model-checksums.json; the manifest's pinned
+ * baseUrl matches the cache keys WebLLM requests.
  */
-async function bundleModelFor(model, setting) {
+async function bundleModelFor(model, setting, lock) {
+  const locked = getLockedModel(lock, model);
   const sourceDir = path.join(MODEL_SRC, model.id);
   const destDir = path.join(MODEL_DIST, model.id);
   let tensorCacheSource;
@@ -116,29 +113,13 @@ async function bundleModelFor(model, setting) {
     return null;
   }
 
-  const tensorCache = JSON.parse(tensorCacheSource);
-  if (!Array.isArray(tensorCache.records) || tensorCache.records.length === 0) {
-    throw new Error(`models/${model.id}/tensor-cache.json has no parameter shard records.`);
+  let tensorCache;
+  try {
+    tensorCache = JSON.parse(tensorCacheSource);
+  } catch (error) {
+    throw new Error(`models/${model.id}/tensor-cache.json is not valid JSON: ${error.message}`);
   }
-
-  const files = [
-    { path: 'mlc-chat-config.json', cache: 'webllm/config' },
-    { path: 'tokenizer.json', cache: 'webllm/model' },
-    { path: 'tensor-cache.json', cache: 'webllm/model' },
-  ];
-  const seen = new Set(files.map((file) => file.path));
-  for (const record of tensorCache.records) {
-    if (!safeModelPath(record.dataPath)) {
-      throw new Error(`Unsafe model shard path: ${record.dataPath}`);
-    }
-    if (seen.has(record.dataPath)) continue;
-    seen.add(record.dataPath);
-    files.push({
-      path: record.dataPath,
-      cache: 'webllm/model',
-      expectedBytes: record.nbytes,
-    });
-  }
+  const files = requiredModelFiles(model.id, tensorCache, locked);
 
   await mkdir(destDir, { recursive: true });
   const entries = [];
@@ -156,9 +137,15 @@ async function bundleModelFor(model, setting) {
     if (!info.isFile()) {
       throw new Error(`models/${model.id}/${file.path} is not a file.`);
     }
-    if (file.expectedBytes !== undefined && info.size !== file.expectedBytes) {
+    if (info.size !== file.bytes) {
       throw new Error(
-        `models/${model.id}/${file.path} is ${info.size} bytes; tensor-cache.json expects ${file.expectedBytes}.`,
+        `models/${model.id}/${file.path} is ${info.size} bytes; expected ${file.bytes}.`,
+      );
+    }
+    const digest = await hashFile(source);
+    if (digest !== file.sha256) {
+      throw new Error(
+        `models/${model.id}/${file.path} failed its SHA-256 check (expected ${file.sha256}, got ${digest}). Run npm run fetch-model to download a fresh copy.`,
       );
     }
     await copyFile(source, path.join(destDir, file.path));
@@ -183,12 +170,19 @@ async function bundleModelFor(model, setting) {
   );
   const mb = (totalBytes / (1024 * 1024)).toFixed(1);
   console.log(
-    `[build] Bundled model ${model.id}: ${entries.length} files, ${mb} MB.`,
+    `[build] Bundled model ${model.id}: ${entries.length} files, ${mb} MB, checksums verified.`,
   );
   return manifest;
 }
 
-async function bundleModels() {
+function selectedBundleModels() {
+  const raw = String(process.env.QUMO_BUNDLE_MODELS || '').trim();
+  if (!raw) return MODELS;
+  const ids = [...new Set(raw.split(',').map((value) => value.trim()).filter(Boolean))];
+  return ids.map((id) => getModel(id));
+}
+
+async function bundleModels(lock) {
   const setting = String(process.env.QUMO_BUNDLE_MODEL || 'auto').toLowerCase();
   if (setting === '0' || setting === 'false' || setting === 'off') {
     console.log('[build] Model bundle disabled; building download-once mode.');
@@ -196,12 +190,12 @@ async function bundleModels() {
   }
 
   const bundled = [];
-  for (const model of MODELS) {
-    const manifest = await bundleModelFor(model, setting);
+  for (const model of selectedBundleModels()) {
+    const manifest = await bundleModelFor(model, setting, lock);
     if (manifest) bundled.push(manifest);
   }
   if (bundled.length === 0) {
-    console.log('[build] No models/ folders found; building download-once mode.');
+    console.log('[build] No selected models/ folders found; building download-once mode.');
   }
   return bundled;
 }
@@ -219,7 +213,7 @@ async function bundleScripts() {
     bundle: true,
     format: 'iife',
     platform: 'browser',
-    target: ['chrome120'],
+    target: ['chrome116'],
     legalComments: 'none',
     logLevel: 'warning',
   });
@@ -230,7 +224,7 @@ async function main() {
   await mkdir(DIST, { recursive: true });
   await copyStaticFiles();
   await copyRuntimeLibs();
-  const bundled = await bundleModels();
+  const bundled = await bundleModels(await loadModelLock());
   await bundleScripts();
 
   for (const file of [

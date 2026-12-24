@@ -5,6 +5,7 @@ import {
   isSummaryRequest,
   selectRelevantChunks,
   splitIntoChunks,
+  stem,
 } from '../src/chunks.js';
 
 const squash = (value) => value.replace(/\s+/g, ' ').trim();
@@ -119,6 +120,40 @@ test('isSummaryRequest distinguishes summaries from page fact questions', () => 
     'How many chapters are in the book?',
     '',
   ]) {
+    assert.equal(isSummaryRequest(question), false, question);
+  }
+});
+
+
+test('stem normalizes common plurals and plural e forms', () => {
+  assert.equal(stem('cache'), 'cach');
+  assert.equal(stem('caches'), 'cach');
+  assert.equal(stem('movie'), 'movy');
+  assert.equal(stem('movies'), 'movy');
+  assert.equal(stem('class'), 'class');
+  assert.equal(stem('classes'), 'class');
+  assert.equal(stem('bus'), 'bus');
+  assert.equal(stem('buses'), 'bus');
+  assert.equal(stem('status'), 'status');
+  assert.equal(stem('analysis'), 'analysis');
+  assert.equal(stem('free'), 'free');
+  assert.equal(stem(''), '');
+});
+
+test('isSummaryRequest accepts overview, outline, gist, and takeaways wording', () => {
+  for (const question of [
+    "What's the overview?",
+    'What is the gist?',
+    'List the main points',
+    'What is the main idea?',
+    'What are the takeaways?',
+    'Provide a summary',
+    'Outline the page',
+    'overview',
+  ]) {
+    assert.equal(isSummaryRequest(question), true, question);
+  }
+  for (const question of ['List all items', 'Describe the cache', 'What are the rules?']) {
     assert.equal(isSummaryRequest(question), false, question);
   }
 });

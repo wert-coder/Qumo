@@ -45,3 +45,19 @@ test('third-party notices cover the bundled WebLLM package and ship in the build
   assert.ok(REQUIRED_DIST_FILES.includes('LICENSE'));
   assert.ok(REQUIRED_DIST_FILES.includes('THIRD_PARTY_NOTICES.md'));
 });
+
+test('third-party notices include the MIT-licensed loglevel bundled by WebLLM', async () => {
+  const notices = await readFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8');
+  assert.match(notices, /## loglevel 1\.9\.2/);
+  assert.match(notices, /Copyright \(c\) 2013 Tim Perry/);
+  assert.match(notices, /Permission is hereby granted, free of charge/);
+  assert.doesNotMatch(notices, /`licenses\//, 'notices must not point at a missing licenses folder');
+  assert.match(notices, /Qwen model weights are not part of this extension package/);
+
+  const lock = JSON.parse(await readFile(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const loglevel = lock.packages?.['node_modules/loglevel'];
+  assert.ok(loglevel, 'loglevel must remain in the lockfile');
+  assert.equal(loglevel.version, '1.9.2');
+  assert.equal(loglevel.license, 'MIT');
+  assert.equal(loglevel.resolved, 'https://registry.npmjs.org/loglevel/-/loglevel-1.9.2.tgz');
+});

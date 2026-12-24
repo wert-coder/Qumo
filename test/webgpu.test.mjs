@@ -20,8 +20,8 @@ test('adapterRequestOptions tries default and low-power after high-performance',
     { foo: true },
     { foo: true, powerPreference: 'low-power' },
   ]);
-  assert.deepEqual(adapterRequestOptions(undefined), [{}]);
-  assert.deepEqual(adapterRequestOptions(null), [{}]);
+  assert.deepEqual(adapterRequestOptions(undefined), [{}, { powerPreference: 'low-power' }]);
+  assert.deepEqual(adapterRequestOptions(null), [{}, { powerPreference: 'low-power' }]);
 });
 
 test('installAdapterFallback wraps once and returns the first fallback adapter', async () => {

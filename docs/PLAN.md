@@ -204,8 +204,10 @@ Acceptance checks:
       visible at 360 px. (Isolated headless Brave UI test; light/dark
       screenshots reviewed.)
 - [x] Settings persistence: offscreen `localStorage` (`qumo.settings.v1`)
-      with popup mirror to `chrome.storage.local`; model/source switches reload
-      in 3.4–3.9 s and survive popup reopen. (UI test.)
+      with popup mirror to `chrome.storage.local` (popup mirror superseded
+      2026-12-24: offscreen `localStorage` is now the single stored copy);
+      model/source switches reload in 3.4–3.9 s and survive popup reopen.
+      (UI test.)
 - [x] Unreadable-page state: `Can't read this page.`, MCQ/Auto disabled, model
       button still connected. (Isolated headless Brave on a data/empty page.)
 - [x] Download-once build (`QUMO_BUNDLE_MODEL=0`) keeps all three model
@@ -931,6 +933,53 @@ Requested: better spacing and a more professional, readable README.
 - [x] Updated `PROGRESS.md`/`DECISIONS.md`; verified links/anchors and
       `npm test` 168/168; merged `--no-ff` to `main` without a version bump,
       tag, or release, and deleted the branch.
+
+## Follow-up — Full-repository audit and polish (2026-12-24, `audit-full-polish`, v0.12.4)
+
+Requested: exhaustively review the whole repo (README/docs, source, UI/UX,
+installer/build scripts, tests, assets, consistency, edge cases) and fix or
+polish every verified issue.
+
+- [x] Pinned Hugging Face revisions in `src/models.js` and a new
+      `src/model-checksums.json` lock; `scripts/model-lock.mjs` validates the
+      lock and derives the exact WebLLM file list; `scripts/fetch-model.mjs`
+      and `scripts/build.mjs` verify size and SHA-256 before rename/copy;
+      bundle manifests and `src/worker.js` use pinned cache URLs.
+- [x] Answer/extraction/prompt fixes: word-boundary MCQ option matching,
+      hyphenated options, two-digit numbering, stripped options after the
+      question cap, short factual reference detection, summary phrasings
+      including `takeaways`, negated recall fallback, shared stemmer, curly
+      apostrophe normalization, triple-quote prompt escaping, untrusted-data
+      recall prompts, and route-checked history selection.
+- [x] Google Docs selection-first capture probe and parsed-URL sign-in
+      classification; `Google Doc` label.
+- [x] Serialized per-tab toolbar renders, icon clears, and compact-mode
+      toggles in `src/background.js`; notify all tabs on Minimal off; hardened
+      `[` / `]` listener (untrusted, modifiers, editable composed path, key
+      fallback); stopped partial quiz answers excluded from compact reuse;
+      clamped/hardened thread storage.
+- [x] Permission-first API save with cleanup on failure, no-secret clearing,
+      busy/disconnected guards, API-key gates for Ask/Minimal and shortcut
+      headers, Cloudflare token wording, and popup accessibility/input/CSS
+      fixes; removed the dead `chrome.storage.local` model-choice mirror.
+- [x] Build/package/version/installer hardening: `chrome116` target, strict
+      package validation, reproducible ZIP timestamps, atomic version bumps,
+      explicit `install:local` model allowlist and manifest version check,
+      hardened Windows installer and `.cmd`, `engines.node >=20`, expanded
+      `THIRD_PARTY_NOTICES.md`.
+- [x] Tests 202 across 21 files (201 pass, 1 expected skip for the
+      download-once `dist/`; including new
+      `test/model-lock.test.mjs`); `QUMO_BUNDLE_MODEL=0 npm run build` and
+      `npm run package` produced `release/qumo-v0.12.4-download-once.zip` (31
+      files, 34,811,506 bytes, SHA-256
+      `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`);
+      `unzip -t`, `node --check`, and docs links/anchors checked.
+- [x] Updated `README.md`, `docs/TECHNICAL.md`, `CHANGELOG.md` (`v0.12.4`),
+      `docs/DECISIONS.md`, `docs/PLAN.md`, and `docs/PROGRESS.md`; bumped
+      version files to `0.12.4`.
+- [ ] Browser E2E rerun for the audit changes, real provider calls with real
+      tokens, normal-profile Brave visual/shortcut checks, and physical
+      Windows verification remain manual.
 
 ## Requested follow-ups
 

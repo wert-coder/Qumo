@@ -1,6 +1,7 @@
-import { access, readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODELS } from '../src/models.js';
 import { writeZip } from './zip.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +23,34 @@ export function packageOutputName(version, bundled) {
   return `qumo-v${version}-${bundled ? 'bundled' : 'download-once'}.zip`;
 }
 
+async function requireNonEmptyFile(filePath, label) {
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw new Error(`${label} is missing. Run "npm run build" before packaging.`);
+    }
+    throw error;
+  }
+  if (!info.isFile() || info.size <= 0) {
+    throw new Error(`${label} is not a non-empty file. Run "npm run build" before packaging.`);
+  }
+}
+
+function safeDistPath(relativePath) {
+  if (
+    typeof relativePath !== 'string' ||
+    !relativePath ||
+    relativePath.startsWith('/') ||
+    relativePath.includes('\\') ||
+    relativePath.split('/').some((part) => !part || part === '.' || part === '..')
+  ) {
+    throw new Error(`dist/manifest.json references an unsafe path: ${String(relativePath)}`);
+  }
+  return relativePath;
+}
+
 export async function countBundledModels(distDir) {
   let entries;
   try {
@@ -34,8 +63,8 @@ export async function countBundledModels(distDir) {
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     try {
-      await access(path.join(distDir, 'models', entry.name, 'bundle.json'));
-      count += 1;
+      const info = await stat(path.join(distDir, 'models', entry.name, 'bundle.json'));
+      if (info.isFile() && info.size > 0) count += 1;
     } catch {
       // Not a bundled model folder.
     }
@@ -45,20 +74,30 @@ export async function countBundledModels(distDir) {
 
 export async function validateDist(distDir, expectedVersion) {
   for (const file of REQUIRED_DIST_FILES) {
-    try {
-      await access(path.join(distDir, file));
-    } catch {
-      throw new Error(`dist/${file} is missing. Run "npm run build" before packaging.`);
-    }
+    await requireNonEmptyFile(path.join(distDir, file), `dist/${file}`);
   }
   const manifest = JSON.parse(await readFile(path.join(distDir, 'manifest.json'), 'utf8'));
-  if (manifest.name !== 'Qumo') {
+  if (!manifest || manifest.name !== 'Qumo') {
     throw new Error('dist/manifest.json is not a Qumo manifest.');
   }
   if (expectedVersion && manifest.version !== expectedVersion) {
     throw new Error(
       `dist/manifest.json is version ${manifest.version}, but package.json is ${expectedVersion}. Run "npm run build" before packaging.`,
     );
+  }
+  const referenced = new Set();
+  const addIconMap = (map) => {
+    if (!map || typeof map !== 'object') return;
+    for (const value of Object.values(map)) referenced.add(safeDistPath(value));
+  };
+  addIconMap(manifest.icons);
+  addIconMap(manifest.action?.default_icon);
+  if (manifest.action?.default_popup) {
+    referenced.add(safeDistPath(manifest.action.default_popup));
+  }
+  for (const model of MODELS) referenced.add(safeDistPath(model.wasmFile));
+  for (const file of referenced) {
+    await requireNonEmptyFile(path.join(distDir, file), `dist/${file}`);
   }
   return manifest;
 }
@@ -85,23 +124,25 @@ export async function packageExtension({
 }
 
 export async function main(argv = process.argv.slice(2)) {
+  if (argv.some((arg) => arg === '--help' || arg === '-h')) {
+    console.log('Usage: npm run package [-- --out <file.zip>]');
+    console.log('Packages dist/ into release/qumo-v<version>-<download-once|bundled>.zip.');
+    return;
+  }
   let outFile;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === '--help' || arg === '-h') {
-      console.log('Usage: npm run package [-- --out <file.zip>]');
-      console.log('Packages dist/ into release/qumo-v<version>-<download-once|bundled>.zip.');
-      return;
-    }
     if (arg === '--out') {
       const value = argv[index + 1];
-      if (!value) throw new Error('--out needs a file path.');
+      if (!value || value.startsWith('-')) throw new Error('--out needs a file path.');
       outFile = path.resolve(value);
       index += 1;
       continue;
     }
     if (arg.startsWith('--out=')) {
-      outFile = path.resolve(arg.slice(6));
+      const value = arg.slice(6);
+      if (!value) throw new Error('--out needs a file path.');
+      outFile = path.resolve(value);
       continue;
     }
     throw new Error(`Unknown option: ${arg}. Run with --help for usage.`);

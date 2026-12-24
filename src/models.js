@@ -1,5 +1,9 @@
 // Model metadata checked against @mlc-ai/web-llm 0.2.89
 // (prebuiltAppConfig in node_modules/@mlc-ai/web-llm/lib/index.js).
+// Model downloads are pinned to reviewed Hugging Face commits and verified
+// against the SHA-256 checksums in src/model-checksums.json by the build and
+// download scripts. WebLLM keeps the pinned /resolve/<revision>/ URLs as cache
+// keys, so bundled builds seed the same cache entries the loader requests.
 const MODEL_DEFINITIONS = [
   {
     id: 'Qwen3.5-4B-q4f16_1-MLC',
@@ -7,8 +11,9 @@ const MODEL_DEFINITIONS = [
     shortLabel: '4B',
     wasmFile: 'wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
     remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC',
+    revision: '44b42469f9e192814bfd90440e3b377d89ba7a13',
     cacheBaseUrl:
-      'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/',
+      'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/44b42469f9e192814bfd90440e3b377d89ba7a13/',
   },
   {
     id: 'Qwen3-4B-q4f16_1-MLC',
@@ -16,8 +21,9 @@ const MODEL_DEFINITIONS = [
     shortLabel: '4B',
     wasmFile: 'wasm/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm',
     remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC',
+    revision: 'a5c9fab855e3ccbdfed2e7e69683d75f30332161',
     cacheBaseUrl:
-      'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/main/',
+      'https://huggingface.co/mlc-ai/Qwen3-4B-q4f16_1-MLC/resolve/a5c9fab855e3ccbdfed2e7e69683d75f30332161/',
   },
   {
     id: 'Qwen3-1.7B-q4f16_1-MLC',
@@ -25,8 +31,9 @@ const MODEL_DEFINITIONS = [
     shortLabel: '1.7B',
     wasmFile: 'wasm/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm',
     remoteUrl: 'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC',
+    revision: '80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc',
     cacheBaseUrl:
-      'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/',
+      'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc/',
   },
 ];
 
