@@ -1321,7 +1321,11 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   model download failure remain manual. (A real download failure was observed
   earlier and Retry recovered from it.)
 - Prompt-injection resistance has prompt instructions and unit tests but no
-  adversarial browser test.
+  adversarial real-model browser run. A local sample site is available at
+  [`examples/prompt-injection/`](../examples/prompt-injection/README.md); all
+  ten pages capture with the expected `Page · N chars` counts in isolated
+  headless Chrome 159 with Qumo v0.12.5, and the real API/local-model answer
+  pass remains manual.
 - Stop was verified during Ask generation, long-page chunked summaries and
   chunk scans, and MCQ/Auto generation (keeping the partial first line), but a
   physical Stop click on hardware remains manual.
