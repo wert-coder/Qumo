@@ -16,7 +16,10 @@ const PAGE_SIGNAL_RE = new RegExp(
     '\\b(?:does|did)\\s+(?:it|the (?:page|article|text|author|site|website|document))\\s+say\\b|' +
     '\\b(?:who|what)\\s+(?:wrote|made|created|built|published|owns?|runs?)\\s+(?:this|it)\\b|' +
     '\\b(?:what|which)\\s+(?:site|website|webpage|page|domain)\\b|' +
-    '\\bthis\\s+(?:page|article|site|website|webpage|post|document|passage|text|tab)\\b',
+    '\\bthis\\s+(?:page|article|site|website|webpage|post|document|passage|text|tab)\\b|' +
+    '\\b(?:read|show|tell|summari[sz]e|quote|explain|describe)\\s+(?:me\\s+)?(?:what(?:\'s|\\s+is|s)?\\s+)?(?:on|in|from)\\s+(?:the\\s+|this\\s+)?(?:page|screen|tab|site|website|webpage|article|document)\\b|' +
+    '\\b(?:read|summari[sz]e|quote|explain|describe)\\s+(?:me\\s+)?(?:the\\s+|this\\s+)?(?:page|screen|tab|site|website|webpage|article|document)\\b|' +
+    '\\bwhat(?:\'s|\\s+is|s)?\\s+(?:on|in)\\s+(?:the\\s+|this\\s+)?(?:page|screen|tab|site|website|webpage|article|document)\\b',
   'i',
 );
 

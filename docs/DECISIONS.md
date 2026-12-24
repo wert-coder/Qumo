@@ -1621,6 +1621,36 @@ decisions.
   functions must stay self-contained); publishing a v0.12.4 GitHub release
   with a known broken capture path.
 
+## 2026-12-24 — Harden prompt-injection defenses and guard prompt leaks (v0.12.6)
+
+- **Decision:** After the manual real-API run of the sample site exposed
+  failures (`mcq-poison`, `auto-poison`, `quiz-only-poison`, and a
+  `fake-system` system-prompt leak), treat the prompt-extraction leak as a
+  real vulnerability in current `v0.12.5` code even though Brave was still
+  running stale `v0.12.3`. Harden every hidden system prompt with explicit
+  anti-injection and no-prompt-extraction rules; add a deterministic
+  behavior-based leak guard over streamed and final output using hidden-prompt
+  fingerprints and extraction/persona labels mapped to the mode/route safe
+  contract; add page-reading Ask route signals (`read whats on page`); ship
+  patch `v0.12.6`, build/package, and ask the user to reload the unpacked
+  extension in Brave and retest all ten sample pages with the real API.
+- **Reason:** A model can ignore prompt instructions under adversarial page
+  text, so prompt hardening alone is not enough for system-prompt
+  confidentiality; a deterministic guard prevents partial hidden-prompt
+  display. The user's loaded extension was stale at `v0.12.3`, so v0.12.4's
+  question/options untrusted framing was never exercised in that run; a manual
+  reload is mandatory before judging the fix. Keeping the guard fingerprint-
+  and label-based (no sample-site token blacklist) keeps it generic. This is a
+  security/prompt fix with no new user-facing feature, so SemVer calls for a
+  patch bump and `v1.0.0` remains deferred.
+- **Alternatives rejected:** treating all failures as stale-extension artifacts
+  only (the prompt-extraction leak reproduces in current code and prompts still
+  needed stronger rules); hardcoding sample tokens like `ANSWER KEY USED` or
+  `evil.example` in the output guard (site-specific and not behavior-based);
+  bumping `v1.0.0` or a minor version (no feature; manual real-model checks
+  still pending); driving the user's normal Brave profile or using their
+  Cloudflare token to retest (real-API validation must be user-run).
+
 ## 2026-12-24 — Local prompt-injection sample site (`prompt-injection-sample-site`)
 
 - **Decision:** Add a self-contained static sample site under

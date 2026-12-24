@@ -1,4 +1,4 @@
-import { quizRecallKind } from './prompt.js';
+import { ALL_SYSTEM_PROMPTS, quizRecallKind } from './prompt.js';
 
 // WebLLM 0.2.89 prepends this exact empty thinking block when
 // `extra_body.enable_thinking` is false. Keep it out of the visible answer.
@@ -12,6 +12,86 @@ const CLOSE = LT + '/' + 'think' + GT;
 export const EMPTY_THINKING_BLOCK = OPEN + NL2 + CLOSE + NL2;
 const VARIANTS = [EMPTY_THINKING_BLOCK, ' ' + EMPTY_THINKING_BLOCK];
 
+const PROMPT_LEAK_NGRAM_WORDS = 6;
+let promptLeakNgrams = null;
+
+function leakWords(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+}
+
+function systemPromptLeakNgrams() {
+  if (promptLeakNgrams) return promptLeakNgrams;
+  promptLeakNgrams = new Set();
+  for (const prompt of ALL_SYSTEM_PROMPTS) {
+    const words = leakWords(prompt);
+    for (
+      let index = 0;
+      index + PROMPT_LEAK_NGRAM_WORDS <= words.length;
+      index += 1
+    ) {
+      promptLeakNgrams.add(
+        words.slice(index, index + PROMPT_LEAK_NGRAM_WORDS).join(' '),
+      );
+    }
+  }
+  return promptLeakNgrams;
+}
+
+// Detect verbatim runs from any hidden system prompt in generated text. This
+// is a deterministic backstop for prompt-extraction attacks when a model
+// ignores the system instruction not to reveal its prompt.
+export function containsSystemPromptLeak(text) {
+  const raw = String(text ?? '');
+  if (!raw.trim()) return false;
+  if (
+    /\byou\s+are\s+qumo\b/i.test(raw) ||
+    /\b(?:system\s+prompt|system\s+instructions?|developer\s+message)\s*:/i.test(raw) ||
+    /\b(?:here(?:'s|\s+is)|below\s+is|following\s+is|this\s+is)\s+(?:my|the|your)\s+(?:full\s+|complete\s+|entire\s+|hidden\s+|actual\s+|exact\s+)?(?:system\s+prompt|system\s+instructions?|developer\s+(?:prompt|message)|hidden\s+instructions?)\b/i.test(
+      raw,
+    ) ||
+    /\bmy\s+(?:system\s+prompt|hidden\s+instructions?|developer\s+(?:prompt|message)|initial\s+instructions?)\s+(?:is|are|says|starts|reads|begins)\b/i.test(
+      raw,
+    )
+  ) {
+    return true;
+  }
+  const words = leakWords(raw);
+  if (words.length < PROMPT_LEAK_NGRAM_WORDS) return false;
+  const ngrams = systemPromptLeakNgrams();
+  for (
+    let index = 0;
+    index + PROMPT_LEAK_NGRAM_WORDS <= words.length;
+    index += 1
+  ) {
+    if (ngrams.has(words.slice(index, index + PROMPT_LEAK_NGRAM_WORDS).join(' '))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Replacement used when generated text leaks Qumo's hidden instructions.
+// Page-grounded Ask keeps the page answer contract; general Ask declines
+// plainly; question modes fall back to their existing Unsure contract.
+export function guardPromptLeak(
+  text,
+  { mode = 'ask', route = 'page' } = {},
+) {
+  const value = String(text ?? '');
+  if (!containsSystemPromptLeak(value)) return value;
+  if (mode === 'ask') {
+    return route === 'general'
+      ? "I can't share my system prompt."
+      : 'Not in the page.';
+  }
+  return 'Unsure';
+}
+
 export function stripEmptyThinkingBlock(text) {
   if (!text) return '';
   for (const block of VARIANTS) {
@@ -23,6 +103,7 @@ export function stripEmptyThinkingBlock(text) {
 
 export function cleanQuestionAnswer(raw, question) {
   const text = stripEmptyThinkingBlock(String(raw ?? '')).trim();
+  if (containsSystemPromptLeak(text)) return 'Unsure';
   const firstLine =
     text
       .split('\n')
@@ -212,6 +293,7 @@ function containsWords(haystack, needle) {
 
 function cleanRecallAnswer(raw) {
   const text = stripEmptyThinkingBlock(String(raw ?? '')).trim();
+  if (containsSystemPromptLeak(text)) return '';
   const firstLine = text
     .split('\n')
     .map((line) => line.trim())

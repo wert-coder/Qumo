@@ -17,6 +17,7 @@ import { currentBrowser } from './browser.js';
 import {
   cleanQuestionAnswer,
   formatQuestionLine,
+  guardPromptLeak,
   matchRecallOption,
   stripEmptyThinkingBlock,
 } from './answer.js';
@@ -365,9 +366,17 @@ async function generate(run, { question, page, historyBefore }) {
 
   const effectivePage =
     run.mode === 'ask' && page && run.route === 'general' ? null : page;
+  const leakGuardOptions = {
+    mode: run.mode,
+    route: run.route || (effectivePage ? 'page' : 'general'),
+  };
   genStart = performance.now();
 
   const streamAnswer = async (messages, maxTokens, onDelta) => {
+    const protect = (text) => guardPromptLeak(text, leakGuardOptions);
+    const emit = (text) => {
+      if (onDelta && current === run) onDelta(protect(text));
+    };
     if (!isRemoteMode()) {
       let recovered = false;
       while (true) {
@@ -386,12 +395,12 @@ async function generate(run, { question, page, historyBefore }) {
             const delta = chunk.choices?.[0]?.delta?.content;
             if (delta) {
               text += delta;
-              if (onDelta && current === run) onDelta(text);
+              emit(text);
             }
             chunkUsages.push(chunk.usage);
           }
           for (const chunkUsage of chunkUsages) collectUsage(chunkUsage);
-          return text;
+          return protect(text);
         } catch (error) {
           if (!isRecoverableLocalModelError(error)) throw error;
           if (!recovered && !run.stopRequested) {
@@ -422,12 +431,10 @@ async function generate(run, { question, page, historyBefore }) {
         messages,
         maxTokens,
         signal: controller.signal,
-        onDelta: (accumulated) => {
-          if (onDelta && current === run) onDelta(accumulated);
-        },
+        onDelta: emit,
       });
       if (result.usage) collectUsage(result.usage);
-      return result.text;
+      return protect(result.text);
     } finally {
       if (run.abortController === controller) run.abortController = null;
     }
@@ -708,7 +715,10 @@ async function generate(run, { question, page, historyBefore }) {
     return;
   }
 
-  let finalText = stripEmptyThinkingBlock(raw).trim();
+  let finalText = guardPromptLeak(
+    stripEmptyThinkingBlock(raw).trim(),
+    leakGuardOptions,
+  ).trim();
   if (!finalText) {
     finalText = stopped
       ? 'Stopped before any text was produced.'
