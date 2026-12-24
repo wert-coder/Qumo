@@ -83,8 +83,13 @@ migrates saved legacy Cloudflare defaults once, and preserves numeric/boolean
 stream tokens from Workers AI; 168/168 unit tests, isolated headless Chrome for
 Testing mock E2E, and tag `v0.12.3`. `audit-full-polish` then audited the
 source, popup UI, build/package/version scripts, Windows installer, and tests,
-applied the fixes listed under Done, and tagged `v0.12.4` (the current release
-version) with 202 unit tests (201 pass, 1 expected download-once manifest skip).
+applied the fixes listed under Done, and tagged `v0.12.4` with 202 unit tests
+(201 pass, 1 expected download-once manifest skip).
+`fix-capture-serialization` then caught and fixed a page-capture regression
+from the audit's selection-helper refactor in an isolated browser smoke test,
+added injection-serialization regression tests, reran Chrome for Testing and
+Brave E2E, and tagged `v0.12.5` (the current release version) with 204 unit
+tests (203 pass, 1 expected download-once manifest skip).
 The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
@@ -96,6 +101,27 @@ reloaded by the agent).
 
 ## Done
 
+- Fixed the v0.12.4 page-capture regression on `fix-capture-serialization`
+  (v0.12.5): `chrome.scripting.executeScript` serializes only the passed
+  function, so `extractPageFromTab` calling the module-scoped
+  `readSelectionFromTab` helper returned no page text (`Page has no readable
+  text`). Selection handling is inline in `extractPageFromTab` again, and
+  serialization regression tests now execute the injected capture functions
+  and compact key listener after function serialization. Unit tests 204 across
+  21 files (203 pass, 1 expected download-once manifest skip); clean
+  download-once build and package
+  (`release/qumo-v0.12.5-download-once.zip`, 31 files, 34,811,944 bytes,
+  SHA-256
+  `7b50504c05d5f6e41058b5a3634c9de300a182dd181be6a77a7eb1680b7c9e6e`),
+  `unzip -t`, `node --check`, and docs link/anchor checks. Isolated headless
+  Chrome for Testing 159.0.8154.112 and Brave E2E (temporary test-only host
+  permissions, rebuilt clean before packaging) covered page and selection
+  capture, recapture, API save/connection test, Ask with page text, MCQ from
+  structured ARIA options, Escape focus restore, and Minimal mode (popup
+  close, action auto-solve, toolbar title/badge, exit restore). Real API
+  accounts, the real host-permission prompt, normal-profile Brave, physical
+  Windows, other browsers, real Google Docs sign-in, and adversarial
+  prompt-injection browser tests remain manual.
 - Completed a full audit on `audit-full-polish` (v0.12.4): pinned Hugging Face
   revisions plus `src/model-checksums.json` SHA-256 lock and
   `scripts/model-lock.mjs` (fetch/build verify size and digest before
@@ -118,8 +144,9 @@ reloaded by the agent).
   bytes, SHA-256
   `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`),
   `unzip -t`, `node --check` on all source/script/test files, and docs
-  link/anchor checks. Browser E2E was not rerun for this pass; real API calls,
-  normal profiles, and physical Windows remain manual.
+  link/anchor checks. Browser E2E was not rerun for this pass (the v0.12.5
+  follow-up above reran it after fixing the capture regression); real API
+  calls, normal profiles, and physical Windows remain manual.
 - Polished `README.md` on `docs-readme-polish` (docs-only, no version bump or
   tag) for spacing and professional readability: horizontal rules between
   sections, tables for browser extension pages, supported browsers, modes,
@@ -1251,6 +1278,12 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 
 ## Not yet tested / limitations
 
+- The v0.12.5 capture fix was rechecked in isolated headless Chrome for Testing
+  159 and Brave with a temporary test-only `host_permissions` manifest entry
+  (headless `Extensions.triggerAction` does not grant `activeTab`/optional host
+  permissions interactively) and a local mock API endpoint. Real host-permission
+  prompts, real provider accounts, normal-profile Brave, physical toolbar
+  clicks, and physical Windows remain manual.
 - Cloudflare Workers AI preset (including the v0.12.3 GLM-4.7 Flash request
   shape, one-time saved-default migration, and numeric/boolean stream-token
   handling), the background-owned API key store, remember/migration behavior,
@@ -1320,12 +1353,13 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
   2,274,525,373 bytes / 2.27 GB, Qwen3 1.7B 33 files / 979,560,600 bytes /
   980 MB) and three wasm runtimes; each model is copied into the browser's
   cache the first time it loads. A download-once build is about 35 MB
-  (v0.12.4 release zip: 34,811,506 bytes / 33.2 MiB; v0.12.3 was 34,799,670
-  bytes) but needs network access for the first load of each model.
+  (v0.12.5 release zip: 34,811,944 bytes / 33.2 MiB; v0.12.4 was 34,811,506
+  bytes; v0.12.3 was 34,799,670 bytes) but needs network access for the first
+  load of each model.
 
 ## How to test Phase 1 manually
 
-1. Run `npm ci` and `npm test` (202 tests). For a bundled build, populate
+1. Run `npm ci` and `npm test` (204 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    2.38 GB, Qwen3 4B 2.27 GB, Qwen3 1.7B 980 MB) or a single model ID; then
    run `npm run build` (full `dist/` 5.63 GB). For a smaller download-once

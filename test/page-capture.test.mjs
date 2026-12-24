@@ -208,6 +208,56 @@ test('classifyGoogleDocsResult reports sign-in and error pages', () => {
   );
 });
 
+test('captureTabPage injected functions are self-contained when serialized', async () => {
+  const isolated = (fn) => new Function(`return (${fn.toString()});`)();
+  const previousWindow = globalThis.window;
+  const previousDocument = globalThis.document;
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.window = { getSelection: () => ({ toString: () => '  chosen text  ' }) };
+    globalThis.document = { body: { innerText: 'page body' } };
+
+    assert.deepEqual(isolated(readSelectionFromTab)(500), {
+      kind: 'selection',
+      text: 'chosen text',
+      totalChars: 11,
+    });
+
+    const selected = isolated(extractPageFromTab)(500);
+    assert.equal(selected.kind, 'selection');
+    assert.equal(selected.text, 'chosen text');
+
+    globalThis.window = { getSelection: () => ({ toString: () => '   ' }) };
+    assert.deepEqual(isolated(extractPageFromTab)(5), {
+      kind: 'page',
+      text: 'page ',
+      totalChars: 9,
+      questions: [],
+    });
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      url: 'https://docs.google.com/document/d/abc/export?format=txt',
+      headers: { get: () => 'text/plain' },
+      text: async () => 'exported doc',
+    });
+    const doc = await isolated(fetchGoogleDocFromTab)(
+      'https://docs.google.com/document/d/abc/export?format=txt',
+      100,
+    );
+    assert.equal(doc.ok, true);
+    assert.equal(doc.text, 'exported doc');
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = previousFetch;
+  }
+});
+
 test('captureTabPage shares page, Google Docs, and error capture paths', async () => {
   await assert.rejects(() => captureTabPage({}, {}), /No active tab/);
 

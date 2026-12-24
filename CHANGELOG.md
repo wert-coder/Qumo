@@ -5,6 +5,35 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.5 — 2026-12-24
+
+- **Fixed page capture on normal pages.** The v0.12.4 audit refactor made the
+  injected `extractPageFromTab` function call the module-scoped
+  `readSelectionFromTab` helper. `chrome.scripting.executeScript` serializes
+  only the passed function body, so the helper was undefined inside the page
+  and captures returned no text (`Page has no readable text` in the popup).
+  Selection handling is now inline in `extractPageFromTab` again, restoring
+  page and selection capture, recapture, Ask, MCQ, Auto, and Minimal mode on
+  normal pages. Serialization regression tests now execute the injected
+  capture functions and compact key listener after function serialization so
+  accidental module-scope references fail in CI.
+- Unit tests are now 204 across 21 files (203 pass, 1 expected download-once
+  manifest skip), adding self-containment checks for the injected functions
+  in `test/page-capture.test.mjs` and `test/compact.test.mjs`.
+- Verified on macOS: `QUMO_BUNDLE_MODEL=0 npm run build` and
+  `npm run package` produced `release/qumo-v0.12.5-download-once.zip` (31
+  files, 34,811,944 bytes, SHA-256
+  `7b50504c05d5f6e41058b5a3634c9de300a182dd181be6a77a7eb1680b7c9e6e`);
+  `unzip -t`, `node --check`, and docs link/anchor checks passed. Isolated
+  headless Chrome for Testing 159.0.8154.112 and Brave checks (temporary
+  test-only host permissions, rebuilt clean before packaging) covered page
+  capture, selection capture and recapture, API save/connection test, Ask
+  with page text, MCQ from structured ARIA options, Escape focus restore, and
+  Minimal mode (popup close, action auto-solve, toolbar title/badge, exit
+  restore). Real API accounts, the real host-permission prompt, normal-profile
+  Brave, physical Windows, independent browsers, real Google Docs sign-in,
+  and adversarial prompt-injection browser tests remain manual.
+
 ## v0.12.4 — 2026-12-24
 
 - **Pinned, checksum-verified model downloads and bundles.** Each selectable
