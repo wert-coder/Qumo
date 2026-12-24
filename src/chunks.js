@@ -7,7 +7,7 @@ export const CHUNK_CHARS = 8000;
 const MAX_SELECTED_CHUNKS = 3;
 
 const SUMMARY_REQUEST_RE =
-  /\b(?:summar(?:ize|ise|y|izing|ising)|tl;?dr|main\s+(?:idea|point|points|message|takeaways?)|key\s+(?:points?|takeaways?|ideas?|facts?)|takeaways?|outline|overview|gist)\b|\bwhat(?:'s|’s| is| are)?\s+(?:this|the)\s+(?:page|article|document|text|post|site|website)\s+about\b/i;
+  /\b(?:summar(?:ize|ise|y|izing|ising)|tl;?dr)\b|\bwhat(?:'s|’s| is| are)?\s+(?:the\s+)?(?:overview|outline|gist|summary|takeaways?|main\s+(?:idea|point|points|message|takeaways?)|key\s+(?:points?|takeaways?|ideas?|facts?))\b|\bwhat(?:'s|’s| is| are)?\s+(?:this|the)\s+(?:page|article|document|text|post|site|website)\s+about\b|\b(?:main\s+(?:idea|point|points|message|takeaways?)|key\s+(?:points?|takeaways?|ideas?|facts?))\b|\b(?:give|list|provide|share|write|show)\s+(?:me\s+)?(?:an?\s+|the\s+)?(?:overview|outline|summary|gist|takeaways?)\b|^(?:overview|outline|gist)\b/i;
 
 export function isSummaryRequest(question) {
   return SUMMARY_REQUEST_RE.test(String(question ?? ''));
@@ -28,13 +28,31 @@ const STOPWORDS = new Set(
   ).split(' '),
 );
 
-function stem(word) {
-  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && /(?:s|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2);
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) {
-    return word.slice(0, -1);
+// Light plural/silent-e stemmer shared with Ask routing and chunk ranking.
+// It intentionally maps singular and plural forms to the same key
+// (`cache`/`caches` -> `cach`, `movie`/`movies` -> `movy`).
+export function stem(word) {
+  const raw = String(word ?? '');
+  let stemmed = raw;
+  if (stemmed.length > 4 && stemmed.endsWith('ies')) {
+    stemmed = `${stemmed.slice(0, -3)}y`;
+  } else if (stemmed.length > 4 && /(?:s|x|z|ch|sh)es$/.test(stemmed)) {
+    stemmed = stemmed.slice(0, -2);
+  } else if (stemmed.length > 4 && stemmed.endsWith('ie')) {
+    stemmed = `${stemmed.slice(0, -2)}y`;
+  } else if (
+    stemmed.length > 3 &&
+    stemmed.endsWith('s') &&
+    !stemmed.endsWith('ss') &&
+    !stemmed.endsWith('us') &&
+    !stemmed.endsWith('is')
+  ) {
+    stemmed = stemmed.slice(0, -1);
   }
-  return word;
+  if (stemmed.length >= 3 && stemmed.endsWith('e') && !stemmed.endsWith('ee')) {
+    stemmed = stemmed.slice(0, -1);
+  }
+  return stemmed || raw;
 }
 
 function tokenize(text) {
@@ -78,7 +96,10 @@ function findBreak(text, maxChars) {
 // cut for unbroken strings.
 export function splitIntoChunks(text, maxChars = CHUNK_CHARS) {
   const raw = String(text ?? '');
-  const limit = Number.isFinite(maxChars) && maxChars > 0 ? Math.floor(maxChars) : CHUNK_CHARS;
+  const limit =
+    Number.isFinite(maxChars) && Math.floor(maxChars) >= 1
+      ? Math.floor(maxChars)
+      : CHUNK_CHARS;
   const trimmed = raw.trim();
   if (!trimmed) return [];
   if (trimmed.length <= limit) return [trimmed];
@@ -95,13 +116,13 @@ export function splitIntoChunks(text, maxChars = CHUNK_CHARS) {
     }
     const slice = raw.slice(start);
     let end = findBreak(slice, limit);
-    if (!Number.isFinite(end) || end < 1) end = limit;
-    end = Math.min(end, limit);
+    if (!Number.isFinite(end) || end < 1) end = Math.min(limit, slice.length);
+    end = Math.min(Math.max(1, Math.floor(end)), limit);
     let piece = raw.slice(start, start + end).trim();
     if (!piece) {
       // Defensive fallback for unexpected whitespace-only slices.
-      piece = raw.slice(start, start + limit);
-      end = limit;
+      end = Math.min(limit, slice.length);
+      piece = raw.slice(start, start + end);
     }
     if (piece) chunks.push(piece);
     start += end;

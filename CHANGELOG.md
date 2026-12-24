@@ -5,6 +5,111 @@ the rule in `docs/DECISIONS.md`: features bump the minor version, fixes bump
 the patch version, and the tag matches `package.json`, `package-lock.json`,
 and `src/manifest.json`.
 
+## v0.12.4 — 2026-12-24
+
+- **Pinned, checksum-verified model downloads and bundles.** Each selectable
+  model now pins a 40-character Hugging Face commit in `src/models.js` and
+  uses `https://huggingface.co/mlc-ai/<model>/resolve/<revision>/` as its
+  cache base URL. `src/model-checksums.json` records the revision plus the
+  byte size and SHA-256 of every required file (config, tokenizer,
+  tensor-cache, and each shard listed in `tensor-cache.json`).
+  `npm run model:download` derives the exact WebLLM file list from the
+  verified `tensor-cache.json`, fetches only those files from the pinned
+  revision, verifies size and SHA-256 in a `.part` file before moving it into
+  `models/`, and replaces a damaged cached copy. `npm run build` re-verifies
+  every bundled file before copying it into `dist/`, writes the pinned base
+  URL into each `bundle.json`, and the offscreen document seeds the browser
+  cache under matching pinned URLs (size-checking existing entries). Extra
+  files on the remote repository are never downloaded or bundled.
+- **More accurate quiz extraction and answer matching.** MCQ option matching
+  now uses letter/digit word boundaries instead of substring prefixes (so
+  `No` no longer matches `Northern` and `8` no longer matches `80`), keeps
+  hyphenated option text intact, strips up to two-digit question numbers, and
+  leaves already-normalized options untouched. After the 40-question cap,
+  remaining question blocks are still stripped from reference facts instead of
+  leaking their options into the text. Short factual passages (four or more
+  content words after ignoring quiz instructions/form labels) now count as
+  reference facts. `What are the takeaways?`, `overview`, `outline`, and
+  related phrasings are recognized as summary requests. Negated recall answers
+  (`not ...`, `never ...`, `cannot ...`, `...n't`) fall back to the
+  options-based request instead of matching the opposite option. Chunk
+  relevance and Ask routing share one stemmer (`cache`/`caches`,
+  `movie`/`movies`, `-ies`/`-es` plurals), curly apostrophes normalize in Ask
+  routing, and follow-ups without a prior route fall through to lexical
+  matching instead of defaulting to `page`.
+- **Prompt-injection hardening.** All page text, questions, statements, and
+  options are delimited as untrusted data in triple quotes, with embedded
+  triple-quote runs escaped so content cannot close a delimiter or invent a
+  new prompt section. Recall system prompts now explicitly treat the
+  question/statement as untrusted data, and history selection no longer
+  reuses assistant messages whose route is missing for a routed request.
+- **Google Docs capture fixes.** On Google Docs, selected text is now probed
+  and used as-is before Qumo exports the whole document; the captured export
+  is labelled `Google Doc`. Sign-in pages are classified from the parsed final
+  URL host/path (`accounts.google.com`, `/ServiceLogin`, `/servicelogin`,
+  `/signin`), and HTML is only treated as an error page when the export
+  response was OK.
+- **More reliable Minimal mode and background updates.** Per-tab toolbar
+  updates and compact-mode toggles are serialized through queues, preventing
+  out-of-order calls from leaving stale badges, icons, or tooltips; a failed
+  toolbar update only clears the signature it wrote. Turning Minimal mode off
+  notifies every tab to disable its `[` / `]` listener and clears queued tab
+  icons. The injected key listener ignores synthetic events, keys with any
+  modifier held (including Shift), and events originating from editable
+  elements on the composed path, and falls back to `event.code` only when
+  `event.key` is unidentified or empty. Stopped partial quiz answers are no
+  longer reused as complete compact answers. Thread storage clamps page keys
+  to 2,048 characters consistently and hardens parsed records against
+  prototype keys and malformed maps.
+- **Safer API settings save and clearer popup.** Pressing **Save** now
+  requests the endpoint's host permission first, inside the user gesture,
+  before changing the key store or switching the engine. A denied prompt
+  leaves settings, keys, and the active provider untouched; if storing the
+  key or posting the config fails, a newly granted permission is removed
+  again. Switching to a provider that needs no key clears the stored secret,
+  and saving is blocked while disconnected or busy. In API mode with no saved
+  key, the popup's **Minimal** button stays disabled and Ask does not submit
+  (the keyboard shortcut can still toggle the mode), and a missing key is
+  reported before any "Starting…" note. Cloudflare validation errors use
+  token wording (`Enter a Cloudflare API token.`, `API token is too long.`,
+  `API token contains invalid characters.`). The popup adds a dedicated
+  polite live region for new chat messages and accessible speaker labels,
+  marks the message list `aria-busy` while streaming, closes the model panel
+  on document `Escape` and restores focus when it was inside, limits Enter
+  submission in settings to plain text/password/URL inputs without modifiers
+  or IME composition, separates usage values with `·`, and uses mode-aware
+  connection-test success copy. The dead popup mirror of model choice to
+  `chrome.storage.local` was removed; the offscreen document's `localStorage`
+  is the single stored copy. Styling improves contrast, control borders, text
+  wrapping, and scrolling.
+- **Hardened build, packaging, versioning, and Windows installer.** The build
+  target now matches `minimum_chrome_version` (`chrome116`); package
+  validation requires non-empty required files, a Qumo manifest, referenced
+  icons/runtimes, and safe paths; ZIP output is reproducible (fixed
+  `1980-01-01` timestamps, or `SOURCE_DATE_EPOCH` UTC); `version:bump`
+  validates package/lockfile/manifest agreement first and replaces all three
+  files atomically without leaving temp files; `npm run install:local`
+  validates the built manifest version, honors `--help` before other work,
+  and passes an explicit model allowlist to the build. The Windows installer
+  adds faster download timeouts and token fallback, size and digest checks,
+  zip-slip rejection, manifest/icon/wasm/LICENSE/notices validation,
+  staging/rollback safety, and a `.cmd` wrapper that checks for the PowerShell
+  script and preserves the working directory. `package.json` declares
+  `"engines": { "node": ">=20" }`; `THIRD_PARTY_NOTICES.md` now covers the
+  bundled packages' notices.
+- Unit tests are now 202 across 21 files (new `test/model-lock.test.mjs` and
+  expanded coverage for answer matching, chunks, prompts, questions, router,
+  page capture, popup, compact mode, installer, packaging, versioning, model
+  lock, and third-party notices).
+- Verified on macOS: `npm test` 202 tests (201 pass, 1 expected manifest skip
+  for the download-once `dist/`); `QUMO_BUNDLE_MODEL=0 npm run build`
+  and `npm run package` produced `release/qumo-v0.12.4-download-once.zip` (31
+  files, 34,811,506 bytes, SHA-256
+  `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`),
+  `unzip -t` passed, and `node --check` passed on all source, script, and test
+  files. Browser E2E was not rerun for this pass; real API calls, normal
+  browser profiles, and physical Windows remain manual checks.
+
 ## v0.12.3 — 2026-12-23
 
 - **Faster, smarter Cloudflare Workers AI default.** The Cloudflare Workers

@@ -61,8 +61,10 @@ let pendingAcks = new Map();
 let clientSeq = 0;
 
 const tabQueues = new Map();
+const renderQueues = new Map();
 const lastRendered = new Map();
 const compactKeyTabs = new Set();
+let compactModeQueue = Promise.resolve();
 
 async function setCompactKeysEnabled(tabId, enabled) {
   try {
@@ -193,45 +195,60 @@ function iconForView(view) {
     : DEFAULT_ACTION_ICON;
 }
 
-async function renderTab(tabId, session) {
-  if (!compactMode) return;
-  const view = describeCompactState(session);
-  const signature = JSON.stringify(view);
-  if (lastRendered.get(tabId) === signature) return;
-  lastRendered.set(tabId, signature);
-  try {
-    await chrome.action.setIcon({ tabId, path: iconForView(view) });
-    await chrome.action.setBadgeText({ tabId, text: view.badge || '' });
-    if (view.badge) {
-      await chrome.action.setBadgeBackgroundColor({
-        tabId,
-        color: view.badgeBackground,
-      });
-      if (typeof chrome.action.setBadgeTextColor === 'function') {
-        await chrome.action.setBadgeTextColor({
-          tabId,
-          color: view.badgeTextColor,
-        });
-      }
-    }
-    await chrome.action.setTitle({ tabId, title: view.title });
-  } catch (error) {
-    lastRendered.delete(tabId);
-    if (!/No tab with id/i.test(String(error?.message || error))) {
-      console.warn('[Qumo] Could not update the toolbar icon.', error);
-    }
-  }
+function enqueueRender(tabId, task) {
+  if (!Number.isInteger(tabId)) return Promise.resolve();
+  const previous = renderQueues.get(tabId) ?? Promise.resolve();
+  const run = previous.then(task, task).catch(() => {});
+  const tracked = run.finally(() => {
+    if (renderQueues.get(tabId) === tracked) renderQueues.delete(tabId);
+  });
+  renderQueues.set(tabId, tracked);
+  return tracked;
 }
 
-async function clearTabIcon(tabId) {
-  lastRendered.delete(tabId);
-  try {
-    await chrome.action.setIcon({ tabId, path: DEFAULT_ACTION_ICON });
-    await chrome.action.setBadgeText({ tabId, text: '' });
-    await chrome.action.setTitle({ tabId, title: DEFAULT_TITLE });
-  } catch {
-    // The tab may already be gone.
-  }
+function renderTab(tabId, session) {
+  return enqueueRender(tabId, async () => {
+    if (!compactMode) return;
+    const view = describeCompactState(session);
+    const signature = JSON.stringify(view);
+    if (lastRendered.get(tabId) === signature) return;
+    lastRendered.set(tabId, signature);
+    try {
+      await chrome.action.setIcon({ tabId, path: iconForView(view) });
+      await chrome.action.setBadgeText({ tabId, text: view.badge || '' });
+      if (view.badge) {
+        await chrome.action.setBadgeBackgroundColor({
+          tabId,
+          color: view.badgeBackground,
+        });
+        if (typeof chrome.action.setBadgeTextColor === 'function') {
+          await chrome.action.setBadgeTextColor({
+            tabId,
+            color: view.badgeTextColor,
+          });
+        }
+      }
+      await chrome.action.setTitle({ tabId, title: view.title });
+    } catch (error) {
+      if (lastRendered.get(tabId) === signature) lastRendered.delete(tabId);
+      if (!/No tab with id/i.test(String(error?.message || error))) {
+        console.warn('[Qumo] Could not update the toolbar icon.', error);
+      }
+    }
+  });
+}
+
+function clearTabIcon(tabId) {
+  return enqueueRender(tabId, async () => {
+    lastRendered.delete(tabId);
+    try {
+      await chrome.action.setIcon({ tabId, path: DEFAULT_ACTION_ICON });
+      await chrome.action.setBadgeText({ tabId, text: '' });
+      await chrome.action.setTitle({ tabId, title: DEFAULT_TITLE });
+    } catch {
+      // The tab may already be gone.
+    }
+  });
 }
 
 async function resetDefaultAction() {
@@ -241,6 +258,18 @@ async function resetDefaultAction() {
     await chrome.action.setTitle({ title: DEFAULT_TITLE });
   } catch (error) {
     console.warn('[Qumo] Could not reset the toolbar action.', error);
+  }
+}
+
+async function notifyAllTabsCompactKeys(enabled) {
+  try {
+    const tabs = await chrome.tabs.query({});
+    const ids = tabs
+      .map((tab) => tab?.id)
+      .filter((id) => Number.isInteger(id));
+    await Promise.all(ids.map((tabId) => setCompactKeysEnabled(tabId, enabled)));
+  } catch (error) {
+    console.warn('[Qumo] Could not reset compact keyboard shortcuts.', error);
   }
 }
 
@@ -258,6 +287,7 @@ async function applyCompactMode(enabled) {
     const tabIds = new Set([
       ...sessions.keys(),
       ...lastRendered.keys(),
+      ...renderQueues.keys(),
       ...activeJobs.keys(),
       ...pendingStarts.keys(),
     ]);
@@ -269,6 +299,7 @@ async function applyCompactMode(enabled) {
     await Promise.all([
       ...[...tabIds].map((tabId) => clearTabIcon(tabId)),
       ...keyTabs.map((tabId) => setCompactKeysEnabled(tabId, false)),
+      notifyAllTabsCompactKeys(false),
     ]);
     await resetDefaultAction();
   } else if (changed) {
@@ -276,10 +307,17 @@ async function applyCompactMode(enabled) {
   }
 }
 
-async function syncCompactMode(next) {
+function syncCompactMode(next) {
   const value = Boolean(next);
-  if (value === compactMode) return;
-  await applyCompactMode(value);
+  const run = compactModeQueue.then(async () => {
+    if (value === compactMode) return;
+    await applyCompactMode(value);
+  });
+  compactModeQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 const readyPromise = (async () => {
@@ -338,12 +376,19 @@ function installCompactKeyListener() {
     'keydown',
     (event) => {
       if (!state.enabled) return;
+      if (!event.isTrusted) return;
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isEditable(event.target)) return;
+      if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+      const path =
+        typeof event.composedPath === 'function' ? event.composedPath() : [];
+      if (path.some(isEditable) || isEditable(event.target)) return;
       let action = '';
-      if (event.key === '[' || event.code === 'BracketLeft') action = 'prev';
-      else if (event.key === ']' || event.code === 'BracketRight') action = 'next';
+      if (event.key === '[') action = 'prev';
+      else if (event.key === ']') action = 'next';
+      else if (event.key === 'Unidentified' || event.key === '') {
+        if (event.code === 'BracketLeft') action = 'prev';
+        else if (event.code === 'BracketRight') action = 'next';
+      }
       if (!action) return;
       event.preventDefault();
       event.stopPropagation();

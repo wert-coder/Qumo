@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 ## Status
 
@@ -81,8 +81,11 @@ disposed load, and disposed streaming, merged with tag `v0.12.2`.
 and Gemma 4 26B A4B with `chat_template_kwargs.enable_thinking: false`,
 migrates saved legacy Cloudflare defaults once, and preserves numeric/boolean
 stream tokens from Workers AI; 168/168 unit tests, isolated headless Chrome for
-Testing mock E2E, and tag `v0.12.3` (the current release version). The popup
-remains the normal mode: a 360 px
+Testing mock E2E, and tag `v0.12.3`. `audit-full-polish` then audited the
+source, popup UI, build/package/version scripts, Windows installer, and tests,
+applied the fixes listed under Done, and tagged `v0.12.4` (the current release
+version) with 202 unit tests (201 pass, 1 expected download-once manifest skip).
+The popup remains the normal mode: a 360 px
 native toolbar popup with automatic page capture, Ask/MCQ/Auto modes, a
 persistent local model, and per-page chat history. An optional bundled-model
 mode shows a **Source** selector (**Bundled / Download once**) inside the
@@ -93,6 +96,30 @@ reloaded by the agent).
 
 ## Done
 
+- Completed a full audit on `audit-full-polish` (v0.12.4): pinned Hugging Face
+  revisions plus `src/model-checksums.json` SHA-256 lock and
+  `scripts/model-lock.mjs` (fetch/build verify size and digest before
+  rename/copy; bundle manifests and worker use pinned cache URLs); quiz
+  extraction/answer-matching fixes (word-boundary option matching, hyphenated
+  options, two-digit numbering, stripped options after the 40-question cap,
+  short factual references, summary phrasings including takeaways, negated
+  recall fallback, shared stemmer in chunks/router); triple-quote prompt
+  escaping and untrusted recall prompts; Google Docs selection-first capture
+  and URL-based sign-in classification; serialized toolbar renders and compact
+  toggles plus a hardened `[`/`]` listener; permission-first API save with
+  cleanup on failure and no-secret clearing; popup live region, speaker
+  labels, Escape focus restore, Enter scoping, contrast/reflow CSS, and
+  removal of the dead popup model-choice mirror to `chrome.storage.local`;
+  stricter package validation and reproducible ZIPs, atomic version bumps,
+  installer safety checks, `engines.node >=20`, and expanded third-party
+  notices. Unit tests 202 across 21 files (201 pass, 1 expected download-once
+  manifest skip); clean download-once build and
+  package (`release/qumo-v0.12.4-download-once.zip`, 31 files, 34,811,506
+  bytes, SHA-256
+  `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`),
+  `unzip -t`, `node --check` on all source/script/test files, and docs
+  link/anchor checks. Browser E2E was not rerun for this pass; real API calls,
+  normal profiles, and physical Windows remain manual.
 - Polished `README.md` on `docs-readme-polish` (docs-only, no version bump or
   tag) for spacing and professional readability: horizontal rules between
   sections, tables for browser extension pages, supported browsers, modes,
@@ -1285,21 +1312,20 @@ Icon-only compact MCQ mode (isolated headless Brave, 2026-12-23,
 - Three models are selectable: `Qwen3.5-4B-q4f16_1-MLC` (default, best
   accuracy), `Qwen3-4B-q4f16_1-MLC` (faster), and `Qwen3-1.7B-q4f16_1-MLC`
   (lightweight).
-- Model/source settings are persisted in the offscreen document's
-  `localStorage` (`qumo.settings.v1`) and mirrored to
-  `chrome.storage.local` (`modelId`, `modelSource`); thread history uses
-  offscreen `localStorage` (`qumo.threads.v1`).
+- Model/source settings are persisted only in the offscreen document's
+  `localStorage` (`qumo.settings.v1`); thread history uses offscreen
+  `localStorage` (`qumo.threads.v1`).
 - A bundled build carries all three models (5.63 GB decimal in `dist/`:
   Qwen3.5 4B 81 files / 2,380,165,548 bytes / 2.38 GB, Qwen3 4B 77 files /
   2,274,525,373 bytes / 2.27 GB, Qwen3 1.7B 33 files / 979,560,600 bytes /
   980 MB) and three wasm runtimes; each model is copied into the browser's
   cache the first time it loads. A download-once build is about 35 MB
-  (v0.12.3 release zip: 34,799,670 bytes / 33.2 MiB) but needs network access
-  for the first load of each model.
+  (v0.12.4 release zip: 34,811,506 bytes / 33.2 MiB; v0.12.3 was 34,799,670
+  bytes) but needs network access for the first load of each model.
 
 ## How to test Phase 1 manually
 
-1. Run `npm ci` and `npm test` (168 tests). For a bundled build, populate
+1. Run `npm ci` and `npm test` (202 tests). For a bundled build, populate
    `models/` with `npm run model:download -- all` (three models: Qwen3.5 4B
    2.38 GB, Qwen3 4B 2.27 GB, Qwen3 1.7B 980 MB) or a single model ID; then
    run `npm run build` (full `dist/` 5.63 GB). For a smaller download-once

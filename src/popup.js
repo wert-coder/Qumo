@@ -10,12 +10,7 @@ import {
   normalizeBaseUrl,
   validateApiConfig,
 } from './api.js';
-import {
-  DEFAULT_MODEL_ID,
-  MODEL_ID_KEY,
-  MODEL_SOURCE_KEY,
-  getModel,
-} from './models.js';
+import { DEFAULT_MODEL_ID, getModel } from './models.js';
 import { contextSignature, normalizePageKey } from './threads.js';
 
 const browserInfo = currentBrowser();
@@ -62,6 +57,7 @@ const shortcutNote = document.querySelector('#shortcut-note');
 const noticeEl = document.querySelector('#notice');
 const modeButtons = [...document.querySelectorAll('.mode-button')];
 const chatEl = document.querySelector('#chat');
+const chatLive = document.querySelector('#chat-live');
 const placeholder = document.querySelector('#placeholder');
 const messagesEl = document.querySelector('#messages');
 const form = document.querySelector('#ask-form');
@@ -102,8 +98,6 @@ let clientSeq = 0;
 const pendingRuns = new Map();
 let connectionError = '';
 let modelPanelOpen = false;
-let mirroredModelId = '';
-let mirroredModelSource = '';
 let compactMode = false;
 let compactShortcut = '';
 let openShortcut = '';
@@ -127,6 +121,8 @@ let apiPermissionSeq = 0;
 let apiSaving = false;
 let apiTesting = false;
 let apiTestSeq = 0;
+let lastAnnouncedMessageKey = '';
+let suppressChatAnnouncement = false;
 
 function createConnectingModel() {
   return {
@@ -155,7 +151,7 @@ function formatUsage(usage, stopped) {
   if (usage) {
     const extra = usage.extra ?? {};
     if (Number.isFinite(usage.completion_tokens)) {
-      parts.push(`${usage.completion_tokens} tokens`);
+      parts.push(`${formatCount(usage.completion_tokens)} tokens`);
     }
     if (Number.isFinite(extra.decode_tokens_per_s)) {
       parts.push(`${extra.decode_tokens_per_s.toFixed(1)} tok/s`);
@@ -238,7 +234,9 @@ function renderStatus() {
       text = 'Preparing model…';
       detail =
         modelState.progress.detail ||
-        'The first run downloads model weights. Later runs load from the local cache.';
+        (modelSource === 'bundled'
+          ? 'Preparing the bundled model for local browser storage.'
+          : 'The first run downloads model weights. Later runs load from the local cache.');
     } else {
       text = phase === 'loading' ? `Loading ${percent}%` : `Downloading ${percent}%`;
       detail = modelState.progress.detail;
@@ -269,7 +267,7 @@ function renderStatus() {
   progress.value = progressValue;
   progressWrap.hidden = !(showProgress || detail);
   statusDetail.hidden = !detail;
-  statusDetail.textContent = detail;
+  if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
   statusDetail.title = detail;
 }
 
@@ -296,7 +294,7 @@ function renderContext() {
   }
   if (ctx.truncated) {
     contextText.textContent = `Part of ${label} · ${formatCount(ctx.text.length)} of ${formatCount(ctx.totalChars)} chars`;
-    contextText.title = `Only part of the ${label} was read.`;
+    contextText.title = `Only part of the ${label} was read: ${formatCount(ctx.text.length)} of ${formatCount(ctx.totalChars)} chars.`;
   } else {
     contextText.textContent = `${display} · ${formatCount(ctx.text.length)} chars`;
     const chunkCount = Number.isFinite(ctx.chunkCount) ? ctx.chunkCount : 1;
@@ -306,9 +304,15 @@ function renderContext() {
 }
 
 function setModelPanel(open) {
-  modelPanelOpen = Boolean(open);
+  const next = Boolean(open);
+  const wasOpen = modelPanelOpen;
+  const focusInside = modelPanel.contains(document.activeElement);
+  modelPanelOpen = next;
   modelPanel.hidden = !modelPanelOpen;
   modelButton.setAttribute('aria-expanded', modelPanelOpen ? 'true' : 'false');
+  if (!modelPanelOpen && wasOpen && focusInside) {
+    modelButton.focus();
+  }
 }
 
 function isMinimalBusy() {
@@ -318,7 +322,8 @@ function isMinimalBusy() {
     Boolean(current) ||
     sending ||
     pendingRuns.size > 0 ||
-    pendingMode !== null
+    pendingMode !== null ||
+    (!compactMode && apiKeyMissing())
   );
 }
 
@@ -330,13 +335,17 @@ function renderToolbarMode() {
     minimalButton.title = compactShortcut
       ? `Exit Minimal mode (${compactShortcut})`
       : `Exit Minimal mode. Set a shortcut at ${browserInfo.shortcutsUrl}.`;
+  } else if (apiKeyMissing()) {
+    minimalButton.title = 'Minimal mode needs the saved API key. Open settings and enter it again.';
   } else if (compactShortcut) {
     minimalButton.title = `Minimal mode — MCQ answers on the toolbar icon (${compactShortcut})`;
   } else {
     minimalButton.title = `Minimal mode — MCQ answers on the toolbar icon. Set a shortcut at ${browserInfo.shortcutsUrl}.`;
   }
   const hints = [];
-  if (openShortcut) hints.push(`${openShortcut} opens Qumo from any page.`);
+  if (openShortcut) {
+    hints.push(`${openShortcut} opens Qumo from any page (leaves Minimal mode if on).`);
+  }
   if (compactShortcut) hints.push(`${compactShortcut} toggles Minimal mode.`);
   if (hints.length === 0) hints.push(`Set shortcuts at ${browserInfo.shortcutsUrl}.`);
   shortcutNote.hidden = false;
@@ -682,6 +691,10 @@ async function switchToLocalProvider() {
 
 async function saveApiSettings() {
   if (!isRemoteProvider(providerDraft) || apiSaving || apiTesting) return;
+  if (!isConnected() || current || sending) {
+    setApiStatus('Could not save the API settings right now. Try again.');
+    return;
+  }
   const def = getApiProvider(providerDraft);
   const baseInput = providerDraft === 'custom' ? apiBaseInput.value : '';
   const typedKey = apiKeyInput.value.trim();
@@ -709,51 +722,14 @@ async function saveApiSettings() {
   renderModelSource();
 
   const previousBase = isRemoteActive() ? apiInfo.baseUrl : '';
+  const previousPattern = previousBase ? hostPermissionPattern(previousBase) : '';
   const pattern = hostPermissionPattern(validation.config.baseUrl);
   const host = apiHostLabel(validation.config.baseUrl) || 'the API host';
 
-  // Start the permission request and the background secret write in the same
-  // user gesture. The background worker owns the key store; the secret is
-  // saved or cleared before the engine receives only the non-secret settings.
-  const needsSecret =
-    def.needsKey ||
-    keepSavedKey ||
-    (def.id === 'custom' && validation.config.apiKey.length > 0);
-  const storedPromise = needsSecret
-    ? storeApiSecret({
-        provider: validation.config.provider,
-        baseUrl: validation.config.baseUrl,
-        apiKey: keepSavedKey ? '' : validation.config.apiKey,
-        keepExisting: keepSavedKey,
-        remember: validation.config.rememberKey,
-      })
-    : clearStoredApiSecret();
+  // Ask for host access first, synchronously in the click/keypress gesture,
+  // before mutating the key store or switching the engine. A denied permission
+  // must leave the active provider and saved key untouched.
   const permissionPromise = requestHostPermission(pattern);
-  const stored = await storedPromise;
-  if (!stored.ok) {
-    apiSaving = false;
-    setApiStatus(stored.error || 'Could not save the API key. Try again.');
-    renderModelSource();
-    return;
-  }
-
-  const config = {
-    provider: validation.config.provider,
-    baseUrl: validation.config.baseUrl,
-    model: validation.config.model,
-    accountId: validation.config.accountId,
-    rememberKey: validation.config.rememberKey,
-  };
-  const posted = postApiConfig(config);
-  if (!posted) {
-    apiSaving = false;
-    setApiStatus('Could not change the API settings. Try again.');
-    renderModelSource();
-    return;
-  }
-  lastRemoteProvider = validation.config.provider;
-  draftTouched = false;
-  apiKeyInput.value = '';
   let granted = true;
   if (pattern) {
     granted = await permissionPromise;
@@ -768,13 +744,68 @@ async function saveApiSettings() {
       renderModelSource();
       return;
     }
-    apiPermissionMissing = false;
-    if (permissionNotice) {
-      if (noticeEl.textContent === permissionNotice) hideNotice();
-      permissionNotice = '';
+  }
+  apiPermissionMissing = false;
+  if (permissionNotice) {
+    if (noticeEl.textContent === permissionNotice) hideNotice();
+    permissionNotice = '';
+  }
+
+  // The background worker owns the key store; the secret is saved before the
+  // engine receives only the non-secret settings.
+  const needsSecret =
+    def.needsKey ||
+    keepSavedKey ||
+    (def.id === 'custom' && validation.config.apiKey.length > 0);
+  if (needsSecret) {
+    const stored = await storeApiSecret({
+      provider: validation.config.provider,
+      baseUrl: validation.config.baseUrl,
+      apiKey: keepSavedKey ? '' : validation.config.apiKey,
+      keepExisting: keepSavedKey,
+      remember: validation.config.rememberKey,
+    });
+    if (!stored.ok) {
+      apiSaving = false;
+      setApiStatus(stored.error || 'Could not save the API key. Try again.');
+      if (pattern && pattern !== previousPattern) {
+        await removeHostPermission(validation.config.baseUrl);
+      }
+      renderModelSource();
+      return;
     }
   }
-  const previousPattern = previousBase ? hostPermissionPattern(previousBase) : '';
+
+  const config = {
+    provider: validation.config.provider,
+    baseUrl: validation.config.baseUrl,
+    model: validation.config.model,
+    accountId: validation.config.accountId,
+    rememberKey: validation.config.rememberKey,
+  };
+  const posted = postApiConfig(config);
+  if (!posted) {
+    apiSaving = false;
+    if (pattern && pattern !== previousPattern) {
+      await removeHostPermission(validation.config.baseUrl);
+    }
+    setApiStatus('Could not change the API settings. Try again.');
+    renderModelSource();
+    return;
+  }
+  if (!needsSecret) {
+    const cleared = await clearStoredApiSecret();
+    if (!cleared.ok) {
+      showNotice(cleared.error);
+      setApiStatus(cleared.error, 'error');
+      apiSaving = false;
+      renderModelSource();
+      return;
+    }
+  }
+  lastRemoteProvider = validation.config.provider;
+  draftTouched = false;
+  apiKeyInput.value = '';
   if (previousPattern && previousPattern !== pattern) {
     await removeHostPermission(previousBase);
   }
@@ -895,6 +926,8 @@ function renderMode() {
     let note;
     if (!hasReadablePage()) {
       note = 'Needs readable page text.';
+    } else if (apiKeyMissing()) {
+      note = 'API key needed. Open settings and enter it again.';
     } else if (pendingMode === mode) {
       if (modelState.status === 'error' || connectionError) {
         note = 'Model unavailable.';
@@ -903,8 +936,6 @@ function renderMode() {
       }
     } else if (current && current.pageKey === pageKey) {
       note = current.stopRequested ? 'Stopping…' : 'Answering…';
-    } else if (apiKeyMissing()) {
-      note = 'API key needed. Open settings and enter it again.';
     } else {
       note =
         mode === 'mcq'
@@ -924,10 +955,13 @@ function renderMode() {
 function buildMessageNode(message) {
   const article = document.createElement('article');
   article.className = `msg msg-${message.role}${message.isError ? ' is-error' : ''}`;
+  const speaker = document.createElement('span');
+  speaker.className = 'sr-only';
+  speaker.textContent = message.role === 'assistant' ? 'Qumo: ' : 'You: ';
   const body = document.createElement('div');
   body.className = 'msg-body';
   body.textContent = message.content;
-  article.append(body);
+  article.append(speaker, body);
   if (message.role === 'assistant') {
     const metaText = formatUsage(message.usage, message.stopped === true);
     if (metaText) {
@@ -951,6 +985,9 @@ function renderChat() {
     const draft = document.createElement('article');
     draft.className = 'msg msg-assistant streaming';
     draft.dataset.draft = 'true';
+    const speaker = document.createElement('span');
+    speaker.className = 'sr-only';
+    speaker.textContent = 'Qumo: ';
     const body = document.createElement('div');
     body.className = 'msg-body';
     if (activeDraft.text) {
@@ -959,8 +996,34 @@ function renderChat() {
       body.textContent = '…';
       body.classList.add('waiting');
     }
-    draft.append(body);
+    draft.append(speaker, body);
     messagesEl.append(draft);
+  }
+
+  messagesEl.setAttribute('aria-busy', activeDraft ? 'true' : 'false');
+  if (chatLive) {
+    const lastMessage = messages.length ? messages[messages.length - 1] : null;
+    if (!activeDraft && lastMessage) {
+      const key = `${messages.length}:${lastMessage.id || ''}:${
+        lastMessage.ts || ''
+      }:${String(lastMessage.content ?? '').slice(0, 40)}`;
+      if (key !== lastAnnouncedMessageKey) {
+        lastAnnouncedMessageKey = key;
+        if (!suppressChatAnnouncement) {
+          const who = lastMessage.role === 'assistant' ? 'Qumo' : 'You';
+          const prefix = lastMessage.isError ? `${who} error: ` : `${who}: `;
+          const spoken = String(lastMessage.content ?? '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          chatLive.textContent = `${prefix}${
+            spoken.length > 240 ? `${spoken.slice(0, 237)}…` : spoken
+          }`;
+        }
+      }
+    } else if (!activeDraft && !lastMessage && lastAnnouncedMessageKey) {
+      lastAnnouncedMessageKey = '';
+      if (!suppressChatAnnouncement) chatLive.textContent = 'Chat cleared.';
+    }
   }
 
   const hasAny = messages.length > 0 || Boolean(activeDraft);
@@ -1038,7 +1101,7 @@ function updateControls() {
   retryButton.disabled = connecting || modelState.status === 'loading';
   renderModelSource();
   renderToolbarMode();
-  statsEl.textContent = apiKeyMissing() ? 'API key needed' : modelStats;
+  statsEl.textContent = modelStats;
 }
 
 function refresh({ chat = false } = {}) {
@@ -1125,31 +1188,6 @@ function capturePage(tabArg) {
   return task;
 }
 
-// The offscreen engine owns and persists the choice in localStorage; the
-// popup mirrors it to chrome.storage.local so extension storage reflects it.
-function mirrorModelChoice() {
-  if (
-    selectedModelId === mirroredModelId &&
-    modelSource === mirroredModelSource
-  ) {
-    return;
-  }
-  mirroredModelId = selectedModelId;
-  mirroredModelSource = modelSource;
-  try {
-    chrome.storage.local
-      .set({
-        [MODEL_ID_KEY]: selectedModelId,
-        [MODEL_SOURCE_KEY]: modelSource,
-      })
-      .catch((error) =>
-        console.warn('[Qumo] Could not mirror the model choice.', error),
-      );
-  } catch (error) {
-    console.warn('[Qumo] Could not mirror the model choice.', error);
-  }
-}
-
 function applyEngineState(message, { snapshot = false } = {}) {
   const previousStatus = modelState.status;
   const wasInitialized = engineInitialized;
@@ -1177,7 +1215,6 @@ function applyEngineState(message, { snapshot = false } = {}) {
     providerDraft = isRemoteActive() ? apiInfo.provider : 'local';
     syncApiDraft(providerDraft);
   }
-  mirrorModelChoice();
   modelState = normalizeModel(message.model);
   current = message.current ?? null;
   outcome = message.outcome === 'stopped' ? 'stopped' : null;
@@ -1211,15 +1248,18 @@ function applyEngineState(message, { snapshot = false } = {}) {
 }
 
 function handleSnapshot(message) {
-  if (message.pageKey === pageKey) {
-    messages = Array.isArray(message.messages) ? message.messages : [];
-  }
+  messages =
+    message.pageKey === pageKey && Array.isArray(message.messages)
+      ? message.messages
+      : [];
   applyEngineState({ ...message, outcome: null }, { snapshot: true });
-  refresh({ chat: true });
-  maybeRunPending();
-  if (mode === 'ask' && isReady() && !current && document.activeElement === document.body) {
-    questionInput.focus();
+  suppressChatAnnouncement = true;
+  try {
+    refresh({ chat: true });
+  } finally {
+    suppressChatAnnouncement = false;
   }
+  maybeRunPending();
 }
 
 function handleState(message) {
@@ -1231,14 +1271,6 @@ function handleState(message) {
   }
   updateControls();
   maybeRunPending();
-  if (
-    mode === 'ask' &&
-    isReady() &&
-    !current &&
-    document.activeElement === document.body
-  ) {
-    questionInput.focus();
-  }
 }
 
 function handleThread(message) {
@@ -1299,12 +1331,11 @@ function handleApiTestResult(message) {
     setModelPanel(false);
     refresh();
     showNotice(
-      `Connected to ${provider.label}. Type a question below, or choose MCQ or Auto.`,
+      mode === 'ask'
+        ? `Connected to ${provider.label}. Type a question below, or choose MCQ or Auto.`
+        : `Connected to ${provider.label}. Press Answer when you are ready.`,
       'success',
     );
-    if (mode === 'ask' && isReady() && !current && document.activeElement === document.body) {
-      questionInput.focus();
-    }
     return;
   }
   const error =
@@ -1611,7 +1642,7 @@ function chooseMode(nextMode) {
 }
 
 async function submitAsk() {
-  if (mode !== 'ask' || sending || current || !isReady()) return;
+  if (mode !== 'ask' || sending || current || !isReady() || apiKeyMissing()) return;
   setModelPanel(false);
   const question = questionInput.value.trim();
   if (!question) return;
@@ -1622,7 +1653,7 @@ async function submitAsk() {
   } catch {
     // capturePage handles its own errors.
   }
-  if (mode !== 'ask' || !isReady() || current) {
+  if (mode !== 'ask' || !isReady() || current || apiKeyMissing()) {
     sending = false;
     updateControls();
     return;
@@ -1700,7 +1731,20 @@ apiSaveButton.addEventListener('click', () => {
 });
 
 apiSettings.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' || event.isComposing) return;
+  if (
+    event.key !== 'Enter' ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  const target = event.target;
+  if (!target || String(target.tagName || '').toUpperCase() !== 'INPUT') return;
+  const type = String(target.getAttribute('type') || 'text').toLowerCase();
+  if (type !== 'text' && type !== 'password' && type !== 'url') return;
   event.preventDefault();
   void saveApiSettings();
 });
@@ -1747,12 +1791,12 @@ document.addEventListener('click', (event) => {
   setModelPanel(false);
 });
 
-modelPanel.addEventListener('keydown', (event) => {
+document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || !modelPanelOpen) return;
   event.preventDefault();
   event.stopPropagation();
   setModelPanel(false);
-  modelButton.focus();
+  if (document.activeElement === document.body) modelButton.focus();
 });
 
 stopButton.addEventListener('click', () => {

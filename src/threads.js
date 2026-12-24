@@ -2,9 +2,16 @@
 // offscreen document's localStorage (same extension origin), so it survives
 // popup closes and offscreen restarts.
 export const STORAGE_KEY = 'qumo.threads.v1';
+export const MAX_PAGE_KEY_CHARS = 2048;
 export const MAX_THREADS = 15;
 export const MAX_MESSAGES = 24;
 export const MAX_STORED_CHARS = 4000;
+
+function clampPageKey(value) {
+  return value.length > MAX_PAGE_KEY_CHARS
+    ? value.slice(0, MAX_PAGE_KEY_CHARS)
+    : value;
+}
 
 export function normalizePageKey(url) {
   const raw = String(url ?? '').trim();
@@ -16,14 +23,14 @@ export function normalizePageKey(url) {
         const match = parsed.pathname.match(
           /^(\/document(?:\/u\/\d+)?\/d\/[^/]+)(?:\/|$)/,
         );
-        if (match) return `${parsed.origin}${match[1]}`;
+        if (match) return clampPageKey(`${parsed.origin}${match[1]}`);
       }
       parsed.hash = '';
-      return parsed.href;
+      return clampPageKey(parsed.href);
     }
-    return parsed.href;
+    return clampPageKey(parsed.href);
   } catch {
-    return raw;
+    return clampPageKey(raw);
   }
 }
 
@@ -114,20 +121,21 @@ export function parseThreads(raw) {
     if (
       !parsed ||
       typeof parsed !== 'object' ||
+      Array.isArray(parsed.threads) ||
       !parsed.threads ||
       typeof parsed.threads !== 'object'
     ) {
       return {};
     }
-    const threads = {};
+    const threads = Object.create(null);
     for (const [pageKey, value] of Object.entries(parsed.threads)) {
-      if (!pageKey || !value || !Array.isArray(value.messages)) continue;
+      if (!pageKey || pageKey === '__proto__' || !value || !Array.isArray(value.messages)) continue;
       const messages = value.messages
         .map(sanitizeMessage)
         .filter(Boolean)
         .slice(-MAX_MESSAGES);
       if (messages.length === 0) continue;
-      threads[pageKey.slice(0, 2048)] = {
+      threads[pageKey.slice(0, MAX_PAGE_KEY_CHARS)] = {
         title: typeof value.title === 'string' ? value.title.slice(0, 200) : '',
         updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : 0,
         messages,

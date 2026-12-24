@@ -64,9 +64,20 @@ export function classifyGoogleDocsResult(result) {
   const contentType = String(result.contentType || '').toLowerCase();
   const text = String(result.text || '');
   const status = Number(result.status || 0);
-  const looksLikeSignIn = /accounts\.google\.com|\/servicelogin|signin/i.test(finalUrl);
+  let signIn = false;
+  try {
+    const parsed = new URL(finalUrl);
+    const host = parsed.hostname.toLowerCase();
+    signIn =
+      /(^|\.)accounts\.google\.com$/.test(host) ||
+      /^\/(?:ServiceLogin|servicelogin|signin)(?:\/|$)/i.test(parsed.pathname);
+  } catch {
+    signIn = false;
+  }
+  const looksLikeSignIn = signIn;
   const looksLikeHtml =
-    contentType.includes('text/html') || /^\s*(?:<!doctype html|<html)/i.test(text);
+    contentType.includes('text/html') ||
+    (result.ok === true && /^\s*(?:<!doctype html|<html[\s>])/i.test(text));
   if (looksLikeSignIn || status === 401 || status === 403) {
     return {
       ok: false,
@@ -88,20 +99,24 @@ export function classifyGoogleDocsResult(result) {
   return { ok: true, result };
 }
 
-export function extractPageFromTab(maxRaw) {
+export function readSelectionFromTab(maxRaw) {
   let selected = '';
   try {
     selected = window.getSelection ? String(window.getSelection()).trim() : '';
   } catch {
     selected = '';
   }
-  if (selected) {
-    return {
-      kind: 'selection',
-      text: selected.slice(0, maxRaw),
-      totalChars: selected.length,
-    };
-  }
+  if (!selected) return { kind: 'selection', text: '', totalChars: 0 };
+  return {
+    kind: 'selection',
+    text: selected.slice(0, maxRaw),
+    totalChars: selected.length,
+  };
+}
+
+export function extractPageFromTab(maxRaw) {
+  const selected = readSelectionFromTab(maxRaw);
+  if (selected.text) return selected;
   const body = document.body ? document.body.innerText : '';
   const text = String(body || '');
 
@@ -229,6 +244,20 @@ export async function captureTabPage(tab, scripting) {
   if (!tab?.id) throw new Error('No active tab.');
   const exportUrl = tab.url ? buildGoogleDocsExportUrl(tab.url) : null;
   if (exportUrl) {
+    // Honour a text selection in the doc before falling back to exporting the
+    // whole document.
+    const [selectionProbe] = await scripting.executeScript({
+      target: { tabId: tab.id },
+      func: readSelectionFromTab,
+      args: [MAX_RAW_PAGE_CHARS],
+    });
+    const selection = selectionProbe?.result;
+    if (selection && String(selection.text ?? '').trim()) {
+      const built = buildPageContext(selection);
+      if (built.text) {
+        return { status: 'captured', ...built, label: 'selection' };
+      }
+    }
     const [injection] = await scripting.executeScript({
       target: { tabId: tab.id },
       func: fetchGoogleDocFromTab,
@@ -244,7 +273,7 @@ export async function captureTabPage(tab, scripting) {
       totalChars: classified.result.totalChars,
     });
     return built.text
-      ? { status: 'captured', ...built, label: 'google doc' }
+      ? { status: 'captured', ...built, label: 'Google Doc' }
       : { status: 'empty', label: 'Google Doc' };
   }
 

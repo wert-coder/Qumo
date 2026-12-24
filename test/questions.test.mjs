@@ -299,3 +299,31 @@ This form was created inside of Example School.`),
   );
   assert.equal(hasReferenceFacts(''), false);
 });
+
+
+test('questions beyond the cap are still stripped from reference prose', () => {
+  const blocks = Array.from({ length: 42 }, (_, index) => {
+    return `${index + 1}. Question ${index + 1}?\nA. First option\nB. Second option`;
+  });
+  const context = extractQuestionContext(`Reference fact: water boils at 100 C.\n\n${blocks.join('\n\n')}\n\nTrailing note.`);
+  assert.equal(context.questions.length, 40);
+  assert.equal(context.questions[0].text, 'Question 1?');
+  assert.equal(context.questions[39].text, 'Question 40?');
+  assert.match(context.referenceText, /^Reference fact: water boils at 100 C\./);
+  assert.match(context.referenceText, /Trailing note\.$/);
+  assert.doesNotMatch(context.referenceText, /Question 41|Question 42|First option/);
+});
+
+test('MCQ blocks with a single-character prompt are ignored as questions', () => {
+  const context = extractQuestionContext('1. -\nA. Alpha\nB. Beta\n\nReal prose stays.');
+  assert.deepEqual(context.questions, []);
+  assert.match(context.referenceText, /Real prose stays\./);
+});
+
+test('hasReferenceFacts keeps short factual prose and drops instructions', () => {
+  assert.equal(hasReferenceFacts('The capital of France is Paris.'), true);
+  assert.equal(hasReferenceFacts('Water freezes at zero degrees.'), true);
+  assert.equal(hasReferenceFacts('Read the passage and answer the questions.'), false);
+  assert.equal(hasReferenceFacts('Answer all questions\n10 points'), false);
+  assert.equal(hasReferenceFacts('Science Quiz\nName'), false);
+});

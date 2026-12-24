@@ -5,11 +5,19 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_MODEL, MODELS, getModel } from '../src/models.js';
+import {
+  getLockedModel,
+  hashFile,
+  loadModelLock,
+  requiredModelFiles,
+} from './model-lock.mjs';
 
 // Developer helper: populate models/<modelId>/ so `npm run build` can bundle a
 // copy of the model into dist/ for offline use. Normal download-once builds do
 // not need this script. Pass a model ID, `all`, or set QUMO_MODEL_ID to
 // fetch a specific model; the default is the default model (Qwen3.5-4B).
+// Downloads use the pinned Hugging Face revision in src/models.js and verify
+// every file's size and SHA-256 against src/model-checksums.json.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const requestedModel =
   process.argv[2] || process.env.QUMO_MODEL_ID || DEFAULT_MODEL.id;
@@ -42,78 +50,99 @@ async function sizeOf(file) {
   }
 }
 
-function checkName(name) {
-  if (
-    typeof name !== 'string' ||
-    !name ||
-    name.includes('/') ||
-    name.includes('\\') ||
-    name.includes('..')
-  ) {
-    throw new Error(`Unsafe model file name: ${name}`);
-  }
+async function verifyFile(filePath, expected) {
+  if ((await sizeOf(filePath)) !== expected.bytes) return false;
+  return (await hashFile(filePath)) === expected.sha256;
 }
 
-async function download(outDir, baseUrl, name, expectedBytes) {
-  checkName(name);
-  const dest = path.join(outDir, name);
-  const existing = await sizeOf(dest);
-  if (expectedBytes !== undefined && existing === expectedBytes) {
-    console.log(`[model] already downloaded: ${name}`);
+async function download(outDir, baseUrl, file) {
+  const dest = path.join(outDir, file.path);
+  if (await verifyFile(dest, file)) {
+    console.log(`[model] already verified: ${file.path}`);
     return;
   }
+  const existing = await sizeOf(dest);
+  if (existing >= 0) {
+    console.warn(`[model] replacing damaged cached file: ${file.path}`);
+  }
 
-  console.log(`[model] downloading: ${name}`);
-  const response = await fetch(new URL(name, baseUrl));
+  console.log(`[model] downloading: ${file.path}`);
+  const response = await fetch(new URL(file.path, baseUrl));
   if (!response.ok) {
-    throw new Error(`Could not download ${name} (HTTP ${response.status}).`);
+    throw new Error(`Could not download ${file.path} (HTTP ${response.status}).`);
+  }
+  if (!response.body) {
+    throw new Error(`Could not download ${file.path} (empty response).`);
   }
   const temp = `${dest}.part`;
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(temp));
-  const actual = await sizeOf(temp);
-  if (expectedBytes !== undefined && actual !== expectedBytes) {
+  try {
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(temp));
+    const actual = await sizeOf(temp);
+    if (actual !== file.bytes) {
+      throw new Error(
+        `${file.path} downloaded ${actual} bytes; expected ${file.bytes}.`,
+      );
+    }
+    const digest = await hashFile(temp);
+    if (digest !== file.sha256) {
+      throw new Error(
+        `${file.path} failed SHA-256 verification (expected ${file.sha256}, got ${digest}).`,
+      );
+    }
+    await rename(temp, dest);
+  } catch (error) {
     await rm(temp, { force: true });
-    throw new Error(
-      `${name} downloaded ${actual} bytes; expected ${expectedBytes}.`,
-    );
+    throw error;
   }
-  await rename(temp, dest);
-  console.log(`[model] saved: ${name} (${actual} bytes)`);
+  console.log(`[model] saved: ${file.path} (${file.bytes} bytes)`);
 }
 
-async function fetchModel(model) {
+async function fetchModel(model, lock) {
+  const locked = getLockedModel(lock, model);
   const outDir = customOut ?? path.join(ROOT, 'models', model.id);
   console.log(`[model] ${model.id} -> ${path.relative(ROOT, outDir) || outDir}`);
   await mkdir(outDir, { recursive: true });
-  const tensorCachePath = path.join(outDir, 'tensor-cache.json');
-  if ((await sizeOf(tensorCachePath)) < 0) {
-    await download(outDir, model.cacheBaseUrl, 'tensor-cache.json');
-  }
-  const tensorCache = JSON.parse(await readFile(tensorCachePath, 'utf8'));
-  if (!Array.isArray(tensorCache.records) || tensorCache.records.length === 0) {
-    throw new Error('tensor-cache.json has no parameter shard records.');
-  }
 
-  await download(outDir, model.cacheBaseUrl, 'mlc-chat-config.json');
-  await download(outDir, model.cacheBaseUrl, 'tokenizer.json');
+  // tensor-cache.json is small and verified against the lock before its
+  // records are trusted to describe the parameter shards.
+  const tensorCacheEntry = locked.files['tensor-cache.json'];
+  if (!tensorCacheEntry) {
+    throw new Error(`src/model-checksums.json is missing ${model.id}/tensor-cache.json.`);
+  }
+  await download(outDir, model.cacheBaseUrl, {
+    path: 'tensor-cache.json',
+    cache: 'webllm/model',
+    bytes: tensorCacheEntry.bytes,
+    sha256: tensorCacheEntry.sha256,
+  });
+  let tensorCache;
+  try {
+    tensorCache = JSON.parse(
+      await readFile(path.join(outDir, 'tensor-cache.json'), 'utf8'),
+    );
+  } catch (error) {
+    throw new Error(`tensor-cache.json is not valid JSON: ${error.message}`);
+  }
+  const files = requiredModelFiles(model.id, tensorCache, locked);
 
-  const queue = tensorCache.records.filter(
-    (record) => record && typeof record.dataPath === 'string',
-  );
+  const queue = files.filter((file) => file.path !== 'tensor-cache.json');
   let next = 0;
   const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     while (next < queue.length) {
-      const record = queue[next];
+      const file = queue[next];
       next += 1;
-      await download(outDir, model.cacheBaseUrl, record.dataPath, record.nbytes);
+      await download(outDir, model.cacheBaseUrl, file);
     }
   });
   await Promise.all(workers);
-  console.log(`[model] Ready in ${path.relative(ROOT, outDir) || outDir}.`);
+  console.log(
+    `[model] Ready in ${path.relative(ROOT, outDir) || outDir} (${files.length} files verified).`,
+  );
 }
 
 async function main() {
-  for (const model of MODELS_TO_FETCH) await fetchModel(model);
+  const lock = await loadModelLock();
+  for (const model of MODELS_TO_FETCH) await fetchModel(model, lock);
   console.log(
     '[model] Run `npm run build` to bundle present models into dist/, or use QUMO_BUNDLE_MODEL=0 for download-once.',
   );

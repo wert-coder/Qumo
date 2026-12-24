@@ -539,7 +539,7 @@ decisions.
   and added bundle size); multiple recalls or self-consistency voting (adds
   latency and complexity for no demonstrated test gain).
 
-## 2026-12-22 — Persist model/source settings in the offscreen document, mirror to chrome.storage
+## 2026-12-22 — Persist model/source settings in the offscreen document, mirror to chrome.storage (popup mirror superseded 2026-12-24)
 
 - **Decision:** Authoritative model/source settings are stored by the offscreen
   document in `localStorage` under `qumo.settings.v1` as
@@ -561,6 +561,11 @@ decisions.
   across popup closes); keeping only `chrome.storage.local` from the popup
   (offscreen restarts then lose the selected model/source); storing settings
   inside the threads store (mixes unrelated data and eviction concerns).
+- **Superseded (2026-12-24):** on `audit-full-polish` (v0.12.4) the popup's
+  `mirrorModelChoice()` writes to `chrome.storage.local` (`modelId`,
+  `modelSource`) were removed because nothing read them and they could drift
+  from the authoritative offscreen `localStorage` record. The tab-query retry
+  and page-key adoption behavior from this entry still apply.
 
 ## 2026-12-22 — Minimal UI with a collapsible model panel
 
@@ -1523,3 +1528,63 @@ decisions.
   useful user choices); shrinking text or using HTML layout hacks (fragile on
   GitHub); trimming the disclaimer or license wording (existing policy and
   tests).
+
+
+## 2026-12-24 — Audit hardening: pinned model supply chain, permission-first API save, verified UI
+
+- **Decision:** Treat the full-repo audit as one patch release (`v0.12.4`):
+
+  - **Model supply chain:** pin each model to a 40-character Hugging Face
+    commit in `src/models.js`, record per-file byte sizes and SHA-256 digests
+    plus the revision in `src/model-checksums.json`, validate the lock and
+    derive the exact required WebLLM file list from `tensor-cache.json`
+    (`scripts/model-lock.mjs`), verify each download in a `.part` file before
+    renaming it into `models/`, verify each bundled file before copying it
+    into `dist/`, and seed browser cache entries under the matching pinned
+    URLs. `QUMO_BUNDLE_MODEL=1` requires the selected folders;
+    `QUMO_BUNDLE_MODELS` narrows bundling to an explicit allowlist.
+  - **API save ordering:** request the endpoint's optional host permission
+    first, synchronously inside the Save click/keypress gesture, before
+    mutating the secret store or posting engine settings. A denied prompt
+    leaves everything untouched; a newly added permission is removed again if
+    storing the key or posting the config fails. Switching to a provider that
+    needs no key clears the stored secret.
+  - **Single source of truth for model choice:** remove the dead popup mirror
+    to `chrome.storage.local`; the offscreen `localStorage` record stays
+    authoritative.
+  - **Prompts and answer parsing:** treat page text, questions, statements,
+    and options as untrusted triple-quoted data with escaped `"""` runs;
+    reject negated recall answers so they fall back to the options prompt;
+    match options on word boundaries while preserving hyphenated option text;
+    strip questions past the 40-question cap from reference facts; recognize
+    short factual prose and summary phrasings including `takeaways`.
+  - **State and keyboard robustness:** serialize per-tab toolbar renders,
+    icon clears, and compact-mode toggles; notify all tabs when Minimal mode
+    turns off; ignore untrusted/modified/editable-path `[`/`]` key events and
+    guard compact answer reuse against stopped partial answers; clamp page
+    keys and harden parsed threads; make version bumps atomic after
+    cross-file validation; make ZIPs reproducible (`SOURCE_DATE_EPOCH` or
+    1980-01-01) and package validation strict; harden the Windows installer's
+    archive, manifest, icon, wasm, and rollback checks.
+  - **Popup accessibility and input behavior:** add a dedicated polite live
+    region and speaker labels, `aria-busy` while streaming, Escape focus
+    restore, Enter scoping in settings, mode-aware connection-test copy,
+    Cloudflare token wording, and contrast/border/wrapping CSS fixes.
+- **Reason:** The audit found concrete failure modes: unpinned `resolve/main`
+  model URLs and unverified downloads/copies, substring option false matches,
+  options leaking into reference facts after the cap, negated recall answers
+  matching the opposite choice, unescaped prompt delimiters, unsynchronized
+  toolbar writes and key listeners, a save flow that could mutate secrets
+  before permission was granted, a stale mirrored model record, and several
+  packaging/installer edge cases. Fixing them in one reviewed patch release
+  with regression tests keeps the release record consistent.
+- **Alternatives rejected:** a minor version bump (no new user-facing
+  features); bumping versions per file without cross-checks (can leave
+  mismatched metadata); leaving the popup mirror for compatibility (unused
+  and misleading); downloading the whole Hugging Face repository or trusting
+  directory listings (extra files are never needed); using the `main` URL
+  with checksum checks only at build time (browser downloads are pinned by
+  revision too); adding a new permission or backend to fix the save order
+  (keeping the existing optional host permission flow is sufficient);
+  attempting a physical/browser E2E rerun for this docs-and-test-heavy pass
+  (documented as remaining manual verification).

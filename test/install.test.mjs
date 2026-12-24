@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_MODEL_ID, MODELS } from '../src/models.js';
@@ -11,6 +12,7 @@ import {
   nextSteps,
   nodeSupported,
   npmCommandFor,
+  install,
   parseInstallArgs,
   usage,
 } from '../scripts/install.mjs';
@@ -71,14 +73,51 @@ test('installer checks Node 20+ and picks the right npm command per platform', (
 });
 
 test('installer next steps point at dist and the Load unpacked flow', () => {
-  const lines = nextSteps({ root: path.join('C:', 'Qumo'), version: '1.2.3' }).join('\n');
-  assert.match(lines, /Qumo v1\.2\.3 is ready/);
-  assert.match(lines, /dist/);
-  assert.match(lines, /brave:\/\/extensions/);
-  assert.match(lines, /Load unpacked/);
-  assert.match(lines, /Alt\+Shift\+P/);
-  assert.match(usage(), /--models default/);
+  const windows = nextSteps({
+    root: path.join('C:', 'Qumo'),
+    version: '1.2.3',
+    platform: 'win32',
+  }).join('\n');
+  assert.match(windows, /Qumo v1\.2\.3 is ready/);
+  assert.match(windows, /dist/);
+  assert.match(windows, /brave:\/\/extensions/);
+  assert.match(windows, /Load unpacked/);
+  assert.match(windows, /Alt\+Shift\+P opens Qumo/);
+  const mac = nextSteps({
+    root: '/tmp/Qumo',
+    version: '1.2.3',
+    platform: 'darwin',
+  }).join('\n');
+  assert.match(mac, /Option\+Shift\+P opens Qumo/);
+  assert.match(mac, /Option\+Shift\+Q switches icon-only mode/);
+  assert.doesNotMatch(mac, /Alt\+Shift/);
+  assert.match(usage(), /--models default[^\n]*2\.38 GB/);
+  assert.match(usage(), /--models all[^\n]*5\.63 GB/);
+  assert.match(usage(), /--models none[^\n]*download-once/);
   assert.match(usage(), /--download-once/);
+});
+
+test('install args reject missing values, bad help combinations, and unknown options', () => {
+  assert.equal(parseInstallArgs(['--help', '--bogus']).help, true);
+  assert.equal(parseInstallArgs(['--models', '--help']).help, true);
+  assert.equal(parseInstallArgs(['--models', 'none', '--skip-npm']).models, 'none');
+  assert.throws(() => parseInstallArgs(['--models', '--download-once']), /needs default/);
+  assert.throws(() => parseInstallArgs(['--models=']), /Unknown --models/);
+});
+
+test('build environment passes an explicit model allowlist to the bundler', () => {
+  const none = buildEnv('none', { PATH: '/bin' });
+  assert.equal(none.QUMO_BUNDLE_MODEL, '0');
+  assert.equal(none.QUMO_BUNDLE_MODELS, '');
+  assert.equal(buildEnv('default', {}).QUMO_BUNDLE_MODELS, DEFAULT_MODEL_ID);
+  assert.equal(
+    buildEnv('all', {}).QUMO_BUNDLE_MODELS,
+    MODELS.map((model) => model.id).join(','),
+  );
+  assert.equal(
+    buildEnv('Qwen3-1.7B-q4f16_1-MLC', {}).QUMO_BUNDLE_MODELS,
+    'Qwen3-1.7B-q4f16_1-MLC',
+  );
 });
 
 test('install-windows.cmd is ASCII, CRLF, and calls the no-Node PowerShell installer', async () => {
@@ -106,7 +145,16 @@ test('install-windows.ps1 downloads the latest download-once release into the pe
   assert.match(source, /#requires -Version 5\.1/);
   assert.match(source, /\$Repo = 'wert-coder\/Qumo'/);
   assert.match(source, /https:\/\/api\.github\.com\/repos\/\$Repo\/releases\/latest/);
-  assert.ok(source.includes('^qumo-v\\d+\\.\\d+\\.\\d+-download-once\\.zip$'));
+  assert.ok(
+    source.includes(
+      '^qumo-v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?-download-once\\.zip$',
+    ),
+  );
+  assert.match(source, /Invoke-RestMethod[^\n]*-UseBasicParsing -TimeoutSec 60/);
+  assert.match(source, /Assert-SafeArchive \$zipPath \$staging/);
+  assert.match(source, /Get-FileHash -LiteralPath \$zipPath -Algorithm SHA256/);
+  assert.match(source, /unsupported digest format/);
+  assert.match(source, /SHA-256 digest for this release asset; skipping checksum verification/);
   assert.match(source, /LocalApplicationData/);
   assert.ok(source.includes("'Programs\\Qumo'"));
   assert.match(source, /Invoke-RestMethod/);
@@ -216,4 +264,75 @@ test('package.json exposes installer and packager scripts', async () => {
   const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts.package, 'node scripts/package.mjs');
   assert.equal(pkg.scripts['install:local'], 'node scripts/install.mjs');
+});
+
+
+test('install() runs npm ci, fetch-model, and build with the expected environment', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'qumo-install-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, 'dist'), { recursive: true });
+  await writeFile(path.join(dir, 'package.json'), '{"name":"qumo","version":"1.2.3"}\n');
+  await writeFile(path.join(dir, 'dist', 'manifest.json'), '{"version":"1.2.3"}\n');
+  const base = { PATH: '/bin' };
+  const calls = [];
+  const logs = [];
+  const runCommand = (command, args, options) => calls.push({ command, args, options });
+
+  const result = await install({
+    root: dir,
+    options: { help: false, models: 'Qwen3-1.7B-q4f16_1-MLC', skipNpm: false },
+    platform: 'linux',
+    baseEnv: base,
+    log: (line) => logs.push(line),
+    runCommand,
+  });
+  assert.deepEqual(result, { version: '1.2.3', models: 'Qwen3-1.7B-q4f16_1-MLC' });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].command, 'npm');
+  assert.deepEqual(calls[0].args, ['ci', '--no-audit', '--no-fund']);
+  assert.equal(calls[0].options.env, base);
+  assert.equal(calls[1].command, process.execPath);
+  assert.deepEqual(calls[1].args, [
+    path.join(dir, 'scripts', 'fetch-model.mjs'),
+    'Qwen3-1.7B-q4f16_1-MLC',
+  ]);
+  assert.equal(calls[1].options.env, base);
+  assert.deepEqual(calls[2].args, [path.join(dir, 'scripts', 'build.mjs')]);
+  assert.equal(calls[2].options.env.QUMO_BUNDLE_MODEL, 'auto');
+  assert.equal(calls[2].options.env.QUMO_BUNDLE_MODELS, 'Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(calls[2].options.env.PATH, '/bin');
+  assert.ok(logs.some((line) => /Load unpacked/.test(line)));
+
+  calls.length = 0;
+  await install({
+    root: dir,
+    options: { help: false, models: 'none', skipNpm: true },
+    platform: 'win32',
+    baseEnv: base,
+    log: () => {},
+    runCommand,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.env.QUMO_BUNDLE_MODEL, '0');
+  assert.equal(calls[0].options.env.QUMO_BUNDLE_MODELS, '');
+});
+
+test('install() fails clearly when dist/manifest.json has a stale version', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'qumo-install-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, 'dist'), { recursive: true });
+  await writeFile(path.join(dir, 'package.json'), '{"name":"qumo","version":"1.2.3"}\n');
+  await writeFile(path.join(dir, 'dist', 'manifest.json'), '{"version":"1.2.2"}\n');
+  await assert.rejects(
+    () =>
+      install({
+        root: dir,
+        options: { help: false, models: 'none', skipNpm: true },
+        platform: 'linux',
+        baseEnv: {},
+        log: () => {},
+        runCommand: () => {},
+      }),
+    /dist\/manifest\.json is version 1\.2\.2, expected 1\.2\.3/,
+  );
 });

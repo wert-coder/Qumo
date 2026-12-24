@@ -87,3 +87,30 @@ test('explicit page signals win over follow-up wording', () => {
   assert.equal(isFollowUpQuestion('What river runs through it?'), true);
   assert.equal(isFollowUpQuestion('What is the capital of Japan?'), false);
 });
+
+
+test('standalone follow-ups fall back to lexical overlap instead of assuming a page route', () => {
+  const text = { text: 'Rivers carry water. The Nile river runs through Egypt and Sudan.' };
+  assert.equal(routeAskQuestion('What river runs through it?', text), 'page');
+  assert.equal(routeAskQuestion('What river runs through it?', photosynthesis), 'general');
+  assert.equal(routeAskQuestion('What is it?', text), 'general');
+
+  const generalHistory = [
+    { role: 'user', content: 'What is the capital of Japan?', mode: 'ask' },
+    { role: 'assistant', content: 'Tokyo.', mode: 'ask', route: 'general' },
+  ];
+  assert.equal(routeAskQuestion('What river runs through it?', text, generalHistory), 'general');
+});
+
+test('routing shares the plural/e stemmer with chunk selection', () => {
+  const text = { text: 'The cache stores recently visited copies of files for speed.' };
+  assert.equal(routeAskQuestion('caches', text), 'page');
+  const ambiguous = { text: 'Data sits in a cache for quick access.' };
+  assert.equal(routeAskQuestion('Where does the cache sit?', ambiguous), 'page');
+  assert.equal(routeAskQuestion('Where does the cache sit?', text), 'general');
+});
+
+test('curly apostrophes do not break arithmetic or follow-up detection', () => {
+  assert.equal(routeAskQuestion('What’s 2 + 2?', photosynthesis), 'general');
+  assert.equal(isFollowUpQuestion('What about it?'), true);
+});

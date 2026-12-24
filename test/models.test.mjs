@@ -5,6 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebWorkerMLCEngine, prebuiltAppConfig } from '@mlc-ai/web-llm';
 import {
+  getLockedModel,
+  loadModelLock,
+  requiredModelFiles,
+} from '../scripts/model-lock.mjs';
+import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_ID,
   MODEL_BUNDLE_MANIFEST,
@@ -35,9 +40,10 @@ test('default model id exists in the installed WebLLM package', () => {
   assert.ok(record, 'default model missing from prebuiltAppConfig');
   assert.equal(record.model, 'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC');
   assert.equal(DEFAULT_MODEL.remoteUrl, record.model);
+  assert.equal(DEFAULT_MODEL.revision, '44b42469f9e192814bfd90440e3b377d89ba7a13');
   assert.equal(
     DEFAULT_MODEL.cacheBaseUrl,
-    'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/',
+    `https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/${DEFAULT_MODEL.revision}/`,
   );
   assert.equal(
     record.model_lib,
@@ -67,7 +73,11 @@ test('all selectable models exist in the installed WebLLM package', () => {
     );
     assert.ok(record, `${model.id} missing from prebuiltAppConfig`);
     assert.equal(model.remoteUrl, record.model);
-    assert.equal(model.cacheBaseUrl, `${record.model}/resolve/main/`);
+    assert.match(model.revision, /^[0-9a-f]{40}$/);
+    assert.equal(
+      model.cacheBaseUrl,
+      `${record.model}/resolve/${model.revision}/`,
+    );
     assert.equal(
       model.wasmFile,
       `wasm/${record.model_lib.split('/').pop()}`,
@@ -81,6 +91,100 @@ test('all selectable models exist in the installed WebLLM package', () => {
   const small = getModel('Qwen3-1.7B-q4f16_1-MLC');
   assert.equal(small.shortLabel, '1.7B');
   assert.throws(() => getModel('Qwen3-8B-q4f16_1-MLC'), /Unknown model/);
+});
+
+test('model pins and checksums match src/model-checksums.json', async () => {
+  const lock = await loadModelLock();
+  for (const model of MODELS) {
+    const entry = getLockedModel(lock, model);
+    assert.equal(entry.revision, model.revision);
+    assert.equal(model.cacheBaseUrl, `${model.remoteUrl}/resolve/${model.revision}/`);
+    assert.match(model.cacheBaseUrl, /^https:\/\/huggingface\.co\/mlc-ai\//);
+    assert.ok(entry.totalBytes > 0);
+    const files = Object.entries(entry.files);
+    assert.ok(files.length > 3, `${model.id} lock should include model shards`);
+    for (const fixed of ['mlc-chat-config.json', 'tokenizer.json', 'tensor-cache.json']) {
+      assert.ok(entry.files[fixed], `${model.id} lock is missing ${fixed}`);
+    }
+    for (const [name, file] of files) {
+      assert.match(name, /^[A-Za-z0-9._-]+$/);
+      assert.ok(Number.isSafeInteger(file.bytes) && file.bytes > 0, `${model.id}/${name}`);
+      assert.match(file.sha256, /^[0-9a-f]{64}$/, `${model.id}/${name}`);
+    }
+  }
+  assert.equal(lock.models[DEFAULT_MODEL_ID].files['params_shard_0.bin'].bytes, 317849600);
+});
+
+test('requiredModelFiles derives the WebLLM file list from tensor-cache records and the lock', async () => {
+  const lock = await loadModelLock();
+  const model = getModel('Qwen3-1.7B-q4f16_1-MLC');
+  const entry = getLockedModel(lock, model);
+  const fixed = new Set(['mlc-chat-config.json', 'tokenizer.json', 'tensor-cache.json']);
+  const records = Object.entries(entry.files)
+    .filter(([name]) => !fixed.has(name))
+    .map(([dataPath, file]) => ({ dataPath, nbytes: file.bytes }));
+  const files = requiredModelFiles(model.id, { records }, entry);
+  assert.equal(files.length, Object.keys(entry.files).length);
+  assert.deepEqual(
+    files.slice(0, 3).map((file) => [file.path, file.cache]),
+    [
+      ['mlc-chat-config.json', 'webllm/config'],
+      ['tokenizer.json', 'webllm/model'],
+      ['tensor-cache.json', 'webllm/model'],
+    ],
+  );
+  assert.equal(
+    files.reduce((sum, file) => sum + file.bytes, 0),
+    entry.totalBytes,
+  );
+  // Duplicate records for the same shard with the same size are allowed.
+  const duplicate = requiredModelFiles(
+    model.id,
+    { records: [...records, { dataPath: records[0].dataPath, nbytes: records[0].nbytes }] },
+    entry,
+  );
+  assert.equal(duplicate.length, files.length);
+
+  assert.throws(
+    () => requiredModelFiles(model.id, { records: records.slice(1) }, entry),
+    /lists files Qumo does not use|missing/,
+  );
+  assert.throws(
+    () =>
+      requiredModelFiles(
+        model.id,
+        { records: [{ dataPath: records[0].dataPath, nbytes: records[0].nbytes + 1 }] },
+        entry,
+      ),
+    /expects .* bytes/,
+  );
+  assert.throws(
+    () =>
+      requiredModelFiles(
+        model.id,
+        { records: [...records, { dataPath: 'extra.bin', nbytes: 1 }] },
+        entry,
+      ),
+    /missing .*extra\.bin/,
+  );
+  assert.throws(
+    () => requiredModelFiles(model.id, { records: [] }, entry),
+    /no parameter shard records/,
+  );
+  assert.throws(
+    () =>
+      requiredModelFiles(
+        model.id,
+        { records: [{ dataPath: '../escape.bin', nbytes: 1 }] },
+        entry,
+      ),
+    /unsafe dataPath/,
+  );
+  const extraLock = { ...entry, files: { ...entry.files, 'unused.bin': { bytes: 1, sha256: 'a'.repeat(64) } } };
+  assert.throws(
+    () => requiredModelFiles(model.id, { records }, extraLock),
+    /lists files Qumo does not use/,
+  );
 });
 
 test('model source defaults to bundled when available and falls back to remote', () => {
@@ -123,7 +227,7 @@ test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', 
   assert.equal(manifest.totalBytes, 2175);
   assert.equal(
     manifest.files[0].url,
-    'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/main/mlc-chat-config.json',
+    `https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/${DEFAULT_MODEL.revision}/mlc-chat-config.json`,
   );
   assert.equal(manifest.files[1].cache, 'webllm/model');
 
@@ -140,7 +244,7 @@ test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', 
   assert.ok(manifest17b);
   assert.equal(
     manifest17b.files[0].url,
-    'https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/main/params_shard_0.bin',
+    `https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/${small.revision}/params_shard_0.bin`,
   );
 
   const base = {
@@ -180,6 +284,7 @@ test('bundle manifest maps files to WebLLM cache keys and rejects unsafe data', 
 
 test('worker replaces remote model_lib with the local bundled wasm', async () => {
   const source = await readSource('worker.js');
+  assert.match(source, /model: model\.cacheBaseUrl,/);
   assert.match(source, /model_lib: new URL\(model\.wasmFile, self\.location\.href\)\.href/);
   assert.match(source, /new WebWorkerMLCEngineHandler\(\)/);
   assert.match(source, /installAdapterFallback\(globalThis\.navigator\?\.gpu\)/);
@@ -330,7 +435,12 @@ test('popup captures the active page and keeps the engine in an offscreen docume
   assert.match(source, /getModel\(selectedModelId\)\.label/);
   assert.match(source, /aria-expanded/);
   assert.match(source, /chrome\.storage\.local\s*\.set\(/);
-  assert.match(source, /mirrorModelChoice\(\)/);
+  assert.doesNotMatch(source, /mirrorModelChoice\(/);
+  assert.doesNotMatch(
+    source,
+    /MODEL_ID_KEY|MODEL_SOURCE_KEY/,
+    'the offscreen engine owns the persisted model choice in localStorage',
+  );
   assert.match(
     source,
     /questions: Array\.isArray\(pageContext\.questions\) \? pageContext\.questions : \[\]/,

@@ -269,3 +269,87 @@ test('maps quiz recall answers back to options without showing the options', () 
   };
   assert.equal(matchRecallOption(`${EMPTY_THINKING_BLOCK}Both`, sides), null);
 });
+
+
+test('cleanQuestionAnswer handles multi-digit numbering and open-answer prefixes', () => {
+  const mcq = { kind: 'mcq', options: [] };
+  const open = { kind: 'open', options: [] };
+  assert.equal(cleanQuestionAnswer('12. B. Mars — reason', mcq), 'B. Mars — reason');
+  assert.equal(cleanQuestionAnswer('1.The answer', mcq), '1.The answer');
+  assert.equal(cleanQuestionAnswer('A) Oxygen', open), 'Oxygen');
+  assert.equal(cleanQuestionAnswer('(B) — Carbon dioxide', open), 'Carbon dioxide');
+  assert.equal(cleanQuestionAnswer('A team of cells', open), 'A team of cells');
+  assert.equal(cleanQuestionAnswer('a. oxygen', open), 'A. oxygen');
+});
+
+test('normalizeMcqAnswer keeps hyphenated options and matches on word boundaries', () => {
+  const question = {
+    kind: 'mcq',
+    options: [
+      { letter: 'A', text: 'No' },
+      { letter: 'B', text: 'Northern' },
+      { letter: 'C', text: 'Well-known' },
+    ],
+  };
+  assert.equal(
+    normalizeMcqAnswer('Northern — found in the north', question),
+    'B. Northern — found in the north',
+  );
+  assert.equal(normalizeMcqAnswer('Northern', question), 'B. Northern');
+  assert.equal(
+    normalizeMcqAnswer('Northerner', question),
+    'Northerner',
+    'short options must not match across a longer word',
+  );
+  assert.equal(normalizeMcqAnswer('Well-known', question), 'C. Well-known');
+  assert.equal(
+    normalizeMcqAnswer('well known — widely recognized', question),
+    'C. Well-known — widely recognized',
+  );
+  assert.equal(
+    normalizeMcqAnswer('B — because northern areas are cold', question),
+    'B. Northern — because northern areas are cold',
+  );
+  assert.equal(
+    normalizeMcqAnswer('B — Northern — found in the north', question),
+    'B. Northern — found in the north',
+  );
+  assert.equal(
+    normalizeMcqAnswer('C: well-known — reason', question),
+    'C. Well-known — reason',
+  );
+});
+
+test('quiz recall rejects negated true/false and yes/no answers', () => {
+  const tf = {
+    kind: 'mcq',
+    text: 'Owls are far-sighted.',
+    options: [
+      { letter: 'A', text: 'True' },
+      { letter: 'B', text: 'False' },
+    ],
+  };
+  assert.equal(matchRecallOption('True', tf)?.letter, 'A');
+  assert.equal(matchRecallOption('False', tf)?.letter, 'B');
+  for (const answer of [
+    'Not true',
+    "Isn't true",
+    "It isn't true",
+    'Never false',
+    'cannot be true',
+    'False — owls are not far-sighted',
+  ]) {
+    assert.equal(matchRecallOption(answer, tf), null, answer);
+  }
+  const yn = {
+    kind: 'mcq',
+    text: 'Do snakes have slimy skin?',
+    options: [
+      { letter: 'A', text: 'Yes' },
+      { letter: 'B', text: 'No' },
+    ],
+  };
+  assert.equal(matchRecallOption('No.', yn)?.letter, 'B');
+  assert.equal(matchRecallOption("They don't", yn), null);
+  assert.equal(matchRecallOption('not yes', yn), null);
+});

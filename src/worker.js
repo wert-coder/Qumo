@@ -19,6 +19,7 @@ const modelList = MODELS.map((model) => {
   }
   return {
     ...base,
+    model: model.cacheBaseUrl,
     model_lib: new URL(model.wasmFile, self.location.href).href,
   };
 });

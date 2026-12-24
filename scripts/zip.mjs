@@ -1,7 +1,9 @@
-// Minimal deterministic ZIP writer for packaging dist/ without external tools.
+// Minimal reproducible ZIP writer for packaging dist/ without external tools.
 // Files are stored uncompressed (fast for multi-gigabyte model shards) and
 // ZIP64 records are emitted when sizes or offsets need them, so the same code
-// works for the ~33 MB download-once build and multi-GB bundled builds.
+// works for the ~35 MB download-once build and multi-GB bundled builds.
+// Timestamps come from SOURCE_DATE_EPOCH (UTC) or a fixed 1980-01-01 epoch, so
+// identical inputs produce identical zip bytes on every machine.
 import { mkdir, open, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -58,12 +60,25 @@ export async function listZipFiles(sourceDir) {
   return files;
 }
 
-function dosDateTime(date) {
-  const year = Math.max(1980, date.getFullYear());
+function dosTimestamp(epoch = process.env.SOURCE_DATE_EPOCH) {
+  const fixed = { time: 0, date: (1 << 5) | 1 }; // 1980-01-01 00:00:00
+  if (epoch === undefined || epoch === null || String(epoch).trim() === '') {
+    return fixed;
+  }
+  const text = String(epoch).trim();
+  if (!/^\d+$/.test(text)) {
+    throw new Error('SOURCE_DATE_EPOCH must be a non-negative integer number of seconds.');
+  }
+  const millis = Number(text) * 1000;
+  if (!Number.isFinite(millis) || millis < Date.UTC(1980, 0, 1)) return fixed;
+  const date = new Date(Math.min(millis, Date.UTC(2107, 11, 31, 23, 59, 58)));
+  const year = date.getUTCFullYear();
   const time =
-    (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+    (date.getUTCHours() << 11) |
+    (date.getUTCMinutes() << 5) |
+    (date.getUTCSeconds() >> 1);
   const day =
-    ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+    ((year - 1980) << 9) | ((date.getUTCMonth() + 1) << 5) | date.getUTCDate();
   return { time: time & 0xffff, date: day & 0xffff };
 }
 
@@ -134,11 +149,16 @@ function buildCentralHeader(entry, forceZip64) {
  * Write every file under sourceDir into a ZIP at outputFile. Paths inside the
  * archive are relative, using forward slashes. `forceZip64` is for tests.
  */
-export async function writeZip(sourceDir, outputFile, { forceZip64 = false } = {}) {
+export async function writeZip(
+  sourceDir,
+  outputFile,
+  { forceZip64 = false, sourceDateEpoch } = {},
+) {
   const files = await listZipFiles(sourceDir);
   if (files.length === 0) {
     throw new Error(`No files to package in ${sourceDir}.`);
   }
+  const timestamp = dosTimestamp(sourceDateEpoch);
   await mkdir(path.dirname(outputFile), { recursive: true });
   const handle = await open(outputFile, 'w');
   const entries = [];
@@ -149,14 +169,13 @@ export async function writeZip(sourceDir, outputFile, { forceZip64 = false } = {
     for (const file of files) {
       const info = await stat(file.full);
       if (!info.isFile()) continue;
-      const stamp = dosDateTime(info.mtime);
       const entry = {
         name: file.name,
         size: info.size,
         offset,
         crc: 0,
-        dosTime: stamp.time,
-        dosDate: stamp.date,
+        dosTime: timestamp.time,
+        dosDate: timestamp.date,
       };
       const zip64Local = forceZip64 || info.size >= U32_MAX;
       const { nameBuffer, extra, header } = buildLocalHeader(entry, zip64Local);

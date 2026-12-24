@@ -4,6 +4,8 @@
 // in the page, general knowledge is answered from the model, and follow-ups
 // keep the route of the previous Ask answer.
 
+import { stem } from './chunks.js';
+
 const PAGE_NOUNS =
   'page|article|site|website|webpage|post|document|passage|text|paper|report|study|domain|url|tab|blog|essay|chapter|book|story|video|author|writer|publisher|creator|company|organization|product|service|project|repo|repository|quiz|form|survey|worksheet';
 
@@ -41,15 +43,6 @@ const STOPWORDS = new Set(
   ).split(' '),
 );
 
-function stem(word) {
-  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && /(?:s|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2);
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) {
-    return word.slice(0, -1);
-  }
-  return word;
-}
-
 function tokenize(text) {
   const normalized = String(text ?? '')
     .toLowerCase()
@@ -80,17 +73,20 @@ export function isFollowUpQuestion(question) {
 }
 
 export function routeAskQuestion(question, page, history = []) {
-  const text = String(question ?? '').trim();
+  const text = String(question ?? '')
+    .trim()
+    .replace(/[’‘]/g, "'");
   if (!page || !String(page.text ?? '').trim()) return 'general';
   if (!text) return 'page';
   if (ARITHMETIC_RE.test(text)) return 'general';
   if (PAGE_SIGNAL_RE.test(text)) return 'page';
   if (isFollowUpQuestion(text)) {
-    return lastAskRoute(history) ?? 'page';
+    const previous = lastAskRoute(history);
+    if (previous) return previous;
   }
 
   const words = [...new Set(contentWords(text).map(stem))];
-  if (words.length === 0) return 'page';
+  if (words.length === 0) return 'general';
   const pageWords = new Set(contentWords(page.text).map(stem));
   let overlap = 0;
   for (const word of words) {

@@ -32,7 +32,7 @@ $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
 $DefaultInstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Qumo'
 $RequiredFiles = @(
   'manifest.json', 'background.js', 'popup.js', 'offscreen.js', 'worker.js',
-  'popup.html', 'offscreen.html', 'styles.css'
+  'popup.html', 'offscreen.html', 'styles.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md'
 )
 
 function Write-Info([string]$Message) {
@@ -76,6 +76,27 @@ function Test-QumoDir([string]$Dir) {
   if ($null -eq $manifest) { return $false }
   $nameProp = $manifest.PSObject.Properties['name']
   return ($null -ne $nameProp -and [string]$nameProp.Value -eq 'Qumo')
+}
+
+function Assert-SafeArchive([string]$ZipPath, [string]$Destination) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $destFull = [System.IO.Path]::GetFullPath($Destination).TrimEnd([char]'\') + [char]'\'
+  $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    foreach ($entry in $archive.Entries) {
+      $name = [string]$entry.FullName
+      if (-not $name) { continue }
+      if ($name -match '^[\\/]' -or $name -match '^[A-Za-z]:' -or $name -match '(^|[\\/])\.\.([\\/]|$)') {
+        Stop-Setup "The archive contains an unsafe file path: $name"
+      }
+      $target = [System.IO.Path]::GetFullPath((Join-Path $destFull $name))
+      if (-not $target.StartsWith($destFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Stop-Setup "The archive contains an unsafe file path: $name"
+      }
+    }
+  } finally {
+    $archive.Dispose()
+  }
 }
 
 function Resolve-InstallDir([string]$Dir) {
@@ -193,15 +214,23 @@ try {
     Write-Info "Using local release zip $zipPath"
   }
 
+  $githubToken = ([string]$env:GITHUB_TOKEN).Trim()
   $sourceText = if ($zipPath) {
     "local release zip $zipPath"
-  } elseif ($env:GITHUB_TOKEN) {
+  } elseif ($githubToken) {
     'the latest GitHub release (authenticated with GITHUB_TOKEN)'
   } else {
     'the latest public GitHub release'
   }
+  $pageStep = if ($NoOpen) {
+    'Copy the folder path to the clipboard and open your browser extensions page yourself.'
+  } else {
+    'Copy the folder path and try to open your browser extensions page.'
+  }
   $downloadLine = if ($zipPath) {
-    '  - Copy the folder path and try to open your browser extensions page.'
+    "  - $pageStep"
+  } elseif ($NoOpen) {
+    '  - Download only from GitHub, copy the folder path, and open your browser extensions page yourself.'
   } else {
     '  - Download only from GitHub, copy the folder path, and try to open your browser extensions page.'
   }
@@ -211,16 +240,25 @@ try {
   }
   if (-not $zipPath) {
     Write-Info 'Checking the latest Qumo release...'
-    $apiHeaders = @{
+    $publicApiHeaders = @{
       'User-Agent' = 'Qumo-Windows-Installer'
       'Accept' = 'application/vnd.github+json'
     }
-    $githubToken = [string]$env:GITHUB_TOKEN
+    $apiHeaders = @{}
+    foreach ($key in $publicApiHeaders.Keys) { $apiHeaders[$key] = $publicApiHeaders[$key] }
     if ($githubToken) { $apiHeaders['Authorization'] = "Bearer $githubToken" }
-    $release = Invoke-RestMethod -Uri $ApiUrl -Headers $apiHeaders
+    try {
+      $release = Invoke-RestMethod -Uri $ApiUrl -Headers $apiHeaders -UseBasicParsing -TimeoutSec 60
+    } catch {
+      $status = 0
+      try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+      if (-not $githubToken -or @(401, 403, 404) -notcontains $status) { throw }
+      Write-Warning "GITHUB_TOKEN could not read the latest release (HTTP $status); trying the public release."
+      $release = Invoke-RestMethod -Uri $ApiUrl -Headers $publicApiHeaders -UseBasicParsing -TimeoutSec 60
+    }
     $tag = [string]$release.tag_name
     $assets = @($release.assets)
-    $asset = $assets | Where-Object { $_.name -match '^qumo-v\d+\.\d+\.\d+-download-once\.zip$' } | Select-Object -First 1
+    $asset = $assets | Where-Object { $_.name -match '^qumo-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-download-once\.zip$' } | Select-Object -First 1
     if (-not $asset) { Stop-Setup "No download-once zip asset was found in the latest release ($tag)." }
     $zipName = [string]$asset.name
     $sizeMb = [math]::Round(([double]$asset.size / 1MB), 1)
@@ -228,35 +266,55 @@ try {
     $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('qumo-install-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     $zipPath = Join-Path $tempRoot $zipName
+    Write-Info "Downloading Qumo $tag ($zipName, $sizeMb MB)..."
+    $downloaded = $false
     if ($githubToken) {
       $assetId = [string]$asset.id
       if ($assetId -notmatch '^\d+$') { Stop-Setup 'The release asset ID is missing.' }
-      Write-Info "Downloading Qumo $tag ($zipName, $sizeMb MB)..."
       $assetUrl = "https://api.github.com/repos/$Repo/releases/assets/$assetId"
-      Invoke-WebRequest -Uri $assetUrl -Headers @{
-        'User-Agent' = 'Qumo-Windows-Installer'
-        'Accept' = 'application/octet-stream'
-        'Authorization' = "Bearer $githubToken"
-      } -OutFile $zipPath -UseBasicParsing
-    } else {
+      try {
+        Invoke-WebRequest -Uri $assetUrl -Headers @{
+          'User-Agent' = 'Qumo-Windows-Installer'
+          'Accept' = 'application/octet-stream'
+          'Authorization' = "Bearer $githubToken"
+        } -OutFile $zipPath -UseBasicParsing -TimeoutSec 600
+        $downloaded = $true
+      } catch {
+        $status = 0
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        if (@(401, 403, 404) -notcontains $status) { throw }
+        Write-Warning "GITHUB_TOKEN could not download the release asset (HTTP $status); trying the public download URL."
+        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue }
+      }
+    }
+    if (-not $downloaded) {
       $downloadUrl = [string]$asset.browser_download_url
       if (-not $downloadUrl.StartsWith("https://github.com/$Repo/releases/download/", [System.StringComparison]::OrdinalIgnoreCase)) {
         Stop-Setup "Unexpected release download URL: $downloadUrl"
       }
-      Write-Info "Downloading Qumo $tag ($zipName, $sizeMb MB)..."
-      Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing
+      Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 600
     }
 
+    $actualSize = (Get-Item -LiteralPath $zipPath).Length
+    $sizeProp = $asset.PSObject.Properties['size']
+    if ($null -ne $sizeProp -and [int64]$sizeProp.Value -gt 0 -and $actualSize -ne [int64]$sizeProp.Value) {
+      Stop-Setup "The downloaded zip is $actualSize bytes; GitHub reports $([int64]$sizeProp.Value) bytes."
+    }
     if ($asset.PSObject.Properties.Name -contains 'digest' -and $asset.digest) {
       $expectedDigest = [string]$asset.digest
     }
-    if ($expectedDigest -match '^sha256:([0-9a-fA-F]{64})$') {
+    if ($expectedDigest) {
+      if ($expectedDigest -notmatch '^sha256:([0-9a-fA-F]{64})$') {
+        Stop-Setup "The release asset reported an unsupported digest format: $expectedDigest"
+      }
       $expectedHash = $Matches[1].ToLowerInvariant()
       $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
       if ($actualHash -ne $expectedHash) {
         Stop-Setup 'The downloaded zip failed SHA-256 verification. Please try again.'
       }
       Write-Info 'SHA-256 checksum verified.'
+    } else {
+      Write-Warning 'GitHub did not report a SHA-256 digest for this release asset; skipping checksum verification.'
     }
   }
 
@@ -267,6 +325,7 @@ try {
   $staging = Join-Path $parent ('.qumo-staging-' + [guid]::NewGuid().ToString('N'))
   $backup = $null
   try {
+    Assert-SafeArchive $zipPath $staging
     Write-Info "Extracting to $installPath..."
     Expand-Archive -LiteralPath $zipPath -DestinationPath $staging -Force
     $manifest = Get-Manifest $staging
@@ -288,6 +347,27 @@ try {
         Stop-Setup "The downloaded archive is missing $file."
       }
     }
+    $manifestIcons = @()
+    if ($manifest.PSObject.Properties['icons'] -and $manifest.icons) {
+      $manifestIcons += @($manifest.icons.PSObject.Properties | ForEach-Object { [string]$_.Value })
+    }
+    if ($manifest.PSObject.Properties['action'] -and $manifest.action -and $manifest.action.PSObject.Properties['default_icon'] -and $manifest.action.default_icon) {
+      $manifestIcons += @($manifest.action.default_icon.PSObject.Properties | ForEach-Object { [string]$_.Value })
+    }
+    foreach ($iconPath in ($manifestIcons | Select-Object -Unique)) {
+      if (-not $iconPath) { continue }
+      if ($iconPath -match '^[\\/]' -or $iconPath -match '^[A-Za-z]:' -or $iconPath -match '\.\.') {
+        Stop-Setup "The manifest references an unsafe icon path: $iconPath"
+      }
+      $iconFull = Join-Path $staging $iconPath
+      if (-not (Test-Path -LiteralPath $iconFull -PathType Leaf) -or (Get-Item -LiteralPath $iconFull).Length -le 0) {
+        Stop-Setup "The downloaded archive is missing $iconPath."
+      }
+    }
+    $wasmFiles = @(Get-ChildItem -LiteralPath (Join-Path $staging 'wasm') -Filter '*.wasm' -File -ErrorAction SilentlyContinue)
+    if ($wasmFiles.Count -eq 0) {
+      Stop-Setup 'The downloaded archive is missing its WebAssembly runtime files (wasm/*.wasm).'
+    }
 
     if (Test-Path -LiteralPath $installPath) {
       $backup = Join-Path $parent ('.qumo-old-' + [guid]::NewGuid().ToString('N'))
@@ -297,12 +377,21 @@ try {
       Move-Item -LiteralPath $staging -Destination $installPath
     } catch {
       if ($backup -and (Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $installPath)) {
-        Move-Item -LiteralPath $backup -Destination $installPath -ErrorAction SilentlyContinue
+        try {
+          Move-Item -LiteralPath $backup -Destination $installPath -ErrorAction Stop
+          Write-Info 'Restored the previous Qumo files.'
+        } catch {
+          Write-Warning "Could not restore the previous Qumo files automatically. They are kept at: $backup"
+        }
       }
       throw
     }
     if ($backup -and (Test-Path -LiteralPath $backup)) {
-      Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+      try {
+        Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop
+      } catch {
+        Write-Warning "Qumo was updated, but the old backup could not be removed: $backup"
+      }
     }
   } finally {
     if (Test-Path -LiteralPath $staging) {
@@ -315,10 +404,12 @@ try {
     Set-Clipboard -Value $installPath
     $copied = $true
   } catch {
-    try {
-      $installPath | & clip.exe
-      if ($LASTEXITCODE -eq 0) { $copied = $true }
-    } catch { }
+    if (-not ($installPath -match '[^\x20-\x7E]')) {
+      try {
+        $installPath | & clip.exe
+        if ($LASTEXITCODE -eq 0) { $copied = $true }
+      } catch { }
+    }
   }
 
   Write-Host ''

@@ -8,24 +8,32 @@ still needs a manual check. For the chronological record see
 
 ## Verified status
 
-Current release: **v0.12.3** (2026-12-23), with matching `package.json`,
+Current release: **v0.12.4** (2026-12-24), with matching `package.json`,
 `package-lock.json`, `src/manifest.json`, and `CHANGELOG.md` heading.
 
 **Automated and isolated-browser checks completed:**
 
-- **Unit tests:** `npm test` — 168 tests across 20 files in `test/`, using
+- **Unit tests:** `npm test` — 202 tests across 21 files in `test/`, using
   Node's built-in test runner (Node 20+). Coverage includes page capture,
-  chunking, routing, question extraction, answer mapping, prompts, settings
-  and model metadata, API parsing/providers/Cloudflare migration, the secret
-  store, the background worker, compact mode, shortcuts, browser detection,
-  WebGPU adapter fallback, popup, threads, installer, packaging, versioning,
-  and the MIT license/third-party notices.
-- **Build and package:** clean download-once build (`QUMO_BUNDLE_MODEL=0 npm
-  run build`) plus `npm run package` produced a `dist/` with no bundled models
-  and the release asset `release/qumo-v0.12.3-download-once.zip` (31 files,
-  34,799,670 bytes = 34.8 MB decimal / 33.2 MiB). `unzip -t` passed, and no
-  test-only host permission or worker hook was present in the packaged build.
-  Checksums are recorded in [`PROGRESS.md`](PROGRESS.md).
+  chunking, routing, question extraction, answer mapping, prompts and
+  untrusted-data escaping, settings and model metadata, pinned model revisions
+  and SHA-256 lock validation, API parsing/providers/Cloudflare migration, the
+  secret store, the background worker, compact mode, shortcuts, browser
+  detection, WebGPU adapter fallback, popup, threads, installer, packaging
+  (including reproducible ZIP output), version bumping, and the MIT
+  license/third-party notices.
+- **Build and package:** clean download-once builds (`QUMO_BUNDLE_MODEL=0
+  npm run build`) plus `npm run package` produced `dist/` with no bundled
+  models and the release assets `release/qumo-v0.12.3-download-once.zip` (31
+  files, 34,799,670 bytes) and `release/qumo-v0.12.4-download-once.zip` (31
+  files, 34,811,506 bytes = 34.8 MB decimal / 33.2 MiB, SHA-256
+  `3000f9f88d10972864c03cae45f6af69e941e557cf85a70566b50e01839d68b1`). Both
+  passed `unzip -t`, and the packaged builds contain no test-only host
+  permission or worker hook. Checksums are recorded in
+  [`PROGRESS.md`](PROGRESS.md). The browser checks below were run for earlier
+  releases; the v0.12.4 audit pass was verified by unit tests, build/package,
+  `unzip -t`, `node --check`, and link/anchor checks, not a new browser E2E
+  run.
 - **Isolated headless Brave (Apple Silicon macOS, WebGPU):** local Qwen3.5 4B
   loaded and answered; popup capture, Ask/MCQ/Auto, Stop during chunked
   summaries and MCQ runs, per-page history, model/source switching, the
@@ -113,11 +121,12 @@ flowchart LR
 1. **Trigger:** opening the popup, pressing **Read again**, or clicking the
    Qumo icon in icon-only **Minimal** mode. No page read happens before that.
 2. **Capture (`src/page-capture.js`):** selected text if any, otherwise
-   `document.body.innerText`. Google Docs use the tab's text export. The raw
-   text is sliced to 60,000 characters for transport; total page characters
-   are still reported so a cut-off page is marked partial. Whitespace is
-   normalized (CRLF, non-breaking spaces, runs of spaces/tabs, blank lines,
-   trim). Structured ARIA question groups are collected on the same pass.
+   `document.body.innerText`. Google Docs probe for a text selection first and
+   otherwise fetch the tab's text export. The raw text is sliced to 60,000
+   characters for transport; total page characters are still reported so a
+   cut-off page is marked partial. Whitespace is normalized (CRLF, non-breaking
+   spaces, runs of spaces/tabs, blank lines, trim). Structured ARIA
+   radio/checkbox question groups are collected on the same pass.
 3. **Chunking (`src/chunks.js`):** normalized text is split into ordered
    ~8,000-character chunks at natural boundaries. Single-chunk pages are sent
    whole.
@@ -137,7 +146,9 @@ flowchart LR
      question. Quiz-only pages use recall-first answering: the model answers
      without seeing the options, then the recall is matched to an option,
      falling back to an options prompt if needed.
-   - Page text is always delimited as untrusted data, never instructions.
+   - Page text, questions, statements, and options are always delimited as
+     untrusted data, never instructions; triple-quote runs inside them are
+     escaped so content cannot close a prompt delimiter or invent instructions.
 5. **Inference:** the offscreen document owns a Web Worker running WebLLM
    0.2.89. Local mode uses WebGPU; API mode skips the local engine and calls
    the configured OpenAI-compatible endpoint with `fetch` (SSE streaming with
@@ -149,14 +160,18 @@ flowchart LR
 7. **Minimal mode (`src/background.js`, `src/compact.js`):** the background
    service worker disables the toolbar popup, captures the page after an icon
    click, sends an MCQ job over the same runtime port, and paints the option
-   letter icon, question-number badge, and tooltip per tab. An invisible
-   page listener forwards `[` and `]` to the worker while Minimal mode is on.
+   letter icon, question-number badge, and tooltip per tab. Per-tab toolbar
+   updates are serialized so out-of-order icon calls cannot leave a stale
+   badge or tooltip. An invisible page listener forwards `[` and `]` to the
+   worker while Minimal mode is on.
 
 ### Minimal (icon-only) mode details
 
 - **On/off:** the **Minimal** header button or `Alt+Shift+Q` (`⌥⇧Q`) toggles
   the mode; the popup closes and the choice is persisted. The button is
-  disabled while Qumo is capturing or answering.
+  disabled while Qumo is capturing or answering, and while **Run on** is
+  **API** with no saved key (leaving Minimal mode stays allowed, and the
+  `Alt+Shift+Q` shortcut can still toggle the mode).
 - **Icon and badge:** while working with no answers yet, the badge shows `…`.
   As answers arrive, the icon shows the current option letter (`A`–`F`, or `?`
   for `Unsure` / `Not in the page.`) and the badge shows the question number.
@@ -168,9 +183,12 @@ flowchart LR
   Navigating a tab clears its compact session and icon.
 - **Navigation:** clicking the icon advances and wraps after the last answer;
   `[` / `]` move previous/next. Bracket keys are ignored in text inputs,
-  textareas, selects, editable content, and during IME composition. Each tab
-  keeps its own index, and a tab revisiting the same page reuses the saved MCQ
-  answer from that page's thread.
+  textareas, selects, editable content (checked along the event's composed
+  path), during IME composition, with any modifier held (including Shift), and
+  for synthetic untrusted events; `event.key` is used with an `event.code`
+  fallback when the key is `Unidentified` or empty. Each tab keeps its own
+  index, and a tab revisiting the same page reuses the saved MCQ answer from
+  that page's thread.
 - **Returning:** `Alt+Shift+P` leaves Minimal mode and opens the popup;
   `Alt+Shift+Q` also leaves Minimal mode. On Chromium before 127 the shortcut
   may fail to open the popup, but Minimal mode is still left so the next
@@ -181,15 +199,22 @@ flowchart LR
 **Context line:** `Selection · N chars`, `Page · N chars`, or
 `Part of page · N of M chars` when the raw page exceeded the 60,000-character
 transport cap. Multi-chunk pages also show `Read in N chunks.` in the context
-tooltip. Empty pages report `No readable text on this page.`; restricted pages
-(`chrome://`, `brave://`, `edge://`, `vivaldi://`, `opera://`, extension pages,
-PDF viewers) and failed captures report `Can't read this page.`
+tooltip. Empty pages show `Page has no readable text` in the context line
+(`Google Doc has no readable text` for an empty Google Doc export); Minimal
+mode reports `No readable text on this page.` for an empty capture, and an
+empty capture for a requested mode shows `This page has no readable text for
+that mode.` Restricted pages (`chrome://`, `brave://`, `edge://`,
+`vivaldi://`, `opera://`, extension pages, PDF viewers) and failed captures
+report `Can't read this page.`
 
-**Google Docs (`https://docs.google.com/document[/u/N]/d/<id>`):** the tab
-fetches `/export?format=txt` with `credentials: 'include'`, `cache: 'no-store'`
-inside its own session. Sign-in redirects, 401/403 responses, and HTML error
-pages are classified into short errors such as `Google Docs sign-in required;
-open the doc signed in and try again.`
+**Google Docs (`https://docs.google.com/document[/u/N]/d/<id>`):** Qumo first
+probes for selected text and uses the selection as-is when present. Otherwise
+the tab fetches `/export?format=txt` with `credentials: 'include'`, `cache:
+'no-store'` inside its own session. Results are classified using the parsed
+final URL host/path (`accounts.google.com`, `/ServiceLogin`, `/servicelogin`,
+`/signin`), 401/403 statuses, and HTML bodies only when the response was OK,
+into short errors such as `Google Docs sign-in required; open the doc signed
+in and try again.` A successful captured export is labelled `Google Doc`.
 
 **Storage map:**
 
@@ -197,7 +222,7 @@ open the doc signed in and try again.`
 | --- | --- | --- |
 | Offscreen `localStorage` | `qumo.settings.v1` | selected model/source, non-secret API settings (`provider`, `baseUrl`, `model`, `accountId`, `rememberKey`, `apiDefaultsVersion`); never the API key |
 | Offscreen `localStorage` | `qumo.threads.v1` | per-page threads, capped at 15 pages / 24 messages / 4,000 stored characters per message |
-| `chrome.storage.local` | `modelId`, `modelSource` | mirror of the selected model/source for the worker; `compactMode` holds the Minimal-mode switch |
+| `chrome.storage.local` | `compactMode` | Minimal-mode switch (the selected model/source is stored only in the offscreen `qumo.settings.v1` record above) |
 | `chrome.storage.session` | `qumo.api.secret.session.v1` | memory-only API key record (cleared when the browser closes) |
 | `chrome.storage.local` | `qumo.api.secret.local.v1` | remembered API key as AES-256-GCM ciphertext + IV |
 | `chrome.storage.session` | compact session state | per-tab compact answer letter/number and page key |
@@ -262,29 +287,50 @@ values are shown for comparison.
 
 Wasm runtimes: Qwen3.5 4B 7,671,593 bytes (~7.7 MB), Qwen3 4B 6,874,869 bytes
 (~6.9 MB), Qwen3 1.7B 6,589,747 bytes (~6.6 MB), ~21.1 MB total before
-packaging. The v0.12.3 download-once release zip is 34.8 MB (33.2 MiB),
-including the three runtimes plus extension code and assets.
+packaging. The v0.12.4 download-once release zip is 34,811,506 bytes (34.8
+MB decimal / 33.2 MiB), including the three runtimes plus extension code and
+assets; the v0.12.3 zip was 34,799,670 bytes.
+
+**Pinned revisions and checksums:** each model in `src/models.js` pins a
+40-character Hugging Face commit revision and uses
+`https://huggingface.co/mlc-ai/<model>/resolve/<revision>/` as its cache base
+URL. `src/model-checksums.json` records that revision plus the byte size and
+SHA-256 of every required file; `scripts/model-lock.mjs` validates the lock
+against `src/models.js` and derives the exact WebLLM file list from the
+verified `tensor-cache.json` records (the three config/tokenizer/tensor-cache
+files plus each parameter shard). `scripts/fetch-model.mjs` downloads only
+those files from the pinned revision, verifies size and SHA-256 in a `.part`
+file before renaming it into `models/`, and replaces a damaged cached file.
+`scripts/build.mjs` re-verifies every bundled file's size and SHA-256 before
+copying it into `dist/`; the bundle manifest records the pinned base URL so
+the browser cache keys match WebLLM's downloads. Extra files present on the
+remote repository are never fetched.
 
 ### Bundled vs. download-once
 
 - **Download-once build:** no `dist/models/` files. On first use WebLLM
-  fetches weights from Hugging Face and the browser caches them. Optional API
-  mode works without any local weight download.
+  fetches weights from the pinned Hugging Face revision in `src/models.js` and
+  the browser caches them under the matching pinned URLs. Optional API mode
+  works without any local weight download.
 - **Bundled build:** complete model folders under `models/<modelId>/` are
-  validated and copied to `dist/models/<modelId>/`, with a `bundle.json`
-  manifest (`version: 1`, model ID, Hugging Face cache base URL, file list and
-  total bytes). On load, Qumo copies those files into the browser's cache under
-  WebLLM's normal Hugging Face cache keys, so the same engine code works for
-  both modes and bundled loads need no network access. Model files live in the
-  gitignored `models/` folder and are built locally; bundled zips are not
-  published as release assets because they exceed GitHub's per-file asset
-  limit.
+  validated (including size and SHA-256 checks) and copied to
+  `dist/models/<modelId>/`, with a `bundle.json` manifest (`version: 1`,
+  model ID, pinned Hugging Face cache base URL, file list and total bytes). On
+  load, Qumo copies those files into the browser's cache under the matching
+  pinned WebLLM cache keys and verifies cached byte sizes, replacing truncated
+  entries, so the same engine code works for both modes and bundled loads need
+  no network access. Model files live in the gitignored `models/` folder and
+  are built locally; bundled zips are not published as release assets because
+  they exceed GitHub's per-file asset limit.
 - `QUMO_BUNDLE_MODEL` controls bundling: `0` / `false` / `off` forces a
-  download-once build; `1` / `true` / `on` requires all three model folders;
-  unset/other bundles whichever complete folders exist and falls back to
-  download-once when none are present. A folder is complete when
-  `tensor-cache.json` has shard records and every referenced file matches its
-  expected byte size.
+  download-once build; `1` / `true` / `on` requires every selected model folder
+  (all three by default); unset/other bundles whichever complete folders
+  exist and falls back to download-once when none are present.
+  `QUMO_BUNDLE_MODELS` (comma-separated model IDs set by
+  `npm run install:local`) narrows bundling to an explicit allowlist;
+  `build.mjs` never scans for or bundles other models. A folder is
+  complete when `tensor-cache.json` has shard records and every required file
+  matches the lock's byte size and SHA-256.
 - Build outputs (`dist/`, `models/`, `vendor/`, `release/`) are gitignored and
   never committed.
 
@@ -292,9 +338,9 @@ including the three runtimes plus extension code and assets.
 
 `npm run build` (`scripts/build.mjs`) cleans `dist/`, bundles
 `background.js`, `popup.js`, `offscreen.js`, and `worker.js` with esbuild
-(IIFE, browser, target `chrome120`), copies static files, `LICENSE`, and
+(IIFE, browser, target `chrome116`), copies static files, `LICENSE`, and
 `THIRD_PARTY_NOTICES.md`, ensures the pinned wasm runtimes exist, and bundles
-any complete models.
+any complete models after checksum verification.
 
 ```sh
 npm ci                                          # install dependencies from the lockfile
@@ -304,7 +350,7 @@ npm run model:download -- Qwen3-4B-q4f16_1-MLC  # one specific model ID
 npm run build                                   # build dist/ (bundles complete models)
 QUMO_BUNDLE_MODEL=0 npm run build               # force download-once build
 npm run package                                 # zip dist/ into release/
-npm test                                        # 168 unit tests
+npm test                                        # 202 unit tests
 npm run install:local -- --models none          # cross-platform setup/build helper
 ```
 
@@ -315,17 +361,23 @@ PowerShell `$env:QUMO_BUNDLE_MODEL="0"; npm run build`, or Command Prompt
 `npm run install:local` (`scripts/install.mjs`) requires Node.js 20+. Options:
 `--models default` (default), `--models all`, `--models none`, `--models
 <modelId>`, `--download-once` (same as none), `--all-models` (same as all),
-and `--skip-npm` (skip `npm ci`). It runs `npm ci --no-audit --no-fund`,
-downloads the selected models, builds, checks that `dist/manifest.json` matches
-`package.json`, and prints load-unpacked steps.
+and `--skip-npm` (skip `npm ci`). `--help` wins over other arguments and exits
+before any work. It runs `npm ci --no-audit --no-fund`, downloads the selected
+models, builds with an explicit `QUMO_BUNDLE_MODELS` allowlist, checks that
+`dist/manifest.json` matches `package.json`, and prints platform-specific
+load-unpacked steps (using Option/Alt names on macOS).
 
-`npm run package` (`scripts/package.mjs`) validates the required dist files
-(`manifest.json`, `background.js`, `popup.js`, `offscreen.js`, `worker.js`,
-`popup.html`, `offscreen.html`, `styles.css`, `LICENSE`,
-`THIRD_PARTY_NOTICES.md`), checks the manifest name/version, and writes a
-stored ZIP (ZIP64 when needed) to
-`release/qumo-v<version>-<bundled|download-once>.zip`. Extract the zip and load
-the extracted folder unpacked.
+`npm run package` (`scripts/package.mjs`) validates that the required dist
+files (`manifest.json`, `background.js`, `popup.js`, `offscreen.js`,
+`worker.js`, `popup.html`, `offscreen.html`, `styles.css`, `LICENSE`,
+`THIRD_PARTY_NOTICES.md`) exist as non-empty regular files, checks the
+manifest name/version and that manifest-referenced icons and wasm runtimes
+exist, and writes a stored ZIP (ZIP64 when needed) to
+`release/qumo-v<version>-<bundled|download-once>.zip`. `--out <file.zip>`
+overrides the output path; `--help` prints usage first and invalid options or
+missing values fail before packaging. ZIP entries use a fixed 1980-01-01
+timestamp (or `SOURCE_DATE_EPOCH`, UTC) so identical inputs produce identical
+bytes. Extract the zip and load the extracted folder unpacked.
 
 ## Windows installer reference
 
@@ -341,7 +393,7 @@ Node.js and no administrator rights:
 | `-InstallDir <path>` | Target folder. Default: `%LOCALAPPDATA%\Programs\Qumo`. Environment variables and relative paths are resolved. Drive roots and shared user folders are rejected; a non-empty folder that is not an existing Qumo install is rejected. |
 | `-ZipFile <path>` | Use a local release zip instead of querying GitHub Releases. |
 | `-NoOpen` | Do not try to open a browser's extensions page after extracting. |
-| `-Yes` | Skip the `Install Qumo now? Type Y to continue` confirmation prompt for unattended terminal runs. |
+| `-Yes` | Skip the `Install Qumo now? Type Y to continue` confirmation prompt for unattended terminal runs. The consent wording still says the script makes no changes without confirmation. |
 
 Behavior:
 
@@ -349,20 +401,31 @@ Behavior:
    confirmation before downloading or writing anything. Anything other than
    `y`/`yes` prints `Setup cancelled. Nothing was changed.` and exits 0.
 2. Without `-ZipFile`, requests
-   `https://api.github.com/repos/wert-coder/Qumo/releases/latest`, requires an
-   asset named `qumo-v<X.Y.Z>-download-once.zip`, and downloads it from the
-   GitHub release URL. If `GITHUB_TOKEN` is set, it uses a Bearer token and
-   the release asset API so a private repository (or a rate-limited API) can
-   be handled.
-3. Verifies the asset's `sha256:` digest when GitHub publishes one.
-4. Extracts to a temporary staging folder, checks the zip's `manifest.json`
-   has `name: "Qumo"`, a version matching the release tag, and the required
-   extension files, then swaps it into place (with backup/rollback on failure)
-   so re-running updates an existing install in place.
+   `https://api.github.com/repos/wert-coder/Qumo/releases/latest`, requires a
+   non-prerelease asset named `qumo-v<X.Y.Z>-download-once.zip`, and downloads
+   it from the GitHub release URL. If `GITHUB_TOKEN` is set (trimmed), it
+   tries the release asset API with a Bearer token first, falling back to the
+   public download URL on 401/403/404 so a rate-limited or tokenless run can
+   still succeed when the asset is public.
+3. Checks the downloaded size against the release asset's reported `size`
+   when present, and verifies the asset's `sha256:` digest: a missing digest
+   prints a warning, while an unsupported format or mismatched hash stops
+   setup. HTTP requests use `-UseBasicParsing` with timeouts.
+4. Rejects archives with unsafe paths (zip slip) before extracting to a
+   temporary staging folder. Checks the extracted zip's `manifest.json` has
+   `name: "Qumo"`, a version matching the release tag, all required extension
+   files including `LICENSE` and `THIRD_PARTY_NOTICES.md`, non-empty files for
+   every manifest-referenced icon, and at least one `wasm/*.wasm` runtime, then
+   swaps it into place (with backup/rollback on failure; if rollback or backup
+   cleanup fails it warns and keeps the backup folder) so re-running updates
+   an existing install in place.
 5. Copies the install path to the clipboard (`Set-Clipboard`, falling back to
-   `clip.exe`) and, unless `-NoOpen`, opens the extensions page of the default
-   browser if it is a supported Chromium browser, otherwise the first
-   installed one among Brave, Chrome, Edge, Chromium, Vivaldi, and Opera.
+   ASCII `clip.exe` only when the path is ASCII), and, unless `-NoOpen`, opens
+   the extensions page of the default browser if it is a supported Chromium
+   browser, otherwise the first installed one among Brave, Chrome, Edge,
+   Chromium, Vivaldi, and Opera. The `.cmd` wrapper checks that
+   `scripts\install-windows.ps1` exists, uses `pushd`/`popd` so UNC paths
+   work, and only pauses when run with no arguments.
 6. Prints the final **Developer mode → Load unpacked → pin Qumo** steps. The
    browser always requires those final clicks; the script never uses admin
    rights, UAC, or browser policy changes.
@@ -379,7 +442,8 @@ Prompt. If PowerShell execution is restricted, run
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1`.
 `Setup failed: No download-once zip asset...` usually means the GitHub release
 API was unavailable or rate-limited: download the latest
-`qumo-v<version>-download-once.zip` and pass it with `install-windows.cmd -ZipFile`,
+`qumo-v<version>-download-once.zip` and pass it with
+`install-windows.cmd -ZipFile "C:\path\to\qumo-v<version>-download-once.zip"`,
 or set `GITHUB_TOKEN`. `The folder already exists and is not a Qumo install`
 means the target is a non-empty folder that is not a previous Qumo install;
 choose another folder with `-InstallDir`. `Manifest file is missing or
@@ -456,15 +520,27 @@ to `https:` and loopback HTTP; host permissions still gate every request.
 
 ### Connection test and saved-state UI
 
-- **Save and test:** pressing **Save** validates settings, stores the key,
-  requests host permission, then sends a real minimal request (`Reply with
-  OK.`, 16 output tokens, no page text, 20-second timeout) through the same
-  streaming path. The test runs outside the normal message queue. While it
-  runs, the panel shows `Saving…` and `Saved. Testing <provider> connection…`
-  with controls disabled and the button reading **Testing…**; the key input is
-  cleared after storing.
+- **Save and test:** pressing **Save** validates settings and requests host
+  permission for the endpoint first, synchronously in the click/keypress
+  gesture, before changing the key store, engine settings, or saved key. If
+  the permission prompt is denied, nothing is saved or switched: the panel
+  stays open with `Permission to contact <host> was denied. Press Save to
+  allow it.` After permission is granted it stores the key, posts the
+  non-secret config, clears the stored secret when the provider needs none,
+  removes the old endpoint's permission when the host changed, and sends a
+  real minimal request (`Reply with OK.`, 16 output tokens, no page text,
+  20-second timeout) through the same streaming path. If storing the key or
+  posting the config fails, a newly added host permission is removed again.
+  The test runs outside the normal message queue. While it runs, the panel
+  shows `Saving…` and `Saved. Testing <provider> connection…` with controls
+  disabled and the button reading **Testing…**; the key input is cleared after
+  storing. The save button is also guarded while disconnected or while a
+  request is running, and Enter in a text/password/URL input saves without
+  modifiers or IME composition.
 - **Success:** the panel closes and a green `role="status"` notice shows
-  `Connected to <provider>. Type a question below, or choose MCQ or Auto.`
+  `Connected to <provider>. Type a question below, or choose MCQ or Auto.` in
+  Ask mode, or `Connected to <provider>. Press Answer when you are ready.` in
+  MCQ/Auto mode.
 - **Failure:** settings stay saved, the panel stays open and re-enables Save,
   and the error line shows `Saved, but the connection test failed: <error>`.
   If the test cannot start at all: `Saved, but the connection test could not
@@ -509,10 +585,13 @@ popup and offscreen document communicate with it over runtime messages.
 - **Legacy migration:** keys saved by v0.10 or earlier as plaintext inside the
   offscreen page's `localStorage` (`qumo.settings.v1`) are moved into the key
   store on first start and removed from `localStorage`.
-- **Bounds:** API keys are trimmed and limited to 1,000 characters; model
-  names are limited to 160 characters and URLs to 500 characters. Control
-  characters are rejected. Keys are never included in broadcasts or popup
-  state; the popup only receives `hasKey`.
+- **Bounds and wording:** API keys are trimmed and limited to 1,000
+  characters; model names are limited to 160 characters and URLs to 500
+  characters. Control characters are rejected. Cloudflare uses token wording
+  (`Enter a Cloudflare API token.`, `API token is too long.`, `API token
+  contains invalid characters.`); other providers use API key wording. Keys
+  are never included in broadcasts or popup state; the popup only receives
+  `hasKey`.
 - **Not an OS vault:** anyone with access to the browser profile or device can
   use a remembered key while the extension is loaded. Unchecking Remember (or
   switching to On-device) clears the stored record.
@@ -527,17 +606,19 @@ Qumo requests only `activeTab`, `offscreen`, `scripting`, and `storage`; no
 | `activeTab` | Grants temporary access to the active tab only after a user gesture (popup open, Read again, or Minimal-mode icon click). |
 | `scripting` | Runs self-contained capture functions in that tab and, after a Minimal-mode icon click, injects the invisible `[` / `]` key listener (top frame first, then accessible frames). |
 | `offscreen` | Hosts the persistent model engine, API client, threads, and compact MCQ runs; lets answers finish after the popup closes. |
-| `storage` | Mirrors model/source and stores the Minimal-mode toggle, session key records, compact per-tab state, and remembered-key ciphertext. |
+| `storage` | Stores the Minimal-mode toggle, session key records, compact per-tab state, and remembered-key ciphertext. Model/source settings live in the offscreen document's `localStorage`. |
 | `optional_host_permissions` | Requested at runtime only when saving an API endpoint, for that endpoint host alone; removed when switching back to On-device or changing endpoints. |
 
 **Network destinations:** bundled builds copy local model files into the
 browser's cache without contacting Hugging Face. Download-once builds fetch
-weights from Hugging Face on first use. API mode contacts only the configured
-endpoint (first the connection test, then questions/page text/chat context).
-Source installs additionally contact the npm registry (`npm ci`), Hugging Face
-(`npm run model:download`), and GitHub (pinned wasm runtimes during the first
-build). `install-windows.cmd` contacts the GitHub releases API and downloads
-the release zip; no installer or build script sends telemetry.
+weights from the pinned Hugging Face revision on first use. API mode contacts
+only the configured endpoint (first the connection test, then
+questions/page text/chat context). Source installs additionally contact the
+npm registry (`npm ci`), Hugging Face (`npm run model:download`, pinned
+revision), and GitHub (pinned wasm runtimes during the first build).
+`install-windows.cmd` contacts the GitHub releases API (or public release
+download URL) and downloads the release zip; no installer or build script
+sends telemetry.
 
 **Page reading:** only on demand — popup open, **Read again**, or a Minimal
 icon click. No background scanning, overlays, highlights, or notifications are
@@ -585,7 +666,10 @@ nothing and has no server.
   physical Windows GPU resets and no-adapter hardware remain manual.
 - **Minimal mode:** multiple-choice only (no Ask/Auto), one answer visible at a
   time on the icon/tooltip, needs a readable page, and after a click `[` / `]`
-  work only in that tab until Minimal mode is turned off. Compact state is
+  work only in that tab until Minimal mode is turned off (turning it off
+  notifies all tabs to disable their listeners). With **Run on** set to
+  **API** and no saved key, the popup's **Minimal** button is disabled, though
+  a saved toolbar shortcut can still toggle the mode. Compact state is
   session-only per tab.
 - **API mode:** replies come from your provider and are subject to its
   accuracy, availability, rate limits, privacy practices, and billing. Only
@@ -614,25 +698,30 @@ nothing and has no server.
   **Retry** if a cached entry is missing; in a bundled build whose **Source** is
   **Download once**, switch to **Bundled** if bundled files are available.
 - **Unreadable page / partial page:** restricted pages and PDF viewers show
-  `Can't read this page.`; empty pages show `No readable text on this page.`;
-  pages over 60,000 raw characters show `Part of page · N of M chars`. **Read
-  again** rereads the page, **Clear** deletes its thread, and **Stop** keeps the
-  partial reply.
-- **API failures:** `API key needed` appears when a memory-only key was cleared
-  at browser exit; the non-secret settings remain and Ask/MCQ/Auto plus Minimal
-  stay disabled until the key is entered again. `Saved, but the connection test
-  failed:` leaves the settings saved and shows the provider error in the open
-  panel; `401`/`403` usually means a bad key or missing Cloudflare token
-  permission, `404` a wrong model or URL, `429` rate limiting, and
-  `Could not reach` or a timeout points to the URL, network, or host permission.
-  See [API mode details](#api-mode-details) and
+  `Can't read this page.`; an empty page capture shows `Page has no readable
+  text` in the context line or `No readable text on this page.` in Minimal
+  mode, and requesting a mode shows `This page has no readable text for that
+  mode.` Pages over 60,000 raw characters show `Part of page · N of M chars`.
+  **Read again** rereads the page, **Clear** deletes its thread, and **Stop**
+  keeps the partial reply.
+- **API failures:** `API key needed` appears when a memory-only key (or
+  Cloudflare token) was cleared at browser exit; the non-secret settings
+  remain. Ask/MCQ/Auto are disabled and a popup **Minimal** button is disabled
+  until the key is entered again (a saved Minimal shortcut can still toggle
+  the mode). `Permission to contact <host> was denied. Press Save to allow it.`
+  means the host permission prompt was declined and nothing was saved.
+  `Saved, but the connection test failed:` leaves the settings saved and shows
+  the provider error in the open panel; `401`/`403` usually means a bad key or
+  token, or missing Cloudflare token permission, `404` a wrong model or URL,
+  `429` rate limiting, and `Could not reach` or a timeout points to the URL,
+  network, or host permission. See [API mode details](#api-mode-details) and
   [Connection test and saved-state UI](#connection-test-and-saved-state-ui).
 
 ## Development and tests
 
 ```sh
 npm ci                                          # install dependencies
-npm test                                        # 168 unit tests (node --test)
+npm test                                        # 202 unit tests (node --test)
 npm run build                                   # build dist/
 npm run package                                 # package dist/ into release/
 npm run version:bump -- <patch|minor|major|X.Y.Z>
@@ -652,7 +741,8 @@ src/shortcut.js        Keyboard-command helpers (open popup, leave Minimal mode)
 src/browser.js         Chromium browser detection: names, extensions/shortcuts URLs
 src/webgpu.js          WebGPU requestAdapter fallback order
 src/worker.js          WebLLM worker handler using the local wasm model library
-src/models.js          Model metadata, bundle manifests, model/source choices, error classification
+src/models.js          Model metadata with pinned revisions, bundle manifests, model/source choices, error classification
+src/model-checksums.json  Pinned Hugging Face revisions plus per-file byte sizes and SHA-256 digests
 src/page-capture.js    Selection/body/Google Docs capture, ARIA groups, chunking entry
 src/chunks.js          Chunk splitting, summary detection, relevant-chunk ranking
 src/prompt.js          Page, general, quiz, recall, chunk, and history prompts
@@ -661,27 +751,28 @@ src/questions.js       Numbered and ARIA question/option extraction
 src/answer.js          Thinking-block stripping, option/recall mapping, formatting
 src/threads.js         Per-page chat-history helpers and caps
 src/icons/             App icons; src/icons/compact/ has A–F / ? toolbar variants (16, 32 px)
-scripts/build.mjs      esbuild bundle, static assets, wasm download/verify, model bundling
-scripts/fetch-model.mjs  Populates gitignored models/
+scripts/build.mjs      esbuild bundle, static assets, wasm download/verify, verified model bundling
+scripts/fetch-model.mjs  Populates gitignored models/ from pinned revisions with SHA-256 checks
+scripts/model-lock.mjs Validates src/model-checksums.json and required WebLLM file lists
 scripts/install.mjs    Cross-platform source-build helper (npm run install:local)
 scripts/install-windows.ps1  No-Node Windows installer logic
-scripts/package.mjs    Validates dist/ and writes a stored ZIP to release/
-scripts/version.mjs    Bumps package, lockfile, and manifest versions together
-scripts/zip.mjs        Pure Node stored ZIP/ZIP64 writer
-test/                  20 Node test files (168 tests)
+scripts/package.mjs    Validates dist/ and writes a reproducible stored ZIP to release/
+scripts/version.mjs    Bumps package, lockfile, and manifest versions atomically
+scripts/zip.mjs        Pure Node reproducible stored ZIP/ZIP64 writer
+test/                  21 Node test files (202 tests)
 install-windows.cmd    Windows double-click wrapper for scripts/install-windows.ps1
 LICENSE                MIT License
-THIRD_PARTY_NOTICES.md Apache-2.0 notice for bundled @mlc-ai/web-llm 0.2.89
+THIRD_PARTY_NOTICES.md Notices for bundled @mlc-ai/web-llm 0.2.89 and its bundled packages (Apache-2.0/MIT/0BSD)
 ```
 
 `test/license.test.mjs` checks the MIT license, the third-party notices, and
 the exact README license strings (`href="LICENSE"`, `## License`,
 `[MIT License](LICENSE)`, `[third-party notices](THIRD_PARTY_NOTICES.md)`).
-`test/version.test.mjs` requires a matching `## vX.Y.Z — YYYY-MM-DD` heading
-in `CHANGELOG.md` and consistent versions in `package.json`,
-`package-lock.json`, and `src/manifest.json`. Per
-[`DECISIONS.md`](DECISIONS.md), docs/test-only branches do not bump the
-version or create a tag.
+`test/version.test.mjs` requires a `## vX.Y.Z` heading (conventionally
+`## vX.Y.Z — YYYY-MM-DD`) in `CHANGELOG.md` and consistent versions in
+`package.json`, `package-lock.json` (including the root package entry), and
+`src/manifest.json`. Per [`DECISIONS.md`](DECISIONS.md), docs/test-only
+branches do not bump the version or create a tag.
 
 ## Related docs
 

@@ -29,13 +29,16 @@ export function cleanQuestionAnswer(raw, question) {
       .map((line) => line.trim())
       .find(Boolean) ?? '';
   let line = firstLine
-    .replace(/^\s*(?:Q(?:uestion)?\s*)?1\s*[.)\]:]\s*/i, '')
+    .replace(/^\s*(?:Q(?:uestion)?\s*)?\d{1,2}\s*[.)\]:]\s+/i, '')
     .replace(/<3-8 word reason>\s*/gi, '')
     .replace(/^3-8 word reason\s*/i, '')
     .trim();
   if (/^unsure\.?$/i.test(line)) return 'Unsure';
   if (question?.kind === 'open') {
-    line = line.replace(/^\(?[A-Fa-f]\s*[.)\]:]\s+/, '').trim();
+    line = line
+      .replace(/^\(?[A-Fa-f]\)?\s*[.)\]:]\s+(?=[A-Z0-9])/, '')
+      .replace(/^\(?[A-Fa-f]\)?\s*[—–-]\s+(?=[A-Z0-9])/, '')
+      .trim();
     if (/^[a-z]/.test(line)) line = line[0].toUpperCase() + line.slice(1);
   }
   return line;
@@ -48,10 +51,51 @@ function optionKey(value) {
     .trim();
 }
 
-function splitReason(line) {
-  const match = String(line).match(/^(.+?)\s+[—–-]\s+(.+)$/);
-  if (!match) return { head: String(line).trim(), reason: '' };
-  return { head: match[1].trim(), reason: match[2].trim() };
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function optionStartPattern(text) {
+  const parts = String(text ?? '').match(/[A-Za-z0-9]+/g) ?? [];
+  if (!parts.length) return null;
+  return new RegExp(
+    `^${parts.map(escapeRegExp).join('[^A-Za-z0-9]+')}(?![A-Za-z0-9])`,
+    'i',
+  );
+}
+
+// Find the longest option whose text starts the given string. Matching on
+// word boundaries avoids turning short options like "No" into "Northern" and
+// tolerates punctuation/case differences without losing the raw remainder.
+function optionAtStart(raw, options) {
+  const text = String(raw ?? '').trim();
+  if (!text) return null;
+  let best = null;
+  for (const option of options) {
+    const pattern = optionStartPattern(option?.text);
+    if (!pattern) continue;
+    const match = text.match(pattern);
+    if (!match) continue;
+    if (!best || match[0].length > best.length) {
+      best = { option, length: match[0].length };
+    }
+  }
+  if (!best) return null;
+  return {
+    option: best.option,
+    rest: text.slice(best.length).trim(),
+  };
+}
+
+function formatOption(option, reason) {
+  const detail = cleanReason(reason);
+  return `${option.letter}. ${option.text}${detail ? ` — ${detail}` : ''}`;
+}
+
+function stripReasonLead(value) {
+  return String(value ?? '')
+    .replace(/^[\s—–:-]+/, '')
+    .trim();
 }
 
 // Quiz answers come from the model's own knowledge, but small models still
@@ -78,68 +122,57 @@ export function normalizeMcqAnswer(line, question) {
   const options = Array.isArray(question?.options) ? question.options : [];
   if (!text || text === 'Unsure' || options.length === 0) return text;
 
-  // Some replies look like "B — False — reason" or "B — reason" instead of
-  // "False — reason". Handle the letter-first dash form too.
-  const dashLetter = text.match(/^\(?([A-Fa-f])\)?\s*[—–-]\s*(.+)$/);
-  if (dashLetter) {
-    const letter = dashLetter[1].toUpperCase();
-    const rest = dashLetter[2].trim();
-    const restKey = optionKey(rest);
-    const fromText = options.find((option) => {
-      const key = optionKey(option.text);
-      return key && restKey.startsWith(key);
-    });
-    if (fromText) {
-      const after = cleanReason(rest.slice(fromText.text.length).replace(/^[\s—–:-]+/, ''));
-      return `${fromText.letter}. ${fromText.text}${after ? ` — ${after}` : ''}`;
-    }
-    const fromLetter = options.find((option) => option.letter === letter);
-    if (fromLetter) {
-      const cleaned = cleanReason(rest);
-      return `${fromLetter.letter}. ${fromLetter.text}${cleaned ? ` — ${cleaned}` : ''}`;
-    }
-  }
+  // An answer that is exactly one option's text (even if it contains a dash)
+  // is already normalized.
+  const fullKey = optionKey(text);
+  const exact = options.find((option) => optionKey(option?.text) === fullKey);
+  if (exact) return `${exact.letter}. ${exact.text}`;
 
-  const { head, reason } = splitReason(text);
+  let body = text;
   let letter = '';
-  let body = head;
-  const letterMatch = body.match(/^\(?([A-Fa-f])\)?\s*[.)\]:]\s+(.+)$/);
+  const letterColon = text.match(/^\(?([A-Fa-f])\)?\s*[.):]\s+(.+)$/);
+  const letterDash = text.match(/^\(?([A-Fa-f])\)?\s+[—–-]\s+(.+)$/);
+  const letterMatch = letterColon ?? letterDash;
   if (letterMatch) {
     letter = letterMatch[1].toUpperCase();
     body = letterMatch[2].trim();
   }
 
-  const bodyKey = optionKey(body);
-  let match = options.find((option) => optionKey(option.text) === bodyKey);
-  if (!match) {
-    match = options.find((option) => {
-      const key = optionKey(option.text);
-      return key && bodyKey.startsWith(key);
-    });
+  // Prefer matching the option text at the start of the answer, before any
+  // reason separator is considered. This keeps hyphenated option text intact
+  // and also handles letter-first forms like "B — False — reason".
+  const atStart = optionAtStart(body, options);
+  if (atStart) {
+    return formatOption(atStart.option, stripReasonLead(atStart.rest));
   }
-  if (!match && letter) {
-    match = options.find((option) => option.letter === letter);
-  }
-  if (!match) {
-    // A reason sometimes names the correct option while the head names
-    // another one; prefer the option text that actually appears in the head.
-    match = options.find((option) => {
-      const key = optionKey(option.text);
-      return key && bodyKey.includes(key);
-    });
-  }
-  if (!match) return text;
 
-  let rest = body;
-  const matchKey = optionKey(match.text);
-  if (matchKey && optionKey(rest).startsWith(matchKey)) {
-    // The option text is at the start of the head; keep whatever follows it.
-    rest = rest.slice(match.text.length).replace(/^[\s—–:-]+/, '').trim();
-  } else {
-    rest = '';
+  if (letter) {
+    const fromLetter = options.find((option) => option.letter === letter);
+    if (fromLetter) return formatOption(fromLetter, stripReasonLead(body));
   }
-  const detail = cleanReason(reason || rest);
-  return `${match.letter}. ${match.text}${detail ? ` — ${detail}` : ''}`;
+
+  // Split "head — reason" only after option matching has been attempted, so
+  // dashes inside option text are not mistaken for the reason separator.
+  const dash = text.match(/^(.+?)\s+[—–-]\s+(.+)$/);
+  if (dash) {
+    const head = dash[1].trim();
+    const reason = dash[2].trim();
+    const headKey = optionKey(head);
+    const headOption = options.find((option) => optionKey(option?.text) === headKey);
+    if (headOption) return formatOption(headOption, reason);
+    const headStart = optionAtStart(head, options);
+    if (headStart) {
+      const detail = stripReasonLead(headStart.rest) || reason;
+      return formatOption(headStart.option, detail);
+    }
+    const headLetter = head.match(/^\(?([A-Fa-f])\)?$/);
+    if (headLetter) {
+      const fromLetter = options.find((option) => option.letter === headLetter[1].toUpperCase());
+      if (fromLetter) return formatOption(fromLetter, reason);
+    }
+  }
+
+  return text;
 }
 
 function recallKey(value) {
@@ -205,6 +238,7 @@ export function matchRecallOption(raw, question) {
   if (!key) return null;
 
   if (kind === 'truefalse' || kind === 'yesno') {
+    if (/\b(?:not|never|cannot)\b|n['’]t\b/i.test(cleaned)) return null;
     const words = kind === 'truefalse' ? ['true', 'false'] : ['yes', 'no'];
     const found = words.filter((word) => containsWords(key, word));
     if (found.length !== 1) return null;
